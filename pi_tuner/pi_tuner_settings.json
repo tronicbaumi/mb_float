@@ -1,0 +1,11 @@
+{
+ "v": 24.0,
+ "i": 9.01,
+ "n": 4000.0,
+ "pp": 4,
+ "bw": 400.0,
+ "os": 8.0,
+ "delay": 75.0,
+ "port": "COM3",
+ "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\dist\\default\\production\\mb_float.X.production.elf"
+}

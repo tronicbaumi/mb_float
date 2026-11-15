@@ -1,0 +1,337 @@
+
+$ cmd /c C:\Program Files\Microchip\MPLABX\v6.35\mplab_platform\bin\prjMakefilesGenerator.bat C:\_data\github\mb_float\mb_float.X@default
+
+$ C:\Program Files\Microchip\MPLABX\v6.35\gnuBins\GnuWin32\bin\make.exe -f Makefile CONF=default -j20
+C:/Program Files/Microchip/MPLABX/v6.35/gnuBins/GnuWin32/bin/make.exe -f nbproject/Makefile-default.mk SUBPROJECTS= .build-conf
+make[1]: Entering directory 'C:/_data/github/mb_float/mb_float.X'
+C:/Program Files/Microchip/MPLABX/v6.35/gnuBins/GnuWin32/bin/make.exe  -f nbproject/Makefile-default.mk dist/default/production/mb_float.X.production.hex
+make[2]: Entering directory 'C:/_data/github/mb_float/mb_float.X'
+"C:\Program Files\Microchip\xc-dsc\v4.00\bin\xc-dsc-gcc.exe"   mcf/mcf.c  -o build/default/production/mcf/mcf.o  -c -mcpu=33AK128MC106  -MP -MMD -MF "build/default/production/mcf/mcf.o.d"        -g -omf=elf -DXPRJ_default=default      -I"mcc_generated_files" -I"mcc_generated_files/motorBench" -I"mcc_generated_files/motorBench/library/mc-library" -I"mcc_generated_files/motorBench/library/x2cscope" -mlarge-data -msmall-scalar -O1 -fomit-frame-pointer -msmart-io=1 -Wall -msfr-warn=off -finline   -mdfp="C:/Users/Chris/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16"
+"C:\Program Files\Microchip\xc-dsc\v4.00\bin\xc-dsc-gcc.exe"   main.c  -o build/default/production/main.o  -c -mcpu=33AK128MC106  -MP -MMD -MF "build/default/production/main.o.d"        -g -omf=elf -DXPRJ_default=default      -I"mcc_generated_files" -I"mcc_generated_files/motorBench" -I"mcc_generated_files/motorBench/library/mc-library" -I"mcc_generated_files/motorBench/library/x2cscope" -mlarge-data -msmall-scalar -O1 -fomit-frame-pointer -msmart-io=1 -Wall -msfr-warn=off -finline   -mdfp="C:/Users/Chris/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16"
+"C:\Program Files\Microchip\xc-dsc\v4.00\bin\xc-dsc-gcc.exe"   -o dist/default/production/mb_float.X.production.elf  build/default/production/mcc_generated_files/adc/src/adc1.o build/default/production/mcc_generated_files/adc/src/adc2.o build/default/production/mcc_generated_files/adc/src/adc.o build/default/production/mcc_generated_files/cmp/src/cmp3.o build/default/production/mcc_generated_files/motorBench/hal/hardware_access_functions.o build/default/production/mcc_generated_files/motorBench/hal/mcaf_pin_manager.o build/default/production/mcc_generated_files/motorBench/diagnostics.o build/default/production/mcc_generated_files/opa/src/opa1.o build/default/production/mcc_generated_files/opa/src/opa2.o build/default/production/mcc_generated_files/opa/src/opa3.o build/default/production/mcc_generated_files/pwm_hs/src/pwm.o build/default/production/mcc_generated_files/qei/src/qei1.o build/default/production/mcc_generated_files/system/src/dmt.o build/default/production/mcc_generated_files/system/src/dmt_asm.o build/default/production/mcc_generated_files/system/src/reset.o build/default/production/mcc_generated_files/system/src/clock.o build/default/production/mcc_generated_files/system/src/config_bits.o build/default/production/mcc_generated_files/system/src/interrupt.o build/default/production/mcc_generated_files/system/src/traps.o build/default/production/mcc_generated_files/system/src/where_was_i.o build/default/production/mcc_generated_files/system/src/system.o build/default/production/mcc_generated_files/system/src/pins.o build/default/production/mcc_generated_files/timer/src/tmr1.o build/default/production/mcc_generated_files/timer/src/sccp1.o build/default/production/mcc_generated_files/uart/src/uart1.o build/default/production/mcf/mcf.o build/default/production/mcf/mcf_traps.o build/default/production/mcf/mcf_test.o build/default/production/main.o    mcc_generated_files\motorBench\library\mc-library\libmotor_control_dspic-elf.a mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a  -mcpu=33AK128MC106        -omf=elf -DXPRJ_default=default      -I"mcc_generated_files" -I"mcc_generated_files/motorBench" -I"mcc_generated_files/motorBench/library/mc-library" -I"mcc_generated_files/motorBench/library/x2cscope" -Wl,,,--defsym=__MPLAB_BUILD=1,,--script=p33AK128MC106.gld,--stack=16,--check-sections,--data-init,--pack-data,--handles,--no-gc-sections,--fill-upper=0,--stackguard=16,--ivt,--isr,--no-force-link,--smart-io,-Map="dist/default/production/mb_float.X.production.map",--report-mem,--memorysummary,dist/default/production/memoryfile.xml  -mdfp="C:/Users/Chris/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16" 
+
+
+xc-dsc-ld v4.00.00 (z)
+
+Default Code Model: Small
+Default Data Model: Small
+Default Scalar Model: Small
+
+"program" Memory  [Origin = 0x800004, Length = 0x1fffc]
+
+section                    address   length (PC units)   length (bytes) (dec)
+-------                    -------   -----------------   --------------------
+__ivt_0                   0x800004               0x47c           0x47c  (1148)
+.text                     0x800480               0x7e4           0x7e4  (2020)
+.text                     0x800c64              0x7584          0x7584  (30084)
+.dinit                    0x8081e8               0x100           0x100  (256)
+.text                     0x8082e8                0xf0            0xf0  (240)
+79c46af7f9ef_0            0x8083d8                0xe0            0xe0  (224)
+.text                     0x8084b8               0x3ec           0x3ec  (1004)
+2c4c6af7f9ef_0            0x8088a4                0x64            0x64  (100)
+.text                     0x808908                0xa4            0xa4  (164)
+815c6af7f9ef_0            0x8089ac                0x44            0x44  (68)
+.text                     0x8089f0                0x44            0x44  (68)
+C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1  0x808a34                0x40            0x40  (64)
+2fa46af7f9ef_0            0x808a74                0x34            0x34  (52)
+.text                     0x808aa8                0x5c            0x5c  (92)
+32c06af7f9ef_0            0x808b04                0x28            0x28  (40)
+2a106af7f9ef_0            0x808b2c                0x28            0x28  (40)
+80a86af7f9ef_0            0x808b54                0x24            0x24  (36)
+8f486af7f9ef_0            0x808b78                0x24            0x24  (36)
+47786af7f9ef_0            0x808b9c                0x24            0x24  (36)
+.text                     0x808bc0                0x2c            0x2c  (44)
+2e7c6af7f9ef_0            0x808bec                0x14            0x14  (20)
+.text                     0x808c00                0x50            0x50  (80)
+
+                   Total "program" memory used (bytes):         0x8c4c  (35916) 27%
+
+
+"data" Memory  [Origin = 0x4000, Length = 0x4000]
+
+section                    address      alignment gaps    total length  (dec)
+-------                    -------      --------------    -------------------
+.nbss                       0x4000                   0           0x2a4  (676)
+708c6af7f9ef_0              0x42a4                   0             0x4  (4)
+.nbss                       0x42a8                   0             0xc  (12)
+.ndata                      0x42b4                   0             0x6  (6)
+x2cscope_data_buf           0x42ba                   0          0x1324  (4900)
+.bss                        0x55e0                   0           0x294  (660)
+.data                       0x5874                   0             0x4  (4)
+.bss                        0x5878                   0             0x4  (4)
+
+                      Total "data" memory used (bytes):         0x187a  (6266) 38%
+
+
+Dynamic Memory Usage
+
+region                     address                      maximum length  (dec)
+------                     -------                      ---------------------
+heap                             0                                   0  (0)
+stack                       0x587c                              0x2784  (10116)
+
+                        Maximum dynamic memory (bytes):         0x2784  (10116)
+
+
+Interrupt Handlers:
+  0x800afc __AD1CH2Interrupt
+  0x800a9c __T1Interrupt
+
+
+Interrupt Vector Tables (IVTs):
+  __ivt_0   :  0x800000 
+
+
+Info: Project is using a large data memory model when small data memory model is sufficient.
+
+
+
+#pragma config definitions reduced
+
+Address: 7F3000	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+CP                 yes
+WPUCA              yes
+FCP_CRC            yes
+
+Address: 7F3010	fuse word has been written
+
+Address: 7F3020	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+ALTI2C1            yes
+ALTI2C2            yes
+BISTDIS            yes
+SPI2PIN            yes
+
+Address: 7F3030	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+WINDIS             yes
+RCLKSEL            yes
+WDTWIN             yes
+WDTRSTEN           yes
+
+Address: 7F4000	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR0CTRL_RDIS      yes
+FPR0CTRL_EX        yes
+FPR0CTRL_RD        yes
+FPR0CTRL_WR        yes
+FPR0CTRL_CRC       yes
+FPR0CTRL_RTYPE     yes
+
+Address: 7F4004	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR0ST_START       yes
+
+Address: 7F4008	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR0END_END        yes
+
+Address: 7F4010	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR1CTRL_RDIS      yes
+FPR1CTRL_EX        yes
+FPR1CTRL_RD        yes
+FPR1CTRL_WR        yes
+FPR1CTRL_CRC       yes
+FPR1CTRL_RTYPE     yes
+
+Address: 7F4014	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR1ST_START       yes
+
+Address: 7F4018	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR1END_END        yes
+
+Address: 7F4020	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR2CTRL_RDIS      yes
+FPR2CTRL_EX        yes
+FPR2CTRL_RD        yes
+FPR2CTRL_WR        yes
+FPR2CTRL_CRC       yes
+FPR2CTRL_RTYPE     yes
+
+Address: 7F4024	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR2ST_START       yes
+
+Address: 7F4028	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR2END_END        yes
+
+Address: 7F4030	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR3CTRL_RDIS      yes
+FPR3CTRL_EX        yes
+FPR3CTRL_RD        yes
+FPR3CTRL_WR        yes
+FPR3CTRL_CRC       yes
+FPR3CTRL_RTYPE     yes
+
+Address: 7F4034	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR3ST_START       yes
+
+Address: 7F4038	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR3END_END        yes
+
+Address: 7F4040	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR4CTRL_RDIS      yes
+FPR4CTRL_EX        yes
+FPR4CTRL_RD        yes
+FPR4CTRL_WR        yes
+FPR4CTRL_CRC       yes
+FPR4CTRL_RTYPE     yes
+
+Address: 7F4044	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR4ST_START       yes
+
+Address: 7F4048	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR4END_END        yes
+
+Address: 7F4050	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR5CTRL_RDIS      yes
+FPR5CTRL_EX        yes
+FPR5CTRL_RD        yes
+FPR5CTRL_WR        yes
+FPR5CTRL_CRC       yes
+FPR5CTRL_RTYPE     yes
+
+Address: 7F4054	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR5ST_START       yes
+
+Address: 7F4058	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR5END_END        yes
+
+Address: 7F4060	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR6CTRL_RDIS      yes
+FPR6CTRL_EX        yes
+FPR6CTRL_RD        yes
+FPR6CTRL_WR        yes
+FPR6CTRL_CRC       yes
+FPR6CTRL_RTYPE     yes
+
+Address: 7F4064	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR6ST_START       yes
+
+Address: 7F4068	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR6END_END        yes
+
+Address: 7F4070	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR7CTRL_RDIS      yes
+FPR7CTRL_EX        yes
+FPR7CTRL_RD        yes
+FPR7CTRL_WR        yes
+FPR7CTRL_CRC       yes
+FPR7CTRL_RTYPE     yes
+
+Address: 7F4074	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR7ST_START       yes
+
+Address: 7F4078	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+FPR7END_END        yes
+
+Address: 7F4080	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+IRT                yes
+
+Address: 7F4090	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+SECDBG             yes
+
+Address: 7F40A0	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+ICSPPED            yes
+
+Address: 7F40B0	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+EPUCB              yes
+
+Address: 7F40C0	fuse word has been written
+
+Fuse               Default Value?
+---------------------------------
+WPUCB              yes
+
+
+Info: Loading file: C:/Users/Chris/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16/bin/../support/dsPIC33A/gld\\p33AK128MC106.gld
+"C:\Program Files\Microchip\xc-dsc\v4.00\bin"\\xc-dsc-bin2hex dist/default/production/mb_float.X.production.elf -a  -omf=elf   -mdfp="C:/Users/Chris/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16" 
+make[2]: Leaving directory 'C:/_data/github/mb_float/mb_float.X'
+make[1]: Leaving directory 'C:/_data/github/mb_float/mb_float.X'

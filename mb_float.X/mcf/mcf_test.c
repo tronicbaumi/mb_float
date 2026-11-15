@@ -1,0 +1,91 @@
+/**
+ * mcf_test.c -- floating-point port of the MCAF test harness (see mcf_test.h)
+ */
+#include <xc.h>
+#include <string.h>
+#include "mcf_test.h"
+#include "hal.h"
+
+void MCF_TestRestart(volatile MCF_TEST *t)
+{
+    t->sqwave.idq.d = 0.0f;
+    t->sqwave.idq.q = 0.0f;
+    t->sqwave.vdq.d = 0.0f;
+    t->sqwave.vdq.q = 0.0f;
+    t->sqwave.velocity = 0.0f;
+    t->sqwave.value = 0;
+    t->sqwave.count = 0u;
+
+    t->overrides = 0u;
+    t->overrideOmega = 0.0f;
+    t->overrideCommutationOnOff.maxCount = 0u;
+    t->overrideCommutationOnOff.counter = 0u;
+    t->overrideCommutationOnOff.threshold = 1u;
+    t->overrideZeroSequenceOffset = 0.0f;
+    t->overrideVdc = 0.0f;
+    t->testRestartRequired = false;
+}
+
+void MCF_TestInit(volatile MCF_TEST *t, volatile MCF_SYSTEST *s)
+{
+    memset((void *)t, 0, sizeof(*t));
+    MCF_TestRestart(t);
+    t->operatingMode    = MCF_OM_NORMAL;
+    t->forceStateChange = MCF_TEST_FORCE_STATE_INACTIVE;
+    t->stopNow          = false;
+    t->avg.sampleCount  = 256u;
+    t->avg.count        = 256u;
+
+    s->flags = 0u;
+    s->guard.key = MCF_TEST_GUARD_RESET;
+    s->guard.timeout = 0u;
+}
+
+/* without the guard key every test feature is switched off */
+void MCF_TestGuard(volatile MCF_TEST *t, const volatile MCF_SYSTEST *s)
+{
+    if (s->guard.key != MCF_TEST_GUARD_VALID)
+    {
+        t->overrides     = 0u;
+        t->operatingMode = MCF_OM_NORMAL;
+        t->sqwave.value  = 0;
+    }
+}
+
+static inline bool CheckFlags(const volatile MCF_SYSTEST *s, uint16_t mask)
+{
+    return (s->guard.key == MCF_TEST_GUARD_VALID) && ((s->flags & mask) != 0u);
+}
+
+static void TriggerSeizure(void)
+{
+    while (1) { __asm__ volatile ("nop"); }     /* watchdog must reset the chip */
+}
+
+static uint16_t stack_overflow_helper(void)
+{
+    volatile uint16_t wasted_space[8];
+    wasted_space[0] = 0;
+    return (uint16_t)(stack_overflow_helper() + wasted_space[0]);
+}
+
+void MCF_TestStepIsr(const volatile MCF_SYSTEST *s)
+{
+    if (CheckFlags(s, MCF_TEST_FLAGS_SEIZURE_ISR)) TriggerSeizure();
+}
+
+void MCF_TestStepMain(const volatile MCF_SYSTEST *s)
+{
+    if (CheckFlags(s, MCF_TEST_FLAGS_SEIZURE_MAINLOOP)) TriggerSeizure();
+    if (CheckFlags(s, MCF_TEST_FLAGS_STACK_OVERFLOW))   (void)stack_overflow_helper();
+}
+
+void MCF_TestProfilingStart(void)
+{
+    HAL_ProfilingCounter_Start();
+}
+
+uint16_t MCF_TestProfilingCounter(void)
+{
+    return HAL_ProfilingCounter_Get();
+}

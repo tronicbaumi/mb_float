@@ -1,0 +1,444 @@
+meta :
+  timeStamp : 2026-11-14T05:20:51.406Z
+adc:
+  args:
+    coreInstancesToUse:
+    - "ADC1"
+    - "ADC2"
+    importerName: "motorBench"
+  results:
+    coreDataSettings:
+      Core1:
+        channelConfiguration:
+          Channel5:
+            channelEnable: true
+            channelSelect: "AN9"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_BRIDGE_TEMPERATURE"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+          Channel6:
+            channelEnable: true
+            channelSelect: "AN14"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_CORE1_UPPER_DIVIDER"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+          Channel3:
+            channelEnable: true
+            channelSelect: "AN10"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_POTENTIOMETER"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+          Channel4:
+            channelEnable: true
+            channelSelect: "AN11"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_PHASEB_VOLTAGE"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+          Channel1:
+            channelEnable: true
+            channelSelect: "AN3"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_DCLINK_CURRENT"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+          Channel2:
+            channelEnable: true
+            channelSelect: "AN6"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_DCLINK_VOLTAGE"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+          Channel0:
+            channelEnable: true
+            channelSelect: "AN0"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_PHASEA_CURRENT"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+        conversionRepeatTimer: "1 ADC clock cycles between triggers"
+      Core2:
+        channelConfiguration:
+          Channel3:
+            channelEnable: true
+            channelSelect: "AN7"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_PHASEC_VOLTAGE"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+          Channel4:
+            channelEnable: true
+            channelSelect: "AN14"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_CORE2_UPPER_DIVIDER"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+          Channel1:
+            channelEnable: true
+            channelSelect: "AN9"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_PHASEC_CURRENT"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+          Channel2:
+            channelEnable: true
+            channelSelect: "AN10"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_PHASEA_VOLTAGE"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+          Channel0:
+            channelEnable: true
+            channelSelect: "AN1"
+            channelSamplingTime_us: 0.3
+            channelInterruptEnable: false
+            channelCustomName: "MCAF_ADC_PHASEB_CURRENT"
+            channelTrgSrc1: "PWM Generator1 ADC Trigger1"
+            channelDataFormat: "Fractional"
+        conversionRepeatTimer: "1 ADC clock cycles between triggers"
+    customName: "MCC_ADC"
+oscillator:
+  shouldAutoAssignDescendants: true
+  args:
+    mainClockInputFrequency_Hz: 8000000
+    requestedModuleGenFreq:
+      ADC: 320000000
+      CMP: 500000000
+      PWM: 200000000
+      UART: 100000000
+      CCP: 200000000
+    setMaxSystemFreq: true
+    pll1ClockSrc: "External Clock"
+    pll2ClockSrc: "External Clock"
+    importerName: "motorBench"
+    systemClockSrc: "PLL2 VCO Divider output"
+  results:
+    customName: "motorClock"
+wdt:
+  shouldAutoAssignDescendants: true
+  args:
+    wdtEnable: true
+    requestedWdtPeriod_ms: 1
+    wdtMode: "Non-Window mode"
+    wdtEnableType: "Software"
+  results:
+    customName: "motorWDT"
+tmrProfile:
+  shouldAutoAssignDescendants: true
+  args:
+    interruptDriven: false
+    getInterfaceAPI: false
+    moduleEnable: true
+  results:
+    customName: "MCC_TMR_PROFILE"
+    plibRequests:
+      clkSrc: "FOSC/2"
+      clkPrescaler: 1
+      periodCount: 65535
+pwm:
+  shouldAutoAssignDescendants: true
+  args:
+    polaritySettings:
+      polarityUpper: "Active-high"
+      polarityLower: "Active-high"
+    interruptDriven: false
+    faultInputPolarity: "Active-high"
+    synchronousUpdate: true
+    pwmGeneratorMapping:
+    - generator: 1
+      name: "MOTOR1_PHASE_A"
+      swapBitEnable: false
+    - generator: 2
+      name: "MOTOR1_PHASE_B"
+      swapBitEnable: false
+    - generator: 3
+      name: "MOTOR1_PHASE_C"
+      swapBitEnable: false
+    requestedFrequency_Hz: 20000.0
+    requestedDeadTime_us: 0.59
+  results:
+    customName: "MCC_PWM"
+    faultInputSource: "CMP3 Output"
+comparator:
+  shouldAutoAssignDescendants: true
+  args:
+    outputPolarity: "Non-Inverted"
+  results:
+    eventPolarity: "Interrupts are disabled"
+    dacMode: "Dc-Mode"
+    customName: "MCC_CMP"
+    comparatorHysteresispolarity: "Rising Edge"
+    interruptDriven: false
+    slopeModeValues:
+      startSignal: "None"
+      steadyStateTime_s: 0
+      stopSignalA: "None"
+      stopSignalB: "None"
+      transitionModeTime_s: 0
+      direction: "Negative"
+    digitalFilterEnable: false
+    comparatorHysteresisSelect: "None"
+    invertedSourceSelected: ""
+    dacOutputEnable: false
+    blankEnable: false
+    nonInvertedSourceSelected: "CMP3A"
+    dacDataValues:
+      slopeData: 0
+      dataLow: 205
+      dataHigh: 3891
+    hystereticModeValues:
+      blankPeriod: 0
+      comparatorFunctionInput: "None"
+opamp:
+  shouldAutoAssignDescendants: true
+  results:
+    opaSettingsInfo:
+    - opInstanceNumber: 1
+      opaEnable: true
+      outputMonitorEnable: true
+      customName: "MCC_OPA_1"
+      unityGainEnable: false
+      differentialInputMode: "Use both NMOS and PMOS"
+    - opInstanceNumber: 2
+      opaEnable: true
+      outputMonitorEnable: true
+      customName: "MCC_OPA_2"
+      unityGainEnable: false
+      differentialInputMode: "Use both NMOS and PMOS"
+    - opInstanceNumber: 3
+      opaEnable: true
+      outputMonitorEnable: true
+      customName: "MCC_OPA_3"
+      unityGainEnable: false
+      differentialInputMode: "Use both NMOS and PMOS"
+    customName: "opamp"
+qei:
+  shouldAutoAssignDescendants: true
+  args:
+    indexPulseCaptureEnable: false
+    homePulseCaptureEnable: false
+    indexPulsePolarity: false
+    noiseFilterEnable: false
+    qeiOperationMode: "Modulo Count mode"
+    homePulsePolarity: false
+  results:
+    customName: "MCC_QEI"
+    plibRequests:
+      pinRequest:
+      - lockPinData:
+          lockPinNameRegEx: ".*\\bRC6\\b"
+          lockPinAliasRegEx: "^QEA[1-9]"
+        moduleName: "MCC_QEI"
+        reqPinAttribs:
+        - setOpenDrain: false
+          setWeakPullUp: false
+          customName: "MCC_QEIQEA"
+          setWeakPullDown: false
+          startHigh: true
+          pinNameRegEx: ".*\\bRC6\\b"
+          interruptOnChange: "none"
+          setAnalog: false
+        direction: "input"
+      - lockPinData:
+          lockPinNameRegEx: ".*\\bRC7\\b"
+          lockPinAliasRegEx: "^QEB[1-9]"
+        moduleName: "MCC_QEI"
+        reqPinAttribs:
+        - setOpenDrain: false
+          setWeakPullUp: false
+          customName: "MCC_QEIQEB"
+          setWeakPullDown: false
+          startHigh: true
+          pinNameRegEx: ".*\\bRC7\\b"
+          interruptOnChange: "none"
+          setAnalog: false
+        direction: "input"
+      - lockPinData:
+          lockPinNameRegEx: ".*\\bRC8\\b"
+          lockPinAliasRegEx: "^INDX[1-9]"
+        moduleName: "MCC_QEI"
+        reqPinAttribs:
+        - setOpenDrain: false
+          setWeakPullUp: false
+          customName: "MCC_QEIINDX"
+          setWeakPullDown: false
+          startHigh: true
+          pinNameRegEx: ".*\\bRC8\\b"
+          interruptOnChange: "none"
+          setAnalog: false
+        direction: "input"
+tmrTick:
+  args:
+    interruptDriven: true
+    requestedTimerPeriod_ms: 1
+    getInterfaceAPI: false
+    moduleEnable: true
+  results:
+    customName: "MCC_TMR_TICK"
+    plibRequests: {}
+uart:
+  shouldAutoAssignDescendants: true
+  args:
+    baudrate: 115200
+    stopBits: 1
+    rxDataBufferSize: 8
+    parity: "None"
+    dataSize: 8
+    customName: "MCC_UART"
+    interruptDriven: false
+    importerName: "motorBench"
+    txDataBufferSize: 8
+  results:
+    plibRequests:
+      pinRequest:
+      - lockPinData:
+          lockPinNameRegEx: ".*\\bRC10\\b"
+          lockPinAliasRegEx: "U[1-9]TX"
+        moduleName: "TX"
+        reqPinAttribs:
+        - setOpenDrain: false
+          setWeakPullUp: false
+          customName: "motorUartTx"
+          setWeakPullDown: false
+          startHigh: true
+          pinNameRegEx: ".*\\bRC10\\b"
+          interruptOnChange: "none"
+          setAnalog: false
+        direction: "output"
+      - lockPinData:
+          lockPinNameRegEx: ".*\\bRC11\\b"
+          lockPinAliasRegEx: "U[1-9]RX"
+        moduleName: "RX"
+        reqPinAttribs:
+        - setOpenDrain: false
+          setWeakPullUp: false
+          customName: "motorUartRx"
+          setWeakPullDown: false
+          startHigh: false
+          pinNameRegEx: ".*\\bRC11\\b"
+          interruptOnChange: "none"
+          setAnalog: false
+        direction: "input"
+gpio:
+  shouldAutoAssignDescendants: true
+  results:
+    rows:
+    - behaviourMeta:
+        lockPinRegEx: ".*\\bRD5\\b"
+        lockPinNameReEx: ".*\\bRD5\\b"
+      module: "motorBench"
+      attribs:
+      - cname: "MCAF_LED1"
+        aliasReEx: ".*\\bRD5\\b"
+        wpd: false
+        inv: false
+        analog: false
+        high: false
+        od: false
+        ioc: "NONE"
+        wpu: false
+      filter:
+        module: "GPIO"
+        aliasReEx: ".*\\bRD5\\b"
+      function: "MCAF_LED1"
+      name: "MCAF_LED1"
+      behaviour: "ALWAYS_LOCKED"
+      direction: "output"
+    - behaviourMeta:
+        lockPinRegEx: ".*\\bRC9\\b"
+        lockPinNameReEx: ".*\\bRC9\\b"
+      module: "motorBench"
+      attribs:
+      - cname: "MCAF_LED2"
+        aliasReEx: ".*\\bRC9\\b"
+        wpd: false
+        inv: false
+        analog: false
+        high: false
+        od: false
+        ioc: "NONE"
+        wpu: false
+      filter:
+        module: "GPIO"
+        aliasReEx: ".*\\bRC9\\b"
+      function: "MCAF_LED2"
+      name: "MCAF_LED2"
+      behaviour: "ALWAYS_LOCKED"
+      direction: "output"
+    - behaviourMeta:
+        lockPinRegEx: ".*\\bRA1\\b"
+        lockPinNameReEx: ".*\\bRA1\\b"
+      module: "motorBench"
+      attribs:
+      - cname: "MCAF_TESTPOINT1"
+        aliasReEx: ".*\\bRA1\\b"
+        wpd: false
+        inv: false
+        analog: false
+        high: false
+        od: false
+        ioc: "NONE"
+        wpu: false
+      filter:
+        module: "GPIO"
+        aliasReEx: ".*\\bRA1\\b"
+      function: "MCAF_TESTPOINT1"
+      name: "MCAF_TESTPOINT1"
+      behaviour: "ALWAYS_LOCKED"
+      direction: "output"
+    - behaviourMeta:
+        lockPinRegEx: ".*\\bRD9\\b"
+        lockPinNameReEx: ".*\\bRD9\\b"
+      module: "motorBench"
+      attribs:
+      - cname: "MCAF_BUTTON1"
+        aliasReEx: ".*\\bRD9\\b"
+        wpd: false
+        inv: false
+        analog: false
+        high: false
+        od: false
+        ioc: "NONE"
+        wpu: false
+      filter:
+        module: "GPIO"
+        aliasReEx: ".*\\bRD9\\b"
+      function: "MCAF_BUTTON1"
+      name: "MCAF_BUTTON1"
+      behaviour: "ALWAYS_LOCKED"
+      direction: "input"
+    - behaviourMeta:
+        lockPinRegEx: ".*\\bRD10\\b"
+        lockPinNameReEx: ".*\\bRD10\\b"
+      module: "motorBench"
+      attribs:
+      - cname: "MCAF_BUTTON2"
+        aliasReEx: ".*\\bRD10\\b"
+        wpd: false
+        inv: false
+        analog: false
+        high: false
+        od: false
+        ioc: "NONE"
+        wpu: false
+      filter:
+        module: "GPIO"
+        aliasReEx: ".*\\bRD10\\b"
+      function: "MCAF_BUTTON2"
+      name: "MCAF_BUTTON2"
+      behaviour: "ALWAYS_LOCKED"
+      direction: "input"

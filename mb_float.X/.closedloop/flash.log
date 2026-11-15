@@ -1,0 +1,2 @@
+
+$ C:\Program Files\Microchip\MPLABX\v6.35\mplab_platform\mplab_ipe\ipecmd.exe -TPPKOB4 -PdsPIC33AK128MC106 -FC:\_data\github\mb_float\mb_float.X\dist\default\production\mb_float.X.production.hex -M -OL -OWDdsPIC33AK-MC_DFP,1.6.272,Microchip -OWTPKOB4_TP,2.0.1881,Microchip

@@ -1,0 +1,61 @@
+# closedloop.toml - per-project settings for the microchip-closed-loop skill.
+# Lives in the firmware project root. Everything under [limits] and [safe_state]
+# is decided by the person who owns the hardware, not by the assistant.
+
+[project]
+type = "mplabx"                 # mplabx | cmake | make | custom | auto
+configuration = "default"        # MPLAB X configuration name / CMake config folder
+# build_command = ["make", "-j8"]        # overrides the built-in build for any type
+# cmake_source_dir = "cmake/MyProject/default"
+# hex = "dist/default/production/MyProject.production.hex"   # only if auto-detection picks wrong
+# elf = "dist/default/production/MyProject.production.elf"
+
+[toolchain]
+# Leave empty to auto-detect the newest MPLAB X under C:\Program Files\Microchip\MPLABX.
+# mplabx_dir = "C:/Program Files/Microchip/MPLABX/v6.25"
+# ipecmd = "C:/.../ipecmd.exe"
+# make = "C:/.../make.exe"
+# cmake = "C:/.../cmake.exe"
+
+[target]
+device = "dsPIC33AK128MC106"             # exactly as MPLAB names it, e.g. dsPIC33CK256MP508, PIC18F47Q10, ATSAME54P20A
+tool = "PKOB4"                 # ipecmd tool code: PK4 PK5 ICD4 ICD5 SNAP PKOB4 ICE4 ... (see `ipecmd -?`)
+# tool_serial = "BUR123456789"  # needed when more than one programmer is plugged in
+# power_from_tool_v = 3.3       # only if the programmer should power the target
+flash_args = ["-M", "-OL", "-OWDdsPIC33AK-MC_DFP,1.6.272,Microchip", "-OWTPKOB4_TP,2.0.1881,Microchip"]      # program whole device, then release from reset
+# flash_timeout_s = 300
+
+[x2cscope]
+port = "COM3"                     # e.g. "COM7"
+baud_rate = 115200
+sample_period_s = 0.00005           # period of the X2CScope_Update() call, e.g. 0.00005 for a 20 kHz control ISR
+boot_delay_s = 1.0              # wait after programming before talking to the target
+
+[limits]
+max_iterations = 8              # edit-build-flash-measure rounds per task. 0 = not set, loop refuses to start
+max_flashes = 5                 # programming attempts per task (failed attempts count)
+max_runtime_min = 60             # wall-clock budget per task; 0 = no time limit
+protected_paths = ["mcc_generated_files/**"]            # globs the loop must not modify, e.g. ["mcc_generated_files/**", "hal/fault.c"]
+
+# Variables the loop may write over X2Cscope, with the allowed range. Anything not listed is read-only.
+[limits.write]
+"mcf.cmd.remote" = { min = 0, max = 1 }
+"mcf.cmd.runRemote" = { min = 0, max = 1 }
+"mcf.cmd.speedRefRpmRemote" = { min = -1500, max = 1500 }
+"mcf.cmd.clearFault" = { min = 0, max = 1 }
+# "motor.speedRef" = { min = 0, max = 1500 }
+# "piIq.kp"        = { min = 0, max = 8000 }
+
+# Variables that are checked after every hardware access. Outside the range -> safe state, loop stops.
+[limits.watch]
+"mcf.meas.iMag" = { max = 9.0 }
+"mcf.meas.vdc" = { max = 26.0 }
+"mcf.ctl.rpmEst" = { min = -2000, max = 2000 }
+# "motor.iq"   = { min = -3000, max = 3000 }
+# "vbus.value" = { max = 30000 }
+
+# Writes that bring the hardware to a harmless state, applied in this order.
+[safe_state]
+"mcf.cmd.runRemote" = 0
+# "motor.runCmd"   = 0
+# "motor.speedRef" = 0

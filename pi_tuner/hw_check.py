@@ -1,0 +1,169 @@
+"""Hardware check of the tuner core on the MCLV-48V-300W board (same code path as the GUI).
+
+    python hw_check.py guard            # harness guard key test (no motion)
+    python hw_check.py capture d|q      # one triggered step capture with the gains in the firmware
+    python hw_check.py autotune d|q|dq  # full automated tuning
+Plots/CSV go to ./hw_out/.
+"""
+import csv
+import os
+import sys
+import time
+
+import numpy as np
+
+from pi_tuner_core import (FW, GUARD_KEY, EstTuner, MotorIdTuner, HardwareBackend, MotorParams, SafetyLimits, SpeedTuner, SpeedTuneParams, State, TuneParams, Tuner)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ELF = os.path.normpath(os.path.join(HERE, "..", "mb_float.X", "dist", "default", "production",
+                                    "mb_float.X.production.elf"))
+OUT = os.path.join(HERE, "hw_out")
+os.makedirs(OUT, exist_ok=True)
+
+
+def save(res, tag):
+    cap = res.capture
+    path = os.path.join(OUT, f"{tag}.csv")
+    names = list(cap.data)
+    with open(path, "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["t_s"] + names)
+        for k in range(len(cap.t)):
+            w.writerow([cap.t[k]] + [cap.data[n][k] for n in names])
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        d = res.axis == "d"
+        fig, ax = plt.subplots(2, 1, figsize=(9, 6), sharex=True)
+        ax[0].plot(cap.t * 1e3, cap.data[FW.ICMD_D if d else FW.ICMD_Q], label="setpoint")
+        ax[0].plot(cap.t * 1e3, cap.data[FW.I_D if d else FW.I_Q], label="measured")
+        ax[0].set_ylabel("A")
+        ax[0].legend()
+        ax[0].grid(alpha=.3)
+        ax[1].plot(cap.t * 1e3, cap.data[FW.V_D if d else FW.V_Q], color="g")
+        ax[1].set_ylabel("V")
+        ax[1].set_xlabel("ms")
+        ax[1].grid(alpha=.3)
+        m, i = res.metrics, res.ident
+        ax[0].set_title(f"I{res.axis} Kp={res.kp:.4f} Ki={res.ki:.1f} | rise {m.rise_time_s * 1e3:.2f} ms "
+                        f"os {m.overshoot_pct:.1f}% | R={i.r:.3f} L={i.l * 1e6:.0f}uH")
+        fig.tight_layout()
+        fig.savefig(os.path.join(OUT, f"{tag}.png"), dpi=90)
+        plt.close(fig)
+    except Exception as exc:                          # noqa: BLE001
+        print("plot failed:", exc)
+
+
+def report(res):
+    m, i = res.metrics, res.ident
+    print(f"  I{res.axis}: Kp={res.kp:.4f} Ki={res.ki:.1f}")
+    print(f"  step={m.step_a:.2f} A edges={m.n_edges} delay={m.delay_s * 1e6:.0f}us rise={m.rise_time_s * 1e3:.3f} ms "
+          f"overshoot={m.overshoot_pct:.1f}% settle={m.settling_time_s * 1e3:.2f} ms err={m.steady_error_pct:.1f}%  [{m.message}]")
+    print(f"  ident: ok={i.ok} R={i.r:.4f} ohm L={i.l * 1e6:.1f} uH dead={i.dead_v} lam={i.lam}  [{i.message}]")
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "guard"
+    be = HardwareBackend("COM3", ELF)
+    be.connect()
+    t = MotorIdTuner(be, MotorParams(), log=lambda s: print("   ", s))
+    try:
+        print("firmware check: opMode", be.read(FW.OP_MODE), "avg", be.read("mcf.test.avg.sampleCount"),
+              "state", State.name(int(be.read(FW.STATE))), "Vdc %.2f" % be.read(FW.VDC))
+        print("gains:", t.read_gains())
+        if mode == "guard":
+            be.write(FW.GUARD, 0)
+            be.write(FW.OVERRIDES, 2)
+            time.sleep(0.2)
+            ov = be.read(FW.OVERRIDES)
+            print("guard invalid: overrides written 2 -> read back", ov, "(expect 0)")
+            be.write(FW.GUARD, GUARD_KEY)
+            be.write(FW.OVERRIDES, 2)
+            time.sleep(0.2)
+            ov2 = be.read(FW.OVERRIDES)
+            print("guard valid:   overrides written 2 -> read back", ov2, "(expect 2)")
+            be.write(FW.OVERRIDES, 0)
+            be.write(FW.GUARD, 0)
+            time.sleep(0.2)
+            print("guard cleared: overrides", be.read(FW.OVERRIDES), " state", State.name(int(be.read(FW.STATE))))
+        elif mode == "capture":
+            ax = sys.argv[2]
+            res = t.capture_step(ax, TuneParams())
+            report(res)
+            save(res, f"capture_{ax}_{int(time.time())}")
+        elif mode == "ident":
+            steps = tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else ("rl", "bemf", "friction", "inertia")
+            m = t.measure_all(TuneParams(), SpeedTuneParams(), repeats=3, steps=steps)
+            print()
+            for row in m.rows(): print(f"  {row[0]:<52} {row[1]:>10} {row[2]:<16} {row[3]}")
+            if m.friction:
+                print("  friction points (rpm, iq A, std):", [(round(a), round(b, 3), round(c, 4)) for a, b, c in m.friction.points])
+        elif mode == "est":
+            sub = sys.argv[2]
+            print("run-time estimator parameters in firmware:", t.has_est_params())
+            if sub == "capture":
+                res = t.capture_estimator(SpeedTuneParams())
+            elif sub == "flux":
+                res = t.calibrate_flux(SpeedTuneParams(), apply=(len(sys.argv) > 3 and sys.argv[3] == "apply"))
+            else:
+                res = t.tune_pll(SpeedTuneParams(), apply=(len(sys.argv) > 3 and sys.argv[3] == "apply"))
+            d = res.diag
+            t._log_diag("result", d, res.params["flux"] if res.params else float("nan"))
+            if res.table: print("table:", res.table)
+            try:
+                import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
+                cap = res.capture
+                fig, ax = plt.subplots(3, 1, figsize=(9, 8), sharex=True)
+                ax[0].plot(cap.t*1e3, cap.data[FW.ES_A], label="e_alpha"); ax[0].plot(cap.t*1e3, cap.data[FW.ES_B], label="e_beta"); ax[0].legend(); ax[0].set_ylabel("V")
+                ang = np.degrees(np.arcsin(np.clip(-cap.data[FW.ESF_D]/max(d.emf_amp,1e-6), -1, 1)))
+                ax[1].plot(cap.t*1e3, ang, color="m"); ax[1].set_ylabel("PLL angle error deg")
+                ax[2].plot(cap.t*1e3, cap.data[FW.OMEGA]*60/(2*np.pi*4), color="g", label="estimated"); ax[2].axhline(abs(d.omega_true)*60/(2*np.pi*4), color="k", ls="--", label="true (EMF rotation)"); ax[2].legend(); ax[2].set_ylabel("rpm"); ax[2].set_xlabel("ms")
+                for a in ax: a.grid(alpha=.3)
+                fig.tight_layout(); fig.savefig(os.path.join(OUT, f"est_{sub}_{int(time.time())}.png"), dpi=90)
+            except Exception as exc:
+                print("plot failed:", exc)
+        elif mode == "speed":
+            sub = sys.argv[2]
+            if sub == "capture":
+                res = t.capture_speed(SpeedTuneParams())
+            else:
+                res = t.autotune_speed(SpeedTuneParams(bandwidth_hz=float(sys.argv[3]) if len(sys.argv) > 3 else 15.0))
+            m, i = res.metrics, res.ident
+            print(f"  speed: Kp={res.kp:.5f} Ki={res.ki:.4f} dt={res.capture.dt*1e3:.1f} ms")
+            print(f"  rise={m.rise_time_s*1e3:.1f} ms overshoot={m.overshoot_pct:.1f}% settle={m.settling_time_s*1e3:.0f} ms err={m.steady_error_pct:.1f}% step={m.step_a:.0f} rad/s  [{m.message}]")
+            print(f"  ident: a={i.a:.0f} b={i.b:.2f} delay={i.delay_s*1e3:.1f} ms  J~{i.inertia_hint(MotorParams(), 0.037129/4):.2e}  [{i.message}]")
+            try:
+                import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
+                cap = res.capture; k = 60 / (2 * np.pi * 4)
+                fig, ax = plt.subplots(2, 1, figsize=(9, 6), sharex=True)
+                ax[0].plot(cap.t*1e3, cap.data[FW.OMEGA_CMD]*k, label="reference"); ax[0].plot(cap.t*1e3, cap.data[FW.OMEGA]*k, label="measured"); ax[0].legend(); ax[0].set_ylabel("rpm"); ax[0].grid(alpha=.3)
+                ax[0].set_title(f"speed Kp={res.kp:.5f} Ki={res.ki:.4f} | overshoot {m.overshoot_pct:.1f}% settle {m.settling_time_s*1e3:.0f} ms | a={i.a:.0f}")
+                ax[1].plot(cap.t*1e3, cap.data[FW.IREF_Q], color="g"); ax[1].set_ylabel("iq cmd A"); ax[1].set_xlabel("ms"); ax[1].grid(alpha=.3)
+                fig.tight_layout(); fig.savefig(os.path.join(OUT, f"speed_{sub}_{int(time.time())}.png"), dpi=90)
+            except Exception as exc:
+                print("plot failed:", exc)
+            print("speed gains now:", t.read_speed_gains())
+        elif mode == "autotune":
+            axes = list(sys.argv[2])
+            tp = TuneParams(bandwidth_hz=float(sys.argv[3]) if len(sys.argv) > 3 else 400.0)
+            results = t.autotune(axes, tp)
+            for a, r in results.items():
+                report(r)
+                save(r, f"autotune_{a}_{int(time.time())}")
+            print("final gains:", t.read_gains())
+    except Exception as exc:                          # noqa: BLE001
+        print("ABORTED:", type(exc).__name__, exc)
+        try:
+            t.cancel = False
+            t.safe_state()
+        except Exception as e2:                       # noqa: BLE001
+            print("safe_state failed:", e2)
+    finally:
+        print("final state:", State.name(int(be.read(FW.STATE))), "faults", int(be.read(FW.FAULTS)),
+              "guard", int(be.read(FW.GUARD)), "remote", int(be.read(FW.REMOTE)), "run", int(be.read(FW.RUN)))
+        be.disconnect()
+
+
+if __name__ == "__main__":
+    main()

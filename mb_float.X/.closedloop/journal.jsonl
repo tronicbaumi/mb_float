@@ -1,0 +1,19 @@
+{"time": "2026-11-14T07:24:51", "event": "session_start", "task": "Bring up float FOC: verify scaling, spin ACT57BLF02 at 1000-1500 rpm", "limits": {"max_iterations": 8, "max_flashes": 5, "max_runtime_min": 60, "protected_paths": ["mcc_generated_files/**"], "write": {"mcf.cmd.remote": {"min": 0, "max": 1}, "mcf.cmd.runRemote": {"min": 0, "max": 1}, "mcf.cmd.speedRefRpmRemote": {"min": -1500, "max": 1500}, "mcf.cmd.clearFault": {"min": 0, "max": 1}}, "watch": {"mcf.meas.iMag": {"max": 9.0}, "mcf.meas.vdc": {"max": 26.0}, "mcf.ctl.rpmEst": {"min": -2000, "max": 2000}}}}
+{"time": "2026-11-14T07:24:58", "event": "session_start", "task": "Bring up float FOC: verify scaling, spin ACT57BLF02 at 1000-1500 rpm", "limits": {"max_iterations": 8, "max_flashes": 5, "max_runtime_min": 60, "protected_paths": ["mcc_generated_files/**"], "write": {"mcf.cmd.remote": {"min": 0, "max": 1}, "mcf.cmd.runRemote": {"min": 0, "max": 1}, "mcf.cmd.speedRefRpmRemote": {"min": -1500, "max": 1500}, "mcf.cmd.clearFault": {"min": 0, "max": 1}}, "watch": {"mcf.meas.iMag": {"max": 9.0}, "mcf.meas.vdc": {"max": 26.0}, "mcf.ctl.rpmEst": {"min": -2000, "max": 2000}}}}
+{"time": "2026-11-14T07:25:03", "event": "begin", "iteration": 1, "hypothesis": "baseline: float firmware, motor stopped; expect state STOPPED, offsets ~32768, gains ~1.0, vdc ~24 V"}
+{"time": "2026-11-14T07:25:18", "event": "flash", "ok": false, "best": false, "hex_sha": null}
+{"time": "2026-11-14T07:53:07", "event": "flash", "ok": false, "best": false, "hex_sha": null}
+{"time": "2026-11-14T07:55:04", "event": "flash", "ok": false, "best": false, "hex_sha": null}
+{"time": "2026-11-14T07:59:35", "event": "result", "iteration": 1, "verdict": "baseline", "text": "stopped-state: STOPPED, no faults, vdc 23.70V, offA 33259 offB 33867, gainA 1.067 gainB 1.000", "metrics": {"vdc": 23.7, "gainA": 1.067}}
+{"time": "2026-11-14T07:59:35", "event": "begin", "iteration": 2, "hypothesis": "first start at 1000 rpm remote; expect STARTING->RUNNING, rpmEst ~1000, iMag<9A; check R=vq/iq"}
+{"time": "2026-11-14T07:59:36", "event": "write", "values": {"mcf.cmd.remote": 1, "mcf.cmd.speedRefRpmRemote": 1000}}
+{"time": "2026-11-14T08:00:01", "event": "write", "values": {"mcf.cmd.runRemote": 1}}
+{"time": "2026-11-14T08:00:29", "event": "write", "values": {"mcf.cmd.speedRefRpmRemote": 1500}}
+{"time": "2026-11-14T08:00:48", "event": "write", "values": {"mcf.cmd.runRemote": 0, "mcf.cmd.speedRefRpmRemote": 1000}}
+{"time": "2026-11-14T08:01:44", "event": "write", "values": {"mcf.cmd.speedRefRpmRemote": -1000}}
+{"time": "2026-11-14T08:01:45", "event": "write", "values": {"mcf.cmd.runRemote": 1}}
+{"time": "2026-11-14T08:01:51", "event": "write", "values": {"mcf.cmd.runRemote": 0}}
+{"time": "2026-11-14T08:01:59", "event": "result", "iteration": 2, "verdict": "better", "text": "float FOC spins ACT57BLF02: +-1000 rpm and 1500 rpm tracked (est 628.6 vs 628.3 rad/s), vq=4.03V@1000rpm 6.0V@1500, iq~0.2A unloaded, no faults, clean stop; ISR 19994 Hz; startup R~0.26ohm vs 0.241", "metrics": {"rpm_err_1500": "0.05pct", "iq_idle": 0.2}}
+{"time": "2026-11-14T08:02:00", "event": "write", "values": {"mcf.cmd.remote": 0}}
+{"time": "2026-11-14T08:02:01", "event": "safe_state", "applied": {"mcf.cmd.runRemote": 0}}
+{"time": "2026-11-14T08:57:54", "event": "safe_state", "applied": {"mcf.cmd.runRemote": 0}}

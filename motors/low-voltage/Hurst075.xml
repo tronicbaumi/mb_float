@@ -1,0 +1,47 @@
+<!--WE DO NOT RECOMMEND MANUAL EDITING OF THIS FILE. THIS IS A GENERATED FILE. EDITING THIS FILE MAY CAUSE ITS IMPORT INTO motorBench® Development Suite TO FAIL WITHOUT ANY WARNING OR NOTIFICATION.-->
+<pmsm>
+<pmsmMotorState>
+   <handle>Hurst075</handle>
+   <nickname>Hurst075</nickname>
+   <mfrCompanyName>Nidec Hurst</mfrCompanyName>
+   <mfrMotorName>NT DYNAMO DMB0224C10002</mfrMotorName>
+   <mfrPartNumber>DMB0224C10002</mfrPartNumber>
+   <mfrAdditionalInfo>EOL. Replaced by Leadshine ELVM6020V24FH-B25-HD (see Leadshine-ELVM-200-24)</mfrAdditionalInfo>
+   <mchpDirectPartNumber>AC300020</mchpDirectPartNumber>
+   <nameplate>
+      <namePlateRatedCurrentContinuous>1.16 A</namePlateRatedCurrentContinuous>
+      <namePlateRatedPeakCurrent>1.16 A</namePlateRatedPeakCurrent>
+      <namePlateRatedVoltage>24 V</namePlateRatedVoltage>
+      <namePlateBaseSpeed>327.249234748936781250 rad/s</namePlateBaseSpeed>
+      <namePlateRatedSpeed>628.3185307 rad/s</namePlateRatedSpeed>
+   </nameplate>
+   <other>
+      <fullscaleBaseRatio>1.5 one</fullscaleBaseRatio>
+      <polePairs>5 one</polePairs>
+   </other>
+   <version>2.15</version>
+</pmsmMotorState>
+<motorParameters>
+   <Rs>
+      <active>2.83220 Ω_line_to_neutral</active>
+   </Rs>
+   <Ld>
+      <active>0.002423450 H_line_to_neutral</active>
+   </Ld>
+   <Lq>
+      <active>0.002327800 H_line_to_neutral</active>
+   </Lq>
+   <Ke>
+      <active>0.0417238369547375914281420123367606 V/rad/s</active>
+   </Ke>
+   <B>
+      <active>0.0000152987 one</active>
+   </B>
+   <Tf>
+      <active>0.0016927 one</active>
+   </Tf>
+   <J>
+      <active>0.000005538 one</active>
+   </J>
+</motorParameters>
+</pmsm>

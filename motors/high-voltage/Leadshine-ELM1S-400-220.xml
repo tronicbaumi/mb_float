@@ -1,0 +1,47 @@
+<!--WE DO NOT RECOMMEND MANUAL EDITING OF THIS FILE. THIS IS A GENERATED FILE. EDITING THIS FILE MAY CAUSE ITS IMPORT INTO motorBench® Development Suite TO FAIL WITHOUT ANY WARNING OR NOTIFICATION.-->
+<pmsm>
+<pmsmMotorState>
+   <handle>Leadshine-ELM1S-400-220</handle>
+   <nickname>Leadshine-ELM1S-400-220</nickname>
+   <mfrCompanyName>Leadshine</mfrCompanyName>
+   <mfrMotorName>Leadshine ELM1S-0400BH60F-SS</mfrMotorName>
+   <mfrPartNumber>ELM1S-0400BH60F-SS</mfrPartNumber>
+   <mfrAdditionalInfo/>
+   <mchpDirectPartNumber>AC300026</mchpDirectPartNumber>
+   <nameplate>
+      <namePlateRatedCurrentContinuous>2.97 A</namePlateRatedCurrentContinuous>
+      <namePlateRatedPeakCurrent>2.97 A</namePlateRatedPeakCurrent>
+      <namePlateRatedVoltage>311 V</namePlateRatedVoltage>
+      <namePlateBaseSpeed>314.1592654 rad/s</namePlateBaseSpeed>
+      <namePlateRatedSpeed>523.5987756 rad/s</namePlateRatedSpeed>
+   </nameplate>
+   <other>
+      <fullscaleBaseRatio>1.5 one</fullscaleBaseRatio>
+      <polePairs>5 one</polePairs>
+   </other>
+   <version>2.15</version>
+</pmsmMotorState>
+<motorParameters>
+   <Rs>
+      <active>2.766249965868031 Ω_line_to_neutral</active>
+   </Rs>
+   <Ld>
+      <active>0.005788825709518108 H_line_to_neutral</active>
+   </Ld>
+   <Lq>
+      <active>0.006558257628293929 H_line_to_neutral</active>
+   </Lq>
+   <Ke>
+      <active>108.59622620344162 Vppll_per_kRPM</active>
+   </Ke>
+   <B>
+      <active>2.0305000722566842E-4 one</active>
+   </B>
+   <Tf>
+      <active>0.05418631851272544 one</active>
+   </Tf>
+   <J>
+      <active>8.639762327245698E-5 one</active>
+   </J>
+</motorParameters>
+</pmsm>
