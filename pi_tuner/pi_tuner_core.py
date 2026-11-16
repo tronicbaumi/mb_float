@@ -100,7 +100,28 @@ class State:
         return cls.NAMES[v] if 0 <= v < len(cls.NAMES) else f"?{v}"
 
 
+# MCF_FLT_* bits from mcf/mcf.h
+FAULT_BITS = [
+    (0x0001, "overcurrent"),
+    (0x0002, "overvoltage"),
+    (0x0004, "undervoltage"),
+    (0x0008, "hardware fault (comparator / PWM fault input)"),
+    (0x0010, "current offset calibration out of range"),
+    (0x0020, "stall"),
+    (0x0040, "overspeed"),
+]
+
+
+def fault_text(flags: int) -> str:
+    names = [n for b, n in FAULT_BITS if flags & b]
+    unknown = flags & ~sum(b for b, _ in FAULT_BITS)
+    if unknown:
+        names.append(f"unknown 0x{unknown:04X}")
+    return ", ".join(names) if names else "none"
+
+
 GUARD_KEY = 0xD1A6
+COAST_TIMEOUT_S = 40.0       # firmware coasts (never brakes) up to 30 s + 0.7 s before STOPPED
 OM_NORMAL, OM_FORCE_CURRENT = 3, 2
 OVR_COMMUTATION = 2
 
@@ -135,8 +156,8 @@ class SafetyLimits:
         FW.KI_D: (0.0, 20000.0), FW.KI_Q: (0.0, 20000.0),    # V/A/s
     })
     imag_abort_a: float = 9.0          # |idq| above this aborts the test
-    vdc_min: float = 14.0
-    vdc_max: float = 26.0
+    vdc_min: float = 8.0           # firmware: supply 9 ... 52 V, undervoltage 8 V
+    vdc_max: float = 55.0          # firmware: regen limit <= 54 V, overvoltage 56 V
     rpm_abort: float = 2400.0
     max_perturb_a: float = 2.0
     max_bias_a: float = 3.0
@@ -920,7 +941,7 @@ class Tuner:
         self._check_cancel()
         st = int(self.be.read(FW.STATE))
         if st == State.FAULT:
-            raise TunerAbort(f"firmware fault, flags=0x{int(self.be.read(FW.FAULTS)):04X}")
+            raise TunerAbort(f"firmware fault: {fault_text(int(self.be.read(FW.FAULTS)))}")
         imag = float(self.be.read(FW.IMAG))
         if imag > min(self.lim.imag_abort_a, 1.2 * self.motor.rated_current + 0.5):
             raise TunerAbort(f"|I|={imag:.2f} A above the abort limit")
@@ -938,10 +959,16 @@ class Tuner:
             if st in wanted:
                 return
             if st == State.FAULT:
-                raise TunerAbort(f"firmware fault while waiting for {what}, flags=0x{int(self.be.read(FW.FAULTS)):04X}")
+                raise TunerAbort(f"firmware fault while waiting for {what}: {fault_text(int(self.be.read(FW.FAULTS)))}")
             self._check_cancel()
             time.sleep(0.05)
         raise TunerAbort(f"timeout waiting for {what} (state={State.name(int(self.be.read(FW.STATE)))})")
+
+    def _wait_coasted(self, also=(), what: str = "STOPPED"):
+        """Wait until the firmware reports the rotor has coasted down (it never brakes on a stop)."""
+        if int(self.be.read(FW.STATE)) == State.STOPPING:
+            self.log("motor is coasting down (no braking) - waiting ...")
+        self._wait_state([State.STOPPED, *also], COAST_TIMEOUT_S, what)
 
     # ---- safe state ------------------------------------------------
     def safe_state(self):
@@ -979,12 +1006,12 @@ class Tuner:
     # ---- test sessions ---------------------------------------------
     def _enter_test(self, axis: str, prm: dict):
         self.log(f"entering {axis.upper()}-axis test ({'rotor locked on d axis' if self._stationary(axis) else 'spinning'})")
-        self._wait_state([State.STOPPED, State.RUNNING], 5.0, "STOPPED")
+        self._wait_coasted(also=[State.RUNNING])
         be = self.be
         if self._stationary(axis):
             if int(be.read(FW.STATE)) == State.RUNNING:
                 be.write(FW.RUN, 0)
-                self._wait_state(State.STOPPED, 4.0, "STOPPED")
+                self._wait_coasted()
             be.write(FW.GUARD, GUARD_KEY)
             be.write(FW.SQ_VALUE, 0)
             be.write(FW.SQ_ID, 0)
@@ -1489,7 +1516,7 @@ class SpeedTuner(Tuner):
         be = self.be
         self.log(f"entering speed test: motor runs at {prm['base_rpm']:.0f} rpm, step +-{prm['amp_el']:.0f} rad/s el "
                  f"(+-{prm['amp_el'] / (MCF_RPM_TO_RADS * self.motor.pole_pairs):.0f} rpm)")
-        self._wait_state([State.STOPPED, State.RUNNING], 5.0, "STOPPED or RUNNING")
+        self._wait_coasted(also=[State.RUNNING], what="STOPPED or RUNNING")
         be.write(FW.GUARD, GUARD_KEY)
         be.write(FW.SQ_VALUE, 0)
         be.write(FW.SQ_VEL, 0)

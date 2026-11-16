@@ -36,6 +36,8 @@ static inline float clampf(float x, float lo, float hi)
     return (x < lo) ? lo : ((x > hi) ? hi : x);
 }
 
+static inline float minf(float a, float b) { return (a < b) ? a : b; }
+
 static inline float wrapPi(float x)
 {
     if (x > MCF_PI_VAL)       x -= MCF_TWO_PI;
@@ -107,6 +109,27 @@ static void PwmAllOff(void)
 /* ------------------------------------------------------------------ */
 /* Measurement: ADC counts -> A, V                                     */
 /* ------------------------------------------------------------------ */
+/* Supply voltage estimate for the regen limit. Frozen while the q current brakes, so
+ * regenerated energy cannot raise its own limit. */
+static void SupplyTrack(void)
+{
+    const MCF_STATE s = mcf.sys.state;
+    const bool driving = (s == MCF_ST_STARTING) || (s == MCF_ST_RUNNING) || (s == MCF_ST_TEST_ENABLE);
+    const bool braking = driving && ((mcf.ctl.direction > 0) ? (mcf.meas.idq.q < 0.0f) : (mcf.meas.idq.q > 0.0f));
+
+    if (mcf.sys.vdcSupply <= 0.0f)
+        mcf.sys.vdcSupply = mcf.meas.vdc;
+    else if (!braking)
+        mcf.sys.vdcSupply += (mcf.meas.vdc - mcf.sys.vdcSupply) * (MCF_TS / MCF_VDC_SUPPLY_TAU);
+
+    const float limit = minf(mcf.sys.vdcSupply + MCF_VDC_REGEN_MARGIN, MCF_VDC_REGEN_MAX);
+    mcf.sys.vdcRegenLimit = limit;
+    if (mcf.meas.vdc > limit)
+        mcf.sys.regenBlock = true;
+    else if (mcf.meas.vdc < limit - MCF_VDC_REGEN_HYST)
+        mcf.sys.regenBlock = false;
+}
+
 static void MeasureStep(void)
 {
     const uint16_t rawA   = HAL_ADC_ValuePhaseACurrent();
@@ -118,6 +141,7 @@ static void MeasureStep(void)
     mcf.meas.rawVdc = rawVdc;
 
     mcf.meas.vdc = (float)rawVdc * MCF_V_PER_COUNT;
+    SupplyTrack();
 
     if (mcf.sys.state == MCF_ST_INIT)
     {
@@ -394,9 +418,15 @@ static void VelocityLoop(void)
     const float cmdRpm = clampf(mcf.ctl.speedCmdRpm, -MCF_SPEED_MAX_RPM, MCF_SPEED_MAX_RPM);
     const float target = cmdRpm * (MCF_RPM_TO_RADS * MCF_POLE_PAIRS)
                        + MCF_TestPerturbVelocity(&mcf.test);
-    const float lim    = MCF_SPEED_ACCEL_MECH * MCF_POLE_PAIRS * MCF_VEL_TS;
-    mcf.ctl.omegaCmd  += clampf(target - mcf.ctl.omegaCmd, -lim, lim);
+    const float delta  = target - mcf.ctl.omegaCmd;
+    const bool slowing = (mcf.ctl.omegaCmd > 0.0f) ? (delta < 0.0f) : (delta > 0.0f);
+    const float lim    = (slowing ? MCF_SPEED_DECEL_MECH : MCF_SPEED_ACCEL_MECH) * MCF_POLE_PAIRS * MCF_VEL_TS;
+    mcf.ctl.omegaCmd  += clampf(delta, -lim, lim);
 
+    /* braking current only while the bus can absorb it, otherwise the motor coasts */
+    const float brakeMax = mcf.sys.regenBlock ? 0.0f : MCF_IQ_MAX;
+    mcf.ctl.piW.outMax = (mcf.ctl.direction > 0) ? MCF_IQ_MAX : brakeMax;
+    mcf.ctl.piW.outMin = (mcf.ctl.direction > 0) ? -brakeMax : -MCF_IQ_MAX;
     mcf.ctl.idqRef.q = PiStep(&mcf.ctl.piW, mcf.ctl.omegaCmd, mcf.est.omega, MCF_VEL_TS);
     mcf.ctl.idqRef.d = 0.0f;
 }
@@ -409,6 +439,16 @@ static void CurrentLoop(void)
     /* test perturbation is added to the current reference ... */
     mcf.ctl.idqCmd.d = mcf.ctl.idqRef.d + MCF_TestPerturbId(&mcf.test);
     mcf.ctl.idqCmd.q = mcf.ctl.idqRef.q + MCF_TestPerturbIq(&mcf.test);
+
+    if (mcf.sys.coastTracking)
+    {
+        mcf.ctl.idqCmd.d = mcf.ctl.idqCmd.q = 0.0f;          /* zero torque: no drive, no braking */
+    }
+    else if (mcf.sys.regenBlock && (mcf.sys.state == MCF_ST_RUNNING))
+    {
+        if ((mcf.ctl.direction > 0) ? (mcf.ctl.idqCmd.q < 0.0f) : (mcf.ctl.idqCmd.q > 0.0f))
+            mcf.ctl.idqCmd.q = 0.0f;
+    }
 
     if (MCF_TestCurrentLoopActive(&mcf.test))
     {
@@ -545,6 +585,7 @@ static void EnterFault(uint16_t flags)
     mcf.sys.faults    |= flags;
     mcf.sys.faultsLast = mcf.sys.faults;
     mcf.sys.state      = MCF_ST_FAULT;
+    mcf.sys.coastTracking = false;
     mcf.sys.runRequest = false;
     mcf.cmd.runRemote  = 0u;
     PwmAllOff();
@@ -557,7 +598,8 @@ static void FaultChecks(void)
 
     if (s == MCF_ST_INIT || s == MCF_ST_FAULT || s == MCF_ST_TEST_RESTART) return;
 
-    const bool active = (s == MCF_ST_STARTING) || (s == MCF_ST_RUNNING) || (s == MCF_ST_TEST_ENABLE);
+    const bool active = (s == MCF_ST_STARTING) || (s == MCF_ST_RUNNING) || (s == MCF_ST_TEST_ENABLE) ||
+                        mcf.sys.coastTracking;
 
     if (HAL_PWM_FaultStatus_Get())
         f |= MCF_FLT_HW_FAULT;
@@ -607,7 +649,7 @@ static void FaultChecks(void)
             mcf.sys.stallTimer = 0u;
         }
     }
-    else if (s == MCF_ST_TEST_ENABLE)
+    else if ((s == MCF_ST_TEST_ENABLE) || mcf.sys.coastTracking)
     {
         mcf.ctl.rpmEst = mcf.est.omega * (1.0f / (MCF_RPM_TO_RADS * MCF_POLE_PAIRS));
     }
@@ -692,6 +734,44 @@ static void ActiveStatesInit(bool startupEnable)
     PwmEnableMinDuty();
 }
 
+/* Stopping never brakes. From RUNNING the inverter stays on with id = iq = 0 so the
+ * estimator follows the coasting rotor; it is released once the rotor is slow, and
+ * STOPPED is only reported after a further MCF_STOP_COAST_TIME of free coasting. */
+static void StopBegin(bool track)
+{
+    mcf.sys.timer         = 0u;
+    mcf.sys.coastTracking = track;
+    mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+    mcf.ctl.piW.integ = 0.0f;
+    if (!track) PwmMinimalImpact();
+    mcf.sys.state = MCF_ST_STOPPING;
+}
+
+static void StoppingStep(void)
+{
+    const bool stopNow = MCF_TestCheckStopNowAndReset(&mcf.test);
+    if (mcf.sys.coastTracking)
+    {
+        /* zero current needs the current loop on the estimator angle */
+        const bool trackable = MCF_TestCurrentLoopActive(&mcf.test) &&
+                               !MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_COMMUTATION);
+        if (trackable) ActiveStep();
+        const float minOmega = MCF_STOP_TRACK_MIN_RPM * (MCF_RPM_TO_RADS * MCF_POLE_PAIRS);
+        if (stopNow || !trackable || (absf(mcf.est.omega) < minOmega) ||
+            (++mcf.sys.timer >= (uint32_t)(MCF_STOP_TRACK_TIMEOUT / MCF_TS)))
+        {
+            PwmMinimalImpact();
+            mcf.sys.coastTracking = false;
+            mcf.sys.timer = 0u;
+        }
+        if (!stopNow) return;
+    }
+    if (stopNow || (++mcf.sys.timer >= (uint32_t)(MCF_STOP_COAST_TIME / MCF_TS)))
+    {
+        mcf.sys.state = MCF_ST_STOPPED;
+    }
+}
+
 /* ---- normal state machine (operatingMode == NORMAL) ---- */
 static void NormalFsmStep(void)
 {
@@ -715,9 +795,7 @@ static void NormalFsmStep(void)
         ActiveStep();
         if (!mcf.sys.runRequest)
         {
-            PwmMinimalImpact();
-            mcf.sys.timer = 0u;
-            mcf.sys.state = MCF_ST_STOPPING;
+            StopBegin(false);                          /* low speed, estimator not trusted yet */
         }
         else if (mcf.start.complete)
         {
@@ -730,18 +808,12 @@ static void NormalFsmStep(void)
         ActiveStep();
         if (!mcf.sys.runRequest)
         {
-            PwmMinimalImpact();
-            mcf.sys.timer = 0u;
-            mcf.sys.state = MCF_ST_STOPPING;
+            StopBegin(true);
         }
         break;
 
     case MCF_ST_STOPPING:
-        if ((++mcf.sys.timer >= (uint32_t)(MCF_STOP_COAST_TIME / MCF_TS)) ||
-            MCF_TestCheckStopNowAndReset(&mcf.test))
-        {
-            mcf.sys.state = MCF_ST_STOPPED;
-        }
+        StoppingStep();
         break;
 
     case MCF_ST_FAULT:
@@ -781,6 +853,11 @@ static void TestFsmStep(void)
     if ((s == MCF_ST_INIT) || (s == MCF_ST_TEST_RESTART))
     {
         StateMachineInitStep();                    /* finish bootstrap + calibration first */
+        return;
+    }
+    if (s == MCF_ST_STOPPING)
+    {
+        StoppingStep();                            /* never grab a rotor that is still coasting */
         return;
     }
 

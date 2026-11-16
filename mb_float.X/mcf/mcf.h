@@ -174,6 +174,10 @@ typedef struct
         uint32_t  stallTimer;
         uint32_t  ocTimer;
         bool      runRequest;
+        bool      coastTracking;  /* STOPPING with iq = id = 0 and estimator running */
+        bool      regenBlock;     /* bus voltage high: braking current suppressed */
+        float     vdcSupply;      /* tracked supply voltage [V]          */
+        float     vdcRegenLimit;  /* braking suppressed above this [V]   */
         bool      hwFaultPending;
         uint16_t  isrCount;
         uint16_t  mainCount;

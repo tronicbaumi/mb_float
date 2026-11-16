@@ -22,8 +22,8 @@ import traceback
 from typing import Callable, List, Optional
 
 import numpy as np
-import pyqtgraph as pg
 from PyQt5 import QtCore, QtGui, QtWidgets
+import pyqtgraph as pg                    # after PyQt5, else pyqtgraph may bind to an installed PySide6 and crash
 
 import pi_tuner_core as core
 import fw_source
@@ -184,7 +184,11 @@ class MainWindow(QtWidgets.QMainWindow):
         f = QtWidgets.QGridLayout(g)
         self.port_combo = QtWidgets.QComboBox()
         self.port_combo.setEditable(True)
+        self.port_combo.setCurrentText(self.args.port or "COM3")
         self._fill_ports()
+        self.refresh_ports_btn = QtWidgets.QPushButton("Refresh")
+        self.refresh_ports_btn.setToolTip("rescan for available COM ports")
+        self.refresh_ports_btn.clicked.connect(self._fill_ports)
         self.baud_spin = QtWidgets.QSpinBox()
         self.baud_spin.setRange(9600, 3_000_000)
         self.baud_spin.setValue(115200)
@@ -196,7 +200,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.connect_btn = QtWidgets.QPushButton("Connect")
         self.connect_btn.clicked.connect(self.toggle_connect)
         f.addWidget(QtWidgets.QLabel("Port"), 0, 0)
-        f.addWidget(self.port_combo, 0, 1)
+        port_row = QtWidgets.QHBoxLayout()
+        port_row.addWidget(self.port_combo, 1)
+        port_row.addWidget(self.refresh_ports_btn)
+        f.addLayout(port_row, 0, 1)
         f.addWidget(QtWidgets.QLabel("Baud"), 0, 2)
         f.addWidget(self.baud_spin, 0, 3)
         f.addWidget(QtWidgets.QLabel("ELF"), 1, 0)
@@ -206,6 +213,7 @@ class MainWindow(QtWidgets.QMainWindow):
         f.addWidget(self.connect_btn, 2, 2, 1, 2)
         self.status_label = QtWidgets.QLabel("not connected")
         self.status_label.setStyleSheet("font-weight:bold")
+        self.status_label.setWordWrap(True)
         f.addWidget(self.status_label, 3, 0, 1, 4)
         top.addWidget(g)
 
@@ -398,15 +406,22 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.setCurrentIndex(0)
 
     def _fill_ports(self):
+        current = self.port_combo.currentText()
+        self.port_combo.clear()
+        found = []
         try:
             from serial.tools import list_ports
-            for p in list_ports.comports():
+            for p in sorted(list_ports.comports(), key=lambda p: p.device):
+                found.append(p.device)
                 self.port_combo.addItem(p.device)
+                self.port_combo.setItemData(self.port_combo.count() - 1, p.description, QtCore.Qt.ToolTipRole)
         except Exception:                                           # noqa: BLE001
             pass
-        if self.port_combo.findText("COM3") < 0:
-            self.port_combo.addItem("COM3")
-        self.port_combo.setCurrentText(self.args.port or "COM3")
+        if current and self.port_combo.findText(current) < 0:
+            self.port_combo.addItem(current)
+        self.port_combo.setCurrentText(current)
+        if hasattr(self, "log_view"):
+            self.append_log("COM ports: " + (", ".join(found) if found else "none found"))
 
     # --------------------------------------------------------- settings
     def _settings(self) -> dict:
@@ -667,7 +682,7 @@ class MainWindow(QtWidgets.QMainWindow):
             st, vdc, flt = res
             txt = f"state {State.name(st)}   Vdc {vdc:.1f} V"
             if flt:
-                txt += f"   FAULT 0x{flt:04X}"
+                txt += f"   FAULT: {core.fault_text(flt)}"
             self.status_label.setText(txt)
             self.status_label.setStyleSheet("font-weight:bold;color:%s" % ("#e66" if st == State.FAULT else "#7d7"))
 

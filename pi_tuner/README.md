@@ -85,12 +85,12 @@ The strip at the top of the window is the same on every tab.
 
 | Field | Meaning |
 |---|---|
-| **Port** | Virtual COM port of the PKoB4 on the MCLV-48V-300W (usually `COM3`; the list shows all ports found) |
+| **Port** | Virtual COM port of the PKoB4 on the MCLV-48V-300W (usually `COM3`; the list shows all ports found; **Refresh** rescans, e.g. after plugging in the board) |
 | **Baud** | 115200 (as in the firmware) |
 | **ELF** | ELF file of the firmware that is **on the chip** - variable addresses are taken from it. `...` opens a file dialog |
 | **Simulation (no hardware)** | Use the built-in motor simulator instead of the board |
 | **Connect / Disconnect** | Connects, checks the firmware, reads all gains and estimator parameters into the GUI. Disconnect (and closing the window) applies the safe state first |
-| **Status line** | Firmware state, DC bus voltage and fault flags, refreshed every second; red on a fault |
+| **Status line** | Firmware state, DC bus voltage and the active faults in plain text (overcurrent, overvoltage, undervoltage, hardware fault, calibration, stall, overspeed), refreshed every second; red on a fault |
 
 **Motor data (nameplate)** - rated DC voltage, rated *peak* current, rated speed and pole pairs. They size the test
 signals (perturbation amplitude, d-axis holding current, test speeds), the current abort limit
@@ -111,6 +111,11 @@ Common rules on all tabs:
 * Only one operation runs at a time; while it runs the other buttons are disabled.
 * **STOP / SAFE STATE** (red, on every tab) is always enabled while connected. It ends the running operation and puts
   the board into the safe state (perturbation off, motor off, overrides off, remote control off, harness key cleared).
+* The motor is **never braked to a stop**: on STOP, at the end of a test or on any stop request the firmware holds
+  zero current while the estimator follows the coasting rotor, releases the inverter below 500 rpm and reports
+  `STOPPED` 0.7 s later (state `STOPPING` meanwhile, up to ~30 s). Tests that need a standstill wait for this. While
+  running, braking current is cut to zero whenever the DC bus rises 2 V above the supply voltage (at most 54 V), so slowing down never trips overvoltage
+  (`MCF_VDC_REGEN_*`, `MCF_STOP_TRACK_*` in `mcf_config.h`).
 * **Clear fault** clears a latched firmware fault (e.g. after an overcurrent trip).
 * Every value the GUI writes goes to the controller **RAM**. A reset of the board restores the compiled-in values
   (see [section 10](#10-keeping-the-results-firmware-source-and-build)).
@@ -273,7 +278,7 @@ The tool enforces its own limits (`SafetyLimits` in `pi_tuner_core.py`), indepen
 * **Write allow-list with ranges** - e.g. perturbation <= 2 A, d bias <= 3 A, current Kp <= 2 V/A, Ki <= 20000 V/A/s,
   speed Kp <= 0.5, test speeds 1000-1500 rpm (friction map up to 2000 rpm). Anything else is refused.
 * **Watch during every test** - abort and safe state on: firmware fault, |I| > min(9 A, 1.2 x rated + 0.5 A),
-  DC bus outside 14-26 V, |speed| > 2400 rpm, or STOP.
+  DC bus outside 8-55 V, |speed| > 2400 rpm, or STOP.
 * The test-harness key is set only during a test and cleared afterwards.
 * Auto-tune and turnkey restore the previous values on any error.
 * Disconnecting and closing the window apply the safe state.
@@ -290,7 +295,7 @@ the speed, estimator, BEMF, friction and inertia steps (up to 2000 rpm): keep th
 | *the firmware on the chip does not match this ELF* | program the harness hex that belongs to the selected ELF, or select the right ELF |
 | Status line red, `FAULT 0x....` | a firmware protection tripped: check supply and motor, then **Clear fault** |
 | *ABORTED: \|I\|=... above the abort limit* | rated current in the motor data too low, or gains too aggressive; lower the bandwidth |
-| *DC bus ... outside [14, 26] V* | supply voltage; the limits are for the 24 V setup |
+| *DC bus ... outside [8.0, 55.0] V* | supply voltage; the firmware accepts a 9-52 V supply (undervoltage 8 V, overvoltage 56 V) |
 | *identification failed* | perturbation too small for the noise (untick *auto* and increase the amplitude) or a loose motor connection |
 | Estimator buttons greyed out / "measure only" | the firmware has no run-time estimator parameters - build and flash the current firmware |
 | Values gone after a reset | they were only in RAM - see [section 10](#10-keeping-the-results-firmware-source-and-build) |
@@ -430,7 +435,7 @@ hex is still done with MPLAB X. `fw_source.py` can also be used from scripts. Th
   Kp <= 2 V/A, Ki <= 20000 V/A/s (current loop), speed step <= 100 rad/s el, speed Kp <= 0.5, Ki <= 100, estimator Rs 0.05-2 ohm, L0 20-1000 uH, flux 2-30 mV*s, filter poles 100-3000 / 50-2000 rad/s (written only when the firmware reports the run-time parameter struct); anything else raises an error
 * the harness guard key (`0xD1A6`) is set only during a test and cleared afterwards
 * the test aborts and applies the safe state on: firmware fault, |I| > min(9 A, 1.2 x rated + 0.5 A), Vdc outside
-  14-26 V, |speed| > 2400 rpm, or the STOP button
+  8-55 V, |speed| > 2400 rpm, or the STOP button
 * safe state = perturbation off, run off, overrides off, normal mode, remote off, guard cleared
 * closing the window / disconnecting applies the safe state
 

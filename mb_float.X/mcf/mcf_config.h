@@ -143,8 +143,14 @@
 #define MCF_FAULT_I_PEAK        15.0f          /* A  any phase, instantaneous      */
 #define MCF_FAULT_I_MAG         11.0f          /* A  |idq| for MCF_FAULT_I_MAG_TIME */
 #define MCF_FAULT_I_MAG_TIME    0.010f         /* s                                */
-#define MCF_VDC_OVERVOLTAGE     28.0f          /* V  (VDC_OVERVOLTAGE_THRESHOLD)   */
-#define MCF_VDC_UNDERVOLTAGE    14.0f          /* V  (VDC_UNDERVOLTAGE_THRESHOLD)  */
+/* supply range 9 V ... 52 V; the measurement covers 0 ... 75.9 V                   */
+#define MCF_VDC_OVERVOLTAGE     56.0f          /* V  (VDC_OVERVOLTAGE_THRESHOLD)   */
+#define MCF_VDC_UNDERVOLTAGE    8.0f           /* V  (VDC_UNDERVOLTAGE_THRESHOLD), 1 V below the 9 V minimum supply */
+/* no braking current once the bus rises this far above the supply voltage: decelerate by coasting */
+#define MCF_VDC_REGEN_MARGIN    2.0f           /* V  above the tracked supply voltage */
+#define MCF_VDC_REGEN_MAX       54.0f          /* V  absolute ceiling of that limit   */
+#define MCF_VDC_REGEN_HYST      0.5f           /* V  braking allowed again below limit - hyst */
+#define MCF_VDC_SUPPLY_TAU      0.5f           /* s  supply tracking filter, frozen while braking */
 #define MCF_FAULT_OVERSPEED_RPM 4500.0f        /* mech */
 #define MCF_STALL_RATIO         0.25f          /* |w_est| < ratio*|w_cmd| ...      */
 #define MCF_STALL_TIME          0.5f           /* s   ... for this long => stall   */
@@ -153,5 +159,8 @@
 #define MCF_POWER_ON_DELAY_MS   50u
 #define MCF_BOOTSTRAP_TIME      0.020f         /* s  low-side on before start      */
 #define MCF_STOP_COAST_TIME     0.700f         /* s  VELOCITY_COASTDOWN_TIME       */
+/* stop from RUNNING: zero-torque coast with the estimator tracking the speed, never braking */
+#define MCF_STOP_TRACK_MIN_RPM  500.0f         /* mech  below this the inverter is released */
+#define MCF_STOP_TRACK_TIMEOUT  30.0f          /* s     release the inverter after this at the latest */
 
 #endif /* MCF_CONFIG_H */
