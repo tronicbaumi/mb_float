@@ -1,2 +1,32 @@
 
-$ C:\Program Files\Microchip\MPLABX\v6.35\mplab_platform\mplab_ipe\ipecmd.exe -TPPKOB4 -PdsPIC33AK128MC106 -FC:\_data\github\mb_float\mb_float.X\dist\default\production\mb_float.X.production.hex -M -OL -OWDdsPIC33AK-MC_DFP,1.6.272,Microchip -OWTPKOB4_TP,2.0.1881,Microchip
+$ C:\Program Files\Microchip\MPLABX\v6.35\mplab_platform\mplab_ipe\ipecmd.exe -TPPKOB4 -P33AK128MC106 -FC:\_data\github\mb_float\mb_float.X\dist\default\production\mb_float.X.production.hex -M -OL -OWDdsPIC33AK-MC_DFP,1.6.272,Microchip -OWT2.0.1881
+DFP Version Used : dsPIC33AK-MC_DFP,1.6.272,Microchip
+*****************************************************
+
+Connecting to MPLAB PKoB4
+Currently loaded versions:
+Application version...........00.10.47
+Boot version..................01.01.41
+Script version................00.10.91
+Script build number...........1213f4c963
+Tool pack version ............2.0.1881 (tool pack specifically selected by user)
+Target voltage detected
+Target device dsPIC33AK128MC106 found.
+Device Revision Id  = 0x2
+Device Id = 0x9d23
+UDID1 = 0x00d75f8c
+UDID2 = 0x51400007
+UDID3 = 0x011f0110
+UDID4 = 0xffffffff
+*****************************************************
+Calculating memory ranges for operation...
+Erasing...
+The following memory area(s) will be programmed:
+program memory: start address = 0x800000, end address = 0x808fff
+configuration memory
+Programming/Verify complete
+ Program Report
+2026-11-15, 20:29:21
+Device Type:DSPIC33AK128MC106
+Program Succeeded.
+Operation Succeeded

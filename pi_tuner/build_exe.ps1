@@ -1,0 +1,23 @@
+# Builds pi_tuner_gui.exe (one file, no console) with PyInstaller and puts it next to the scripts.
+# The exe must stay in this folder: it finds ../mb_float.X (ELF, mcf_config.h) and its settings relative to itself.
+#
+#   powershell -ExecutionPolicy Bypass -File build_exe.ps1
+#
+# Needs: pip install -r requirements.txt pyinstaller
+$ErrorActionPreference = "Stop"
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$tmp = Join-Path $env:TEMP "pi_tuner_pyinstaller"
+$exclude = "matplotlib", "tkinter", "PyQt6", "PySide6", "PySide2", "IPython", "pandas", "pytest", "_pytest",
+           "flask", "werkzeug", "pyx2cscope.gui", "setuptools", "PIL"
+$exArgs = $exclude | ForEach-Object { "--exclude-module"; $_ }
+Push-Location $here
+try {
+    python -m PyInstaller --noconfirm --clean --onefile --windowed --name pi_tuner_gui `
+        --workpath "$tmp\build" --distpath "$tmp\dist" --specpath "$tmp" `
+        --hidden-import pyx2cscope.x2cscope @exArgs pi_tuner_gui.py
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed ($LASTEXITCODE)" }
+    Copy-Item "$tmp\dist\pi_tuner_gui.exe" (Join-Path $here "pi_tuner_gui.exe") -Force
+    Write-Host ("built: " + (Join-Path $here "pi_tuner_gui.exe"))
+} finally {
+    Pop-Location
+}

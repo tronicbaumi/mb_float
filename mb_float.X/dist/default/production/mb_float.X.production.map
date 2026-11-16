@@ -43,7 +43,7 @@ Command:
   mcc_generated_files\motorBench\library\mc-library\libmotor_control_dspic-elf.a \
   mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a \
   --defsym=__MPLAB_BUILD=1 \
-  -Tp33AK128MC106.00004a00.00 \
+  -Tp33AK128MC106.0000a050.00 \
   --stack=16 \
   --check-sections \
   --data-init \
@@ -121,22 +121,22 @@ __ivt_0                   0x800004               0x47c           0x47c  (1148)
 .text                     0x800c64              0x7584          0x7584  (30084)
 .dinit                    0x8081e8               0x100           0x100  (256)
 .text                     0x8082e8                0xf0            0xf0  (240)
-81586af81a56_0            0x8083d8                0xe0            0xe0  (224)
+aed86afa074a_0            0x8083d8                0xe0            0xe0  (224)
 .text                     0x8084b8               0x3ec           0x3ec  (1004)
-3f306af81a56_0            0x8088a4                0x64            0x64  (100)
+1a586afa074a_0            0x8088a4                0x64            0x64  (100)
 .text                     0x808908                0xa4            0xa4  (164)
-37d46af81a56_0            0x8089ac                0x44            0x44  (68)
+9246afa074a_0             0x8089ac                0x44            0x44  (68)
 .text                     0x8089f0                0x44            0x44  (68)
 C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1  0x808a34                0x40            0x40  (64)
-5ee46af81a55_0            0x808a74                0x34            0x34  (52)
+12ac6afa0749_0            0x808a74                0x34            0x34  (52)
 .text                     0x808aa8                0x5c            0x5c  (92)
-8a286af81a56_0            0x808b04                0x28            0x28  (40)
-9bc06af81a56_0            0x808b2c                0x28            0x28  (40)
-6a786af81a55_0            0x808b54                0x24            0x24  (36)
-928c6af81a56_0            0x808b78                0x24            0x24  (36)
-5abc6af81a56_0            0x808b9c                0x24            0x24  (36)
+4cdc6afa074a_0            0x808b04                0x28            0x28  (40)
+a2186afa074a_0            0x808b2c                0x28            0x28  (40)
+70dc6afa074a_0            0x808b54                0x24            0x24  (36)
+af346afa074a_0            0x808b78                0x24            0x24  (36)
+a3cc6afa074a_0            0x808b9c                0x24            0x24  (36)
 .text                     0x808bc0                0x2c            0x2c  (44)
-15dc6af81a55_0            0x808bec                0x14            0x14  (20)
+442c6afa0749_0            0x808bec                0x14            0x14  (20)
 .text                     0x808c00                0x50            0x50  (80)
 
                    Total "program" memory used (bytes):         0x8c4c  (35916) 27%
@@ -147,7 +147,7 @@ C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1  0x808a34                0x40
 section                    address      alignment gaps    total length  (dec)
 -------                    -------      --------------    -------------------
 .nbss                       0x4000                   0           0x2a4  (676)
-96506af81a56_0              0x42a4                   0             0x4  (4)
+ad386afa074a_0              0x42a4                   0             0x4  (4)
 .nbss                       0x42a8                   0             0xc  (12)
 .ndata                      0x42b4                   0             0x6  (6)
 x2cscope_data_buf           0x42ba                   0          0x1324  (4900)
@@ -4310,8 +4310,8 @@ __c30_signature
  .nbss              0x4298          0x8 build/default/production/mcf/mcf.o
  .nbss              0x42a0          0x4 build/default/production/mcc_generated_files/cmp/src/cmp3.o
 
-96506af81a56_0      0x42a4          0x4
- 96506af81a56_0
+ad386afa074a_0      0x42a4          0x4
+ ad386afa074a_0
                     0x42a4          0x4 build/default/production/mcc_generated_files/system/src/where_was_i.o
                     0x42a4                  _trapSrcAddr
 
@@ -4793,8 +4793,8 @@ __ivt_0           0x800004        0x47c
                   0x8083a8                  _getAbsValR32
                   0x8083c0                  _getAbsValR64
 
-81586af81a56_0    0x8083d8         0xe0
- 81586af81a56_0
+aed86afa074a_0    0x8083d8         0xe0
+ aed86afa074a_0
                   0x8083d8         0xe0 build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
                   0x8083d8                  _MCC_PWM
 
@@ -4835,8 +4835,8 @@ __ivt_0           0x800004        0x47c
                   0x808830                  _initTableStruct
                   0x808870                  _addTableStructProtocol
 
-3f306af81a56_0    0x8088a4         0x64
- 3f306af81a56_0
+1a586afa074a_0    0x8088a4         0x64
+ 1a586afa074a_0
                   0x8088a4         0x64 build/default/production/mcc_generated_files/uart/src/uart1.o
                   0x8088a4                  _MCC_UART
 
@@ -4848,9 +4848,8 @@ __ivt_0           0x800004        0x47c
                   0x808960                  _DMT_CalibratedCounterGet
                   0x808980                  _DMT_Calibrate
 
-37d46af81a56_0    0x8089ac         0x44
- 37d46af81a56_0
-                  0x8089ac         0x44 build/default/production/mcc_generated_files/qei/src/qei1.o
+9246afa074a_0     0x8089ac         0x44
+ 9246afa074a_0    0x8089ac         0x44 build/default/production/mcc_generated_files/qei/src/qei1.o
                   0x8089ac                  _MCC_QEI
 
 .text             0x8089f0         0x44
@@ -4864,8 +4863,8 @@ C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1
                   0x808a34                  _parameterIdTable
                   0x808a44                  _blockFunctionTable
 
-5ee46af81a55_0    0x808a74         0x34
- 5ee46af81a55_0
+12ac6afa0749_0    0x808a74         0x34
+ 12ac6afa0749_0
                   0x808a74         0x34 build/default/production/mcc_generated_files/cmp/src/cmp3.o
                   0x808a74                  _MCC_CMP
 
@@ -4876,28 +4875,28 @@ C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1
                   0x808adc                  _INTERRUPT_Initialize
                   0x808af0                  _INTERRUPT_Deinitialize
 
-8a286af81a56_0    0x808b04         0x28
- 8a286af81a56_0
+4cdc6afa074a_0    0x808b04         0x28
+ 4cdc6afa074a_0
                   0x808b04         0x28 build/default/production/mcc_generated_files/timer/src/tmr1.o
                   0x808b04                  _MCC_TMR_TICK
 
-9bc06af81a56_0    0x808b2c         0x28
- 9bc06af81a56_0
+a2186afa074a_0    0x808b2c         0x28
+ a2186afa074a_0
                   0x808b2c         0x28 build/default/production/mcc_generated_files/timer/src/sccp1.o
                   0x808b2c                  _MCC_TMR_PROFILE
 
-6a786af81a55_0    0x808b54         0x24
- 6a786af81a55_0
+70dc6afa074a_0    0x808b54         0x24
+ 70dc6afa074a_0
                   0x808b54         0x24 build/default/production/mcc_generated_files/opa/src/opa1.o
                   0x808b54                  _MCC_OPA_1
 
-928c6af81a56_0    0x808b78         0x24
- 928c6af81a56_0
+af346afa074a_0    0x808b78         0x24
+ af346afa074a_0
                   0x808b78         0x24 build/default/production/mcc_generated_files/opa/src/opa2.o
                   0x808b78                  _MCC_OPA_2
 
-5abc6af81a56_0    0x808b9c         0x24
- 5abc6af81a56_0
+a3cc6afa074a_0    0x808b9c         0x24
+ a3cc6afa074a_0
                   0x808b9c         0x24 build/default/production/mcc_generated_files/opa/src/opa3.o
                   0x808b9c                  _MCC_OPA_3
 
@@ -4909,8 +4908,8 @@ C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1
                   0x808bdc                  _HAL_Initialize
                   0x808be0                  _HAL_DMA_ErrorHandler
 
-15dc6af81a55_0    0x808bec         0x14
- 15dc6af81a55_0
+442c6afa0749_0    0x808bec         0x14
+ 442c6afa0749_0
                   0x808bec         0x14 build/default/production/mcc_generated_files/motorBench/diagnostics.o
                   0x808bec                  _compilationDate
 

@@ -1,0 +1,4 @@
+.closedloop/
+__pycache__/
+MPLABXLog.xml
+pi_tuner/pi_tuner_gui.log

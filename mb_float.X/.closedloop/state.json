@@ -1,9 +1,9 @@
 {
   "session": {
-    "started": 1794637498.6535368,
-    "iterations": 2,
-    "flashes": 3,
-    "task": "Bring up float FOC: verify scaling, spin ACT57BLF02 at 1000-1500 rpm",
+    "started": 1794770753.679352,
+    "iterations": 1,
+    "flashes": 2,
+    "task": "Build and program mb_float.X to MCLV-48V-300W",
     "limits_hash": "544659ab5b132b18b3a9ede5390334a16e076d056f2cf0d3720fafb8589ee654",
     "protected": {
       "mcc_generated_files/uart/uart1.h": "446384b6362e1f83fd29176a2138a2866d6e2bf1bf0f6b153a8acb47f500eb9f",
@@ -204,15 +204,16 @@
   },
   "flashed": {
     "ok": true,
-    "time": 1794639550.9328618,
-    "adopted": true,
-    "hex_sha": null
+    "time": 1794770963.3512788,
+    "hex_sha": "a28447af782308336c11df23d7dfc71152c594c1b0c0315922091d95b13029a6",
+    "is_best": false,
+    "iteration": 1
   },
   "best": null,
   "built": {
     "hex": "C:\\_data\\github\\mb_float\\mb_float.X\\dist\\default\\production\\mb_float.X.production.hex",
     "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\dist\\default\\production\\mb_float.X.production.elf",
-    "hex_sha": "c698a2a67ef1e64ef6ae243a81bb41ba1fec2d98418f2e7960a8d83d0c35ea12",
-    "time": 1794644291.9299743
+    "hex_sha": "a28447af782308336c11df23d7dfc71152c594c1b0c0315922091d95b13029a6",
+    "time": 1794770763.2238386
   }
 }

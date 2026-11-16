@@ -15,7 +15,10 @@ import shutil
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+import sys
+
+# folder of this script, or of the executable when frozen with PyInstaller (keep the .exe inside pi_tuner/)
+HERE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 DEFAULT_CONFIG = os.path.normpath(os.path.join(HERE, "..", "mb_float.X", "mcf", "mcf_config.h"))
 BACKUP_DIR = os.path.join(HERE, "backups")
 LOG_FILE = os.path.join(HERE, "firmware_updates.log")

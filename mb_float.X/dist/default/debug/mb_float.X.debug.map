@@ -46,7 +46,7 @@ Command:
   --defsym=__MPLAB_DEBUG=1 \
   --defsym=__DEBUG=1 \
   --defsym=__MPLAB_DEBUGGER_PKOB4=1 \
-  -Tp33AK128MC106.00009d94.00 \
+  -Tp33AK128MC106.0000822c.00 \
   --stack=16 \
   --check-sections \
   --data-init \
@@ -124,23 +124,23 @@ __ivt_0                   0x800004               0x47c           0x47c  (1148)
 .text                     0x800c64              0x7584          0x7584  (30084)
 .dinit                    0x8081e8               0x100           0x100  (256)
 .text                     0x8082e8                0xf0            0xf0  (240)
-94806af81a4f_0            0x8083d8                0xe0            0xe0  (224)
+42b86afa05f6_0            0x8083d8                0xe0            0xe0  (224)
 .text                     0x8084b8               0x3ec           0x3ec  (1004)
-279c6af81a50_0            0x8088a4                0x64            0x64  (100)
+22a86afa05f6_0            0x8088a4                0x64            0x64  (100)
 .text                     0x808908                0xa4            0xa4  (164)
-40206af81a4f_0            0x8089ac                0x44            0x44  (68)
+1d786afa05f5_0            0x8089ac                0x44            0x44  (68)
 .text                     0x8089f0                0x44            0x44  (68)
 C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1  0x808a34                0x40            0x40  (64)
 .text                     0x808a74                0x38            0x38  (56)
-65706af81a4f_0            0x808aac                0x34            0x34  (52)
+7b606afa05f5_0            0x808aac                0x34            0x34  (52)
 .text                     0x808ae0                0x28            0x28  (40)
-9c086af81a4f_0            0x808b08                0x28            0x28  (40)
-4f786af81a4f_0            0x808b30                0x28            0x28  (40)
-914c6af81a4f_0            0x808b58                0x24            0x24  (36)
-932c6af81a4f_0            0x808b7c                0x24            0x24  (36)
-955c6af81a4f_0            0x808ba0                0x24            0x24  (36)
+93f86afa05f6_0            0x808b08                0x28            0x28  (40)
+cc46afa05f6_0             0x808b30                0x28            0x28  (40)
+11cc6afa05f5_0            0x808b58                0x24            0x24  (36)
+71206afa05f5_0            0x808b7c                0x24            0x24  (36)
+b3b06afa05f5_0            0x808ba0                0x24            0x24  (36)
 .text                     0x808bc4                0x2c            0x2c  (44)
-61406af81a4f_0            0x808bf0                0x14            0x14  (20)
+15746afa05f5_0            0x808bf0                0x14            0x14  (20)
 .text                     0x808c04                0x50            0x50  (80)
 
                    Total "program" memory used (bytes):         0x8c50  (35920) 27%
@@ -151,7 +151,7 @@ C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1  0x808a34                0x40
 section                    address      alignment gaps    total length  (dec)
 -------                    -------      --------------    -------------------
 .nbss                       0x4000                   0           0x2a4  (676)
-88306af81a4f_0              0x42a4                   0             0x4  (4)
+458c6afa05f6_0              0x42a4                   0             0x4  (4)
 .nbss                       0x42a8                   0             0xc  (12)
 .ndata                      0x42b4                   0             0x6  (6)
 x2cscope_data_buf           0x42ba                   0          0x1324  (4900)
@@ -4317,8 +4317,8 @@ __c30_signature
  .nbss              0x4298          0x8 build/default/debug/mcf/mcf.o
  .nbss              0x42a0          0x4 build/default/debug/mcc_generated_files/cmp/src/cmp3.o
 
-88306af81a4f_0      0x42a4          0x4
- 88306af81a4f_0
+458c6afa05f6_0      0x42a4          0x4
+ 458c6afa05f6_0
                     0x42a4          0x4 build/default/debug/mcc_generated_files/system/src/where_was_i.o
                     0x42a4                  _trapSrcAddr
 
@@ -4800,8 +4800,8 @@ __ivt_0           0x800004        0x47c
                   0x8083a8                  _getAbsValR32
                   0x8083c0                  _getAbsValR64
 
-94806af81a4f_0    0x8083d8         0xe0
- 94806af81a4f_0
+42b86afa05f6_0    0x8083d8         0xe0
+ 42b86afa05f6_0
                   0x8083d8         0xe0 build/default/debug/mcc_generated_files/pwm_hs/src/pwm.o
                   0x8083d8                  _MCC_PWM
 
@@ -4842,8 +4842,8 @@ __ivt_0           0x800004        0x47c
                   0x808830                  _initTableStruct
                   0x808870                  _addTableStructProtocol
 
-279c6af81a50_0    0x8088a4         0x64
- 279c6af81a50_0
+22a86afa05f6_0    0x8088a4         0x64
+ 22a86afa05f6_0
                   0x8088a4         0x64 build/default/debug/mcc_generated_files/uart/src/uart1.o
                   0x8088a4                  _MCC_UART
 
@@ -4855,8 +4855,8 @@ __ivt_0           0x800004        0x47c
                   0x808960                  _DMT_CalibratedCounterGet
                   0x808980                  _DMT_Calibrate
 
-40206af81a4f_0    0x8089ac         0x44
- 40206af81a4f_0
+1d786afa05f5_0    0x8089ac         0x44
+ 1d786afa05f5_0
                   0x8089ac         0x44 build/default/debug/mcc_generated_files/qei/src/qei1.o
                   0x8089ac                  _MCC_QEI
 
@@ -4875,8 +4875,8 @@ C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1
  .text            0x808a74         0x38 build/default/debug/mcf/mcf_traps.o
                   0x808a74                  _TRAPS_halt_on_error
 
-65706af81a4f_0    0x808aac         0x34
- 65706af81a4f_0
+7b606afa05f5_0    0x808aac         0x34
+ 7b606afa05f5_0
                   0x808aac         0x34 build/default/debug/mcc_generated_files/cmp/src/cmp3.o
                   0x808aac                  _MCC_CMP
 
@@ -4885,28 +4885,27 @@ C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1
                   0x808ae0                  _INTERRUPT_Initialize
                   0x808af4                  _INTERRUPT_Deinitialize
 
-9c086af81a4f_0    0x808b08         0x28
- 9c086af81a4f_0
+93f86afa05f6_0    0x808b08         0x28
+ 93f86afa05f6_0
                   0x808b08         0x28 build/default/debug/mcc_generated_files/timer/src/tmr1.o
                   0x808b08                  _MCC_TMR_TICK
 
-4f786af81a4f_0    0x808b30         0x28
- 4f786af81a4f_0
-                  0x808b30         0x28 build/default/debug/mcc_generated_files/timer/src/sccp1.o
+cc46afa05f6_0     0x808b30         0x28
+ cc46afa05f6_0    0x808b30         0x28 build/default/debug/mcc_generated_files/timer/src/sccp1.o
                   0x808b30                  _MCC_TMR_PROFILE
 
-914c6af81a4f_0    0x808b58         0x24
- 914c6af81a4f_0
+11cc6afa05f5_0    0x808b58         0x24
+ 11cc6afa05f5_0
                   0x808b58         0x24 build/default/debug/mcc_generated_files/opa/src/opa1.o
                   0x808b58                  _MCC_OPA_1
 
-932c6af81a4f_0    0x808b7c         0x24
- 932c6af81a4f_0
+71206afa05f5_0    0x808b7c         0x24
+ 71206afa05f5_0
                   0x808b7c         0x24 build/default/debug/mcc_generated_files/opa/src/opa2.o
                   0x808b7c                  _MCC_OPA_2
 
-955c6af81a4f_0    0x808ba0         0x24
- 955c6af81a4f_0
+b3b06afa05f5_0    0x808ba0         0x24
+ b3b06afa05f5_0
                   0x808ba0         0x24 build/default/debug/mcc_generated_files/opa/src/opa3.o
                   0x808ba0                  _MCC_OPA_3
 
@@ -4918,8 +4917,8 @@ C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1
                   0x808be0                  _HAL_Initialize
                   0x808be4                  _HAL_DMA_ErrorHandler
 
-61406af81a4f_0    0x808bf0         0x14
- 61406af81a4f_0
+15746afa05f5_0    0x808bf0         0x14
+ 15746afa05f5_0
                   0x808bf0         0x14 build/default/debug/mcc_generated_files/motorBench/diagnostics.o
                   0x808bf0                  _compilationDate
 

@@ -1,38 +1,332 @@
-# PI current controller tuner (Id / Iq) - pyX2Cscope custom GUI
+# MCAF float tuner - motor identification, controller and estimator tuning GUI
 
-Automated and manual tuning of the d/q current PI controllers of the **floating-point MCAF firmware**
-(`mb_float.X`, dsPIC33AK128MC106 on the MCLV-48V-300W board, ACT57BLF02 motor at 24 V).
-It uses the ported **test harness** (`mcf/mcf_test.*`) to inject a current perturbation and the X2Cscope
-scope with a trigger on the perturbation edge.
+A desktop tool (PyQt5 + pyX2Cscope) that measures the motor and tunes the **floating-point MCAF firmware**
+(`mb_float.X`, dsPIC33AK128MC106 on the **MCLV-48V-300W** board, ACT57BLF02 motor at 24 V) over the X2Cscope UART:
+
+* **motor parameters** - phase resistance, Ld / Lq, BEMF constant, inertia, friction and damping
+* **current controllers** (Id, Iq PI)
+* **speed controller** (speed PI)
+* **sensorless estimator** (flux linkage, PLL filter poles, Rs / L0 model)
+
+Everything can be done with **one click** on the *Turnkey* tab, or step by step on the other tabs.
+The tuned values are written to the controller RAM and can be transferred into the firmware source (`mcf_config.h`).
+
+![Turnkey tab after a run](docs/img/tab_0.png)
+
+---
+
+## Contents
+
+1. [Quick start](#1-quick-start)
+2. [Installation](#2-installation)
+3. [Connecting to the board](#3-connecting-to-the-board)
+4. [The main window](#4-the-main-window)
+5. [Turnkey tab - everything with one click](#5-turnkey-tab---everything-with-one-click)
+6. [Motor identification tab](#6-motor-identification-tab)
+7. [Current loop tab](#7-current-loop-tab-id--iq)
+8. [Speed loop tab](#8-speed-loop-tab)
+9. [Sensorless estimator tab](#9-sensorless-estimator-tab)
+10. [Keeping the results: firmware source and build](#10-keeping-the-results-firmware-source-and-build)
+11. [Safety](#11-safety)
+12. [Troubleshooting](#12-troubleshooting)
+13. [Files, tests and command line](#13-files-tests-and-command-line)
+14. [Technical reference](#technical-reference) (methods, measured results, limits)
+
+---
+
+## 1. Quick start
+
+1. Program the board with the harness firmware `mb_float.X/dist/default/production/mb_float.X.production.hex`
+   (MPLAB X / IPE, onboard PKoB4). Power the board with 24 V, shaft free, no load.
+2. Start **`pi_tuner/pi_tuner_gui.exe`** (no Python needed) - or `python pi_tuner_gui.py`.
+3. Port `COM3` (the PKoB4 virtual COM port) and the ELF are preset; leave *Simulation* unchecked and press **Connect**.
+   The status line turns green: `state STOPPED   Vdc 24.0 V`.
+4. Check the **Motor data** (rated voltage, rated peak current, rated speed, pole pairs).
+5. On the **Turnkey** tab press **Run turnkey tuning** and wait about 5-6 minutes.
+6. Look at the before / after table. To keep the values after a reset: **Write results into the firmware source...**,
+   then **Build firmware** and program the new hex.
+
+No hardware at hand? Tick **Simulation (no hardware)** (or start with `--sim`) and everything works against a simulated motor.
+
+## 2. Installation
+
+### Executable (recommended for users)
+
+`pi_tuner/pi_tuner_gui.exe` is a single Windows executable that contains Python and all libraries.
+
+* Keep it **inside the `pi_tuner` folder** of this repository: it finds the firmware ELF
+  (`../mb_float.X/dist/default/production/mb_float.X.production.elf`), `mcf_config.h`, its settings file and the
+  backup folder relative to its own location. Elsewhere it still runs, but you have to choose the ELF and
+  `mcf_config.h` paths by hand.
+* The first start takes a few seconds (the exe unpacks itself to a temporary folder).
+* There is no console window; error tracebacks go to `pi_tuner_gui.log` next to the exe.
+* Command-line options work as for the script: `pi_tuner_gui.exe --sim`, `--port COM5`, `--elf path\to\file.elf`.
+* Rebuild it after code changes: `powershell -ExecutionPolicy Bypass -File build_exe.ps1` (needs `pip install pyinstaller`).
+
+### From source (for development)
 
 ```
-python pi_tuner_gui.py                  # board: set port / ELF in the GUI (defaults COM3, mb_float.X ELF)
-python pi_tuner_gui.py --sim            # offline demo with a simulated motor, no hardware
-python test_core_sim.py                 # algorithm self-test against the simulator
-python test_gui_sim.py                  # headless GUI smoke test (simulator)
-python test_speed_sim.py / test_gui_speed_sim.py       # speed-loop tests (simulator)
-python test_est_sim.py / test_gui_est_sim.py / test_fw_source.py   # estimator tab, firmware source updater
-python test_ident_sim.py / test_gui_ident_sim.py                  # motor identification
-python check_visibility.py 1480 900                                # every control visible in every tab
-python hw_check.py guard|capture d|autotune dq 400     # command-line checks on the board
+pip install -r requirements.txt        # Python 3.10+, pyX2Cscope 0.7, PyQt5, pyqtgraph, numpy, scipy, pyserial
+python pi_tuner_gui.py                 # board
+python pi_tuner_gui.py --sim           # simulator
 ```
-Requirements: `pip install -r requirements.txt` (Python 3.10+, pyX2Cscope 0.7, PyQt5, pyqtgraph, scipy).
-The firmware on the chip **must be the harness build** (`dist/default/production/mb_float.X.production.hex`);
-the GUI refuses to connect to firmware that does not match the ELF.
 
-## GUI
+### Also needed
 
-| Area | Content |
+* **Firmware**: the harness build of `mb_float.X` (contains the test harness `mcf.test.*` and the run-time
+  estimator parameters `mcf.estPar.*`). The GUI checks this at connect and refuses firmware that does not match the ELF.
+* **MPLAB X** (only for *Build firmware* and for programming the hex).
+
+## 3. Connecting to the board
+
+![Connection, motor data and firmware source strip](docs/img/tab_1.png)
+
+The strip at the top of the window is the same on every tab.
+
+| Field | Meaning |
 |---|---|
-| Connection | COM port, baud, ELF, simulation switch, live state / Vdc / fault flags |
-| Motor data | rated voltage, rated current (peak), rated speed, pole pairs. Used to size the perturbation, the q test speed, the voltage-step check and a nameplate seed (R, L, safe Kp/Ki) |
-| Perturbation / test settings | axis, Iq test mode, step amplitude, half period, d bias, test speed (each *auto* or manual), target bandwidth, max overshoot, loop delay |
-| PI parameters | Kp [V/A] and Ki [V/A/s] for Id and Iq; **Read / Write / Revert**; plant model R, Ld, Lq (filled by identification, editable) and **Design PI from R, L @ bandwidth** |
-| Actions | **Capture step response**, **Live** (repeat captures; with *write immediately* each edit of Kp/Ki is applied to the running controller), **Auto-tune selected axis / Id + Iq**, **STOP / SAFE STATE**, Clear fault |
-| Plots | setpoint (`idqCmd`) vs measured current, and the PI output voltage, triggered on the perturbation edge (t = 0) |
-| Metrics | rise time 10-90 %, overshoot, settling 5 %, steady-state error, identified R / L / delay |
+| **Port** | Virtual COM port of the PKoB4 on the MCLV-48V-300W (usually `COM3`; the list shows all ports found) |
+| **Baud** | 115200 (as in the firmware) |
+| **ELF** | ELF file of the firmware that is **on the chip** - variable addresses are taken from it. `...` opens a file dialog |
+| **Simulation (no hardware)** | Use the built-in motor simulator instead of the board |
+| **Connect / Disconnect** | Connects, checks the firmware, reads all gains and estimator parameters into the GUI. Disconnect (and closing the window) applies the safe state first |
+| **Status line** | Firmware state, DC bus voltage and fault flags, refreshed every second; red on a fault |
 
-## Method
+**Motor data (nameplate)** - rated DC voltage, rated *peak* current, rated speed and pole pairs. They size the test
+signals (perturbation amplitude, d-axis holding current, test speeds), the current abort limit
+(`min(9 A, 1.2 x rated + 0.5 A)`) and a first nameplate guess of R, L and safe gains shown in grey below the fields.
+
+Settings (motor data, targets, port, ELF) are saved to `pi_tuner_settings.json` when you connect and when you close the window.
+
+## 4. The main window
+
+| Element | Purpose |
+|---|---|
+| Top strip | Connection, motor data, firmware source (`mcf_config.h` path, **Update firmware source...**, **Build firmware**) |
+| Tabs | **Turnkey**, **Motor identification**, **Current loop (Id / Iq)**, **Speed loop**, **Sensorless estimator** |
+| Log (bottom) | Every step, measured value and decision with a time stamp - read it when something is unclear |
+
+Common rules on all tabs:
+
+* Only one operation runs at a time; while it runs the other buttons are disabled.
+* **STOP / SAFE STATE** (red, on every tab) is always enabled while connected. It ends the running operation and puts
+  the board into the safe state (perturbation off, motor off, overrides off, remote control off, harness key cleared).
+* **Clear fault** clears a latched firmware fault (e.g. after an overcurrent trip).
+* Every value the GUI writes goes to the controller **RAM**. A reset of the board restores the compiled-in values
+  (see [section 10](#10-keeping-the-results-firmware-source-and-build)).
+* Fields marked **auto** are computed from the motor data; untick *auto* to enter your own value.
+
+## 5. Turnkey tab - everything with one click
+
+![Turnkey tab](docs/img/tab_0.png)
+
+**Run turnkey tuning** runs these stages in order:
+
+| # | Stage | What happens | Motor |
+|---|---|---|---|
+| 1 | **Motor parameter measurement** | R, Ld, Lq (current steps, rotor locked), BEMF constant (3 speeds), friction and damping (5 speeds), inertia (speed steps) | held, then spinning 1000-2000 rpm |
+| 2 | **Estimator model from the measurement** | measured Rs, L0 = (Ld+Lq)/2 and flux linkage are written to the estimator | stopped |
+| 3 | **Current controller (Id + Iq)** | auto-tune of both current PIs (identify, design, verify, lower the bandwidth until the overshoot target is met) | held (rotor locked) |
+| 4 | **Speed controller** | auto-tune of the speed PI with speed steps around the test speed | spinning |
+| 5 | **Sensorless estimator** | flux linkage calibration at three speeds, then a scan of the PLL filter poles; the best set is written | spinning |
+
+The stage order matters: the estimator model gets the measured motor values before the motor is run sensorless for
+the speed tuning, and the current loop is tuned before the speed loop that sits on top of it.
+
+**Controls**
+
+| Control | Meaning |
+|---|---|
+| **Sequence** check boxes | Deselect stages you do not want. With stage 1 off, stage 2 uses the result shown on the *Motor identification* tab |
+| **Targets** | Current-loop bandwidth and max overshoot, speed-loop bandwidth and max overshoot. These are the *same* settings as on the current-loop and speed-loop tabs (changing one changes the other) |
+| **Run turnkey tuning** | Starts the sequence (green button) |
+| **STOP / SAFE STATE** | Ends the run - see below |
+| **Write results into the firmware source...** | Opens the `mcf_config.h` dialog with all tuned values ([section 10](#10-keeping-the-results-firmware-source-and-build)) |
+
+**Display**
+
+* **Progress bar** with the running stage and the elapsed time (the percentage is an estimate based on typical stage durations).
+* **Stage table** - status (*pending, running, done, skipped, failed*), time and a one-line result per stage.
+* **Last captured trace** - the newest scope capture of any stage (current steps, speed steps, back-EMF).
+* **Before / After table** - every controller and estimator value before and after the run (changed values in green),
+  followed by the measured motor parameters.
+
+**When something goes wrong** - if a stage fails (fault, limit exceeded, identification without a result) or you press
+STOP, the run ends, the motor is stopped and **all controller and estimator values are written back to the state before
+the run**. The measured motor data stays on the screen. Stages 2 and 5 are *skipped* (not failed) on firmware without
+run-time estimator parameters.
+
+Duration: about 5-6 minutes on the board (the measurement alone about 3 minutes), about 70 s in the simulator.
+Speeds and repeats of the measurement are taken from the *Motor identification* tab, the test speed and step size of
+the speed tuning from the *Speed loop* tab.
+
+## 6. Motor identification tab
+
+![Motor identification tab](docs/img/tab_1.png)
+
+Measures the motor with the board itself (wye winding assumed: phase-to-phase = 2 x line-to-neutral).
+
+| Control | Meaning |
+|---|---|
+| **Repeats per measurement** | Captures per item (mean and spread are reported). Default 3 |
+| **Speeds [rpm]** | 3-5 speeds between 1000 and 2000 rpm; the first three are used for the BEMF constant, all for friction |
+| **R and L (rotor locked)** | d-axis current steps with the rotor held by a d current; R and Ld from the d axis, Lq from q-axis pulses |
+| **BEMF constant** | back-EMF amplitude divided by its independently measured rotation rate at three speeds |
+| **Friction and damping** | steady unloaded iq at each speed: `Kt*iq = Tf + B*w` (outlier speeds are rejected) |
+| **Inertia** | torque gain from speed steps: `J = 1.5 p^2 flux / a` |
+| **Measure all (about 3 minutes)** | all of the above |
+| **Apply to the other tabs** | copies R, Ld, Lq to the current-loop plant model and Rs, L0, flux to the estimator fields (*not* written to the board) |
+| **Save report...** | CSV table plus a JSON file with the raw SI values |
+| **Clear results** | empties the table |
+
+The results table shows phase-to-phase resistance and inductances (d, q, mean), BEMF constant (line-to-line peak
+and RMS), torque constant, inertia, Coulomb friction and viscous damping. The left plot shows the last capture, the right
+plot the friction fit (rejected speeds as red crosses). If inertia or friction is measured without the BEMF constant,
+the flux value of the estimator tab is used for the torque constant (the log says so).
+
+## 7. Current loop tab (Id / Iq)
+
+![Current loop tab](docs/img/tab_2.png)
+
+**Perturbation / test settings**
+
+| Field | Meaning |
+|---|---|
+| **Axis** | Id (rotor held on the d axis) or Iq |
+| **Step amplitude**, **Half period**, **d bias**, **Test speed** | square-wave perturbation added to the current reference; *auto* sizes them from the motor data |
+| **Target bandwidth** | closed-loop bandwidth for the design (default 400 Hz) |
+| **Max overshoot** | auto-tune lowers the bandwidth until the measured overshoot is below this (default 8 %) |
+| **Loop delay (ident.)** | start value of the loop delay for the identification (the fit refines it) |
+| **Iq test mode** | *rotor locked* (default: rotor held, iq pulsed briefly) or *motor spinning* (sensorless at the test speed) |
+
+**PI controller parameters** - Kp [V/A] and Ki [V/A/s] for Id and Iq, with Ti = Kp/Ki.
+**Read from target** / **Write to target** / **Revert to initial** (values found at connect).
+**Plant model** R, Ld, Lq is filled by every capture and can be edited; **Design PI from R, L @ bandwidth** computes
+`Kp = 2*pi*BW*L`, `Ki = 2*pi*BW*R` (press *Write to target* afterwards).
+
+**Actions**
+
+| Button | Meaning |
+|---|---|
+| **Capture step response** | one capture with the current gains: plots and metrics, identifies R and L |
+| **Live (repeat capture)** | captures continuously; with *write immediately while live* every Kp / Ki edit is applied at once - tune by hand and watch the response. Press again to stop |
+| **Auto-tune selected axis** / **Auto-tune Id + Iq** | identify, design, verify, lower the bandwidth if needed; the best result stays in the controller, on error the start gains are restored |
+
+The plots show setpoint and measured current, and the PI output voltage, triggered on the perturbation edge (t = 0).
+Below: rise time 10-90 %, overshoot, settling time 5 %, steady-state error, the design prediction and the identified R / L / delay.
+
+## 8. Speed loop tab
+
+![Speed loop tab](docs/img/tab_3.png)
+
+The motor runs sensorless at the test speed; a square-wave speed perturbation is added to the speed command.
+
+| Field | Meaning |
+|---|---|
+| **Test speed** | default 30 % of rated speed, limited to 1000-1500 rpm |
+| **Step amplitude (+-)** | in rad/s electrical; the label below converts it to rpm |
+| **Half period** | auto = about 5 integral time constants (80-200 ms) |
+| **Target bandwidth** / **wc / wi** / **Max overshoot** | design targets (defaults 15 Hz, ratio 6, 15 %) |
+| **Speed PI** | Kp [A per rad/s el], Ki [A per rad/s el per s]; Read / Write / Revert like on the current tab |
+| **Plant model** `w' = a*iq - b*w` | a (torque gain) and b (friction) from the identification; the inertia estimate is shown |
+| **Design speed PI from a @ bandwidth** | `Kp = wc/a`, `Ki = Kp*wc/ratio` |
+
+Actions: **Capture step response**, **Live**, **Auto-tune speed loop** (same behaviour as on the current tab).
+Plots: perturbation target, slew-limited reference and estimated speed; below, the iq command of the speed PI.
+The rise time includes the speed-reference slew limit of the firmware.
+
+## 9. Sensorless estimator tab
+
+![Sensorless estimator tab](docs/img/tab_4.png)
+
+| Element | Meaning |
+|---|---|
+| **Estimator parameters** | Rs, L0 = (Ld+Lq)/2, flux linkage (with Ke), e_dq filter pole, speed filter pole; Read / Write / Revert |
+| **Use R and L from the current-loop tab** | copies the plant model into Rs and L0 |
+| **Diagnostic speed** | speed for the diagnostics (auto from the motor data) |
+| **write the result to the target** | if unticked, flux calibration and PLL scan only measure |
+| **Capture diagnostics** | true speed (from the back-EMF rotation), estimated speed, back-EMF amplitude, flux, PLL angle error, speed noise and ripple, DC part of the currents |
+| **Live diagnostics** | repeats the diagnostics; parameter edits are written immediately |
+| **Calibrate flux linkage** | flux from three speeds, written in small steps, then verified |
+| **Auto-tune PLL filters** | scales both filter poles together (x0.5 ... x2), judges angle error and speed noise during speed steps, writes the best |
+
+A wrong flux parameter shows up as a static PLL angle error of about `(flux_param / flux_true - 1)` rad, not as a speed
+error - the metrics line says when a calibration is recommended. Writing needs firmware with run-time estimator
+parameters (`mcf.estPar.magic == 0xE57A`); otherwise the tab measures only and says so.
+
+## 10. Keeping the results: firmware source and build
+
+All values are written to RAM. To make them permanent:
+
+1. **Update firmware source...** (top strip) or **Write results into the firmware source...** (turnkey tab).
+   The GUI reads the current values back from the board and shows a table of all macros (current PI d/q, speed PI,
+   estimator Rs / L0 / Ke / filter poles, Ld / Lq) with the old value in `mcf_config.h`, the new value and a diff preview.
+   Tick the ones you want and apply. Only the value of the existing `#define` changes; a timestamped backup goes to
+   `pi_tuner/backups/`, every change is logged in `pi_tuner/firmware_updates.log`.
+2. **Build firmware** runs the MPLAB X `make` for `mb_float.X` (log line *build OK* or the first errors).
+3. Program `mb_float.X/dist/default/production/mb_float.X.production.hex` (MPLAB X / IPE), reconnect the GUI.
+
+## 11. Safety
+
+The tool enforces its own limits (`SafetyLimits` in `pi_tuner_core.py`), independent of the firmware protection:
+
+* **Write allow-list with ranges** - e.g. perturbation <= 2 A, d bias <= 3 A, current Kp <= 2 V/A, Ki <= 20000 V/A/s,
+  speed Kp <= 0.5, test speeds 1000-1500 rpm (friction map up to 2000 rpm). Anything else is refused.
+* **Watch during every test** - abort and safe state on: firmware fault, |I| > min(9 A, 1.2 x rated + 0.5 A),
+  DC bus outside 14-26 V, |speed| > 2400 rpm, or STOP.
+* The test-harness key is set only during a test and cleared afterwards.
+* Auto-tune and turnkey restore the previous values on any error.
+* Disconnecting and closing the window apply the safe state.
+
+These checks run over the UART and react within tens of milliseconds - they catch a wrong direction, not a hardware
+short circuit. Keep the board's own protection active and use a current-limited 24 V supply. The motor turns during
+the speed, estimator, BEMF, friction and inertia steps (up to 2000 rpm): keep the shaft free and clear.
+
+## 12. Troubleshooting
+
+| Symptom | Cause / remedy |
+|---|---|
+| *connect failed* / timeout | wrong COM port, port open in another program (MPLAB Data Visualizer, a terminal, a second GUI instance), board not powered |
+| *the firmware on the chip does not match this ELF* | program the harness hex that belongs to the selected ELF, or select the right ELF |
+| Status line red, `FAULT 0x....` | a firmware protection tripped: check supply and motor, then **Clear fault** |
+| *ABORTED: \|I\|=... above the abort limit* | rated current in the motor data too low, or gains too aggressive; lower the bandwidth |
+| *DC bus ... outside [14, 26] V* | supply voltage; the limits are for the 24 V setup |
+| *identification failed* | perturbation too small for the noise (untick *auto* and increase the amplitude) or a loose motor connection |
+| Estimator buttons greyed out / "measure only" | the firmware has no run-time estimator parameters - build and flash the current firmware |
+| Values gone after a reset | they were only in RAM - see [section 10](#10-keeping-the-results-firmware-source-and-build) |
+| The exe shows nothing / closes | look into `pi_tuner_gui.log` next to the exe |
+| Speed ripple at the electrical frequency | known board effect (current offset / gain mismatch), not a speed-loop problem - see the reference below |
+
+## 13. Files, tests and command line
+
+| File | Content |
+|---|---|
+| `pi_tuner_gui.exe` | the GUI as a single executable (built with `build_exe.ps1`) |
+| `pi_tuner_gui.py` | the GUI |
+| `pi_tuner_core.py` | engine: backends (hardware / simulator), safety limits, identification, design, auto-tune, turnkey |
+| `fw_source.py` | reading and updating `mcf_config.h` |
+| `pi_tuner_settings.json` | saved GUI settings |
+| `hw_check.py` | command-line checks on the board (`guard`, `capture d`, `autotune dq 400`) |
+| `make_doc_screenshots.py` | regenerates the screenshots in `docs/img/` from a simulator run |
+| `test_*.py`, `check_visibility.py` | tests (simulator, headless) |
+
+```
+python test_core_sim.py                          # current-loop algorithm against the simulator
+python test_speed_sim.py / test_gui_speed_sim.py # speed loop
+python test_est_sim.py / test_gui_est_sim.py     # estimator tab, firmware source dialog
+python test_ident_sim.py / test_gui_ident_sim.py # motor identification
+python test_gui_turnkey_sim.py                   # turnkey: full run, then a run stopped mid-way (values must be restored)
+python test_gui_sim.py                           # current-loop GUI smoke test
+python test_fw_source.py                         # mcf_config.h updater
+python check_visibility.py 1480 900              # every control visible and not truncated on every tab
+python test_gui_hw.py / test_gui_hw_speed.py / test_gui_hw_ident.py   # the same on the board (motor runs!)
+```
+
+---
+
+# Technical reference
+
+## Current loop - method
 
 1. **Perturbation** - the harness adds a square wave to the current reference (`mcf.test.sqwave.*`).
    Amplitude and half period follow the motor data: 12 % of rated current (d), 6 % (q locked), 10 % (q spinning);
@@ -51,7 +345,15 @@ the GUI refuses to connect to firmware that does not match the ELF.
    The result with the highest bandwidth that met the target is left in the controller.
    On any error the gains found at the start are restored.
 
-## Motor identification tab (first tab)
+## Turnkey sequence (implementation)
+
+`MotorIdTuner.turnkey()` in `pi_tuner_core.py` chains the existing routines - each stage keeps its own safety handling:
+`measure_all` -> `_apply_model` (Rs, L0, flux to `mcf.estPar`; values outside the write limits are skipped) ->
+`autotune(["d", "q"])` (rotor locked) -> `autotune_speed` -> `calibrate_flux` + `tune_pll`.
+A snapshot of all gains and estimator parameters is taken first; on any exception (including STOP) the motor is stopped
+and the snapshot is written back, ignoring the STOP flag for those writes. A stage that cannot run on the target raises
+`TurnkeySkip` and is reported as *skipped*. Progress is reported through `on_stage(key, status, seconds, text)`.
+## Motor identification - method and results
 
 Measures the motor with the board itself (wye winding assumed: phase-to-phase = 2 x line-to-neutral):
 
@@ -76,7 +378,7 @@ All tabs use two fixed-width columns without scroll areas; the window minimum fo
 and input stays fully visible (`python check_visibility.py 1480 900` verifies this for all tabs: visible, inside every
 parent container, no truncated text).
 
-## Speed loop tab
+## Speed loop - method and results
 
 Same workflow for the speed PI (`mcf.ctl.piW.kp/ki`, units A per rad/s electrical and A per rad/s electrical per s)
 while the motor **runs sensorless** at the test speed (default 30 % of rated speed, limited to 1000-1500 rpm).
@@ -94,7 +396,7 @@ while the motor **runs sensorless** at the test speed (default 30 % of rated spe
 * the estimated speed carries a +-15 rpm ripple at the electrical frequency (80 Hz at 1200 rpm); it is present with
   the stock gains too and points to the residual phase-current offset / gain mismatch of the board, not to the speed loop
 
-## Sensorless estimator tab
+## Sensorless estimator - method and results
 
 Tools for the PLL back-EMF estimator (`mcf.est.*`, parameters `mcf.estPar.*`).
 
@@ -128,11 +430,11 @@ hex is still done with MPLAB X. `fw_source.py` can also be used from scripts. Th
   Kp <= 2 V/A, Ki <= 20000 V/A/s (current loop), speed step <= 100 rad/s el, speed Kp <= 0.5, Ki <= 100, estimator Rs 0.05-2 ohm, L0 20-1000 uH, flux 2-30 mV*s, filter poles 100-3000 / 50-2000 rad/s (written only when the firmware reports the run-time parameter struct); anything else raises an error
 * the harness guard key (`0xD1A6`) is set only during a test and cleared afterwards
 * the test aborts and applies the safe state on: firmware fault, |I| > min(9 A, 1.2 x rated + 0.5 A), Vdc outside
-  14-26 V, |speed| > 2000 rpm, or the STOP button
+  14-26 V, |speed| > 2400 rpm, or the STOP button
 * safe state = perturbation off, run off, overrides off, normal mode, remote off, guard cleared
 * closing the window / disconnecting applies the safe state
 
-## Results on the board (24 V, ACT57BLF02, unloaded)
+## Current loop - results on the board (24 V, ACT57BLF02, unloaded)
 
 * guard key: overrides ignored without the key, accepted with it, cleared afterwards
 * identified: R = 0.233 - 0.238 ohm (datasheet 0.241), Ld = 130 uH, Lq = 165 - 175 uH
@@ -146,7 +448,7 @@ hex is still done with MPLAB X. `fw_source.py` can also be used from scripts. Th
 ## Limits of this tool
 
 * targets the float firmware (`mcf.*` variables); the fixed-point MCAF build has no test harness and a different data model
-* the gains are written to RAM only; a reset restores the compile-time motorBench values (`KIP`/`KII` in `foc_params.h`)
+* the gains are written to RAM only; a reset restores the compile-time values from `mcf_config.h` (see section 10)
 * the Iq result depends on the plant model; the verification step reports the measured overshoot, which at low
   currents is affected by the dead-time voltage (not compensated in this firmware)
 * identification assumes a loop delay of about 1.5 control periods as a start value; the closed-loop fit refines it

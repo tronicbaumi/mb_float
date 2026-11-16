@@ -20,7 +20,7 @@ def wait(timeout=120):
     drain(0.5)
 win.connect_btn.click(); t0 = time.time()
 while not win.connected and time.time() - t0 < 20: drain(0.05)
-wait(); win.tabs.setCurrentIndex(3)
+wait(); win.tabs.setCurrentIndex(4)
 print("est supported:", win.est_supported, "| flux", win.e_flux.value())
 win.ecap_btn.click(); wait(); print(win.e_metrics_label.text().replace("<br>", " | ").replace("&nbsp;", "")[:300])
 win.eflux_btn.click(); wait(); print("flux after calibration:", round(win.e_flux.value(), 4), "mV*s")

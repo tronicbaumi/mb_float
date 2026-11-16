@@ -30,9 +30,13 @@ import fw_source
 from pi_tuner_core import (FW, MCF_FLUX_E, MCF_RPM_TO_RADS, AxisResult, EstResult, EstTuner, FrictionResult, HardwareBackend,
                            MotorIdTuner, MotorMeasurement, MotorParams,
                            SafetyLimits, SimBackend, SpeedResult, SpeedTuneParams, SpeedTuner, State, TuneParams, Tuner, TunerAbort,
+                           TURNKEY_STAGES, TurnkeyResult,
                            design_pi, design_speed_pi, nameplate_estimate, suggest_perturbation, suggest_speed_test)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = fw_source.HERE                     # folder of the script, or of the .exe when frozen (PyInstaller)
+if getattr(sys, "frozen", False) and sys.stderr is None:
+    # windowed exe: no console - keep tracebacks / prints in a log file next to the exe
+    sys.stdout = sys.stderr = open(os.path.join(HERE, "pi_tuner_gui.log"), "a", buffering=1, encoding="utf-8")
 DEFAULT_ELF = os.path.normpath(os.path.join(
     HERE, "..", "mb_float.X", "dist", "default", "production", "mb_float.X.production.elf"))
 SETTINGS_FILE = os.path.join(HERE, "pi_tuner_settings.json")
@@ -64,6 +68,7 @@ class Bridge(QtCore.QObject):
     log = QtCore.pyqtSignal(str)
     capture = QtCore.pyqtSignal(object)
     partial = QtCore.pyqtSignal(object)
+    stage = QtCore.pyqtSignal(str, str, float, str)      # turnkey: key, status, seconds, text
 
 
 def spin(minimum, maximum, value, decimals=3, step=None, suffix="", width=92):
@@ -105,6 +110,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.bridge.partial.connect(self._show_measurement)
         self.meas = MotorMeasurement()
         self.ident_active = False
+        self.turnkey_active = False
+        self.bridge.stage.connect(self._tk_on_stage)
         self.gains_at_connect: Optional[dict] = None
         self.last_ident = {"d": None, "q": None}
         self.last_result: Optional[AxisResult] = None
@@ -387,6 +394,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._build_speed_page()
         self._build_est_page()
         self._build_ident_page()
+        self._build_turnkey_page()
         self.tabs.setCurrentIndex(0)
 
     def _fill_ports(self):
@@ -509,6 +517,9 @@ class MainWindow(QtWidgets.QMainWindow):
         for w in self.ident_btns:
             w.setEnabled(c and not busy)
         self.stop_btn_m.setEnabled(c)
+        for w in self.tk_btns:
+            w.setEnabled(c and not busy)
+        self.tk_stop_btn.setEnabled(c)
         for w in self.est_write_btns:
             w.setEnabled(c and not busy and self.est_supported)
         self.live_btn_e.setEnabled(c and (not busy or (self.live_active and self.live_kind == "e")))
@@ -519,7 +530,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.connect_btn.setEnabled(not busy or self.live_active)
 
     def run_job(self, fn: Callable[[], object], on_done: Optional[Callable[[object], None]] = None,
-                what: str = ""):
+                what: str = "", on_fail: Optional[Callable[[str], None]] = None):
         if self.job is not None and self.job.isRunning():
             self.append_log("busy - wait for the current operation or press STOP")
             return
@@ -537,6 +548,8 @@ class MainWindow(QtWidgets.QMainWindow):
                     on_done(res)
             else:
                 self.append_log(("STOPPED: " if "stopped by user" in msg else "ABORTED: ") + msg)
+                if on_fail:
+                    on_fail(msg)
             if self.live_active:
                 self.live_active = False
                 self.live_btn.setChecked(False)
@@ -710,6 +723,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ---------------------------------------------------------- capture
     def on_capture(self, res):
+        if self.turnkey_active:
+            self._tk_trace(res)
         if self.ident_active:
             self._ident_trace(res)
         if getattr(res, "axis", "") == "f":
@@ -1341,6 +1356,322 @@ class MainWindow(QtWidgets.QMainWindow):
             json.dump(raw, fh, indent=1)
         self.append_log(f"report saved: {fn}")
 
+    # ================================================================ turnkey tab (first tab)
+    TK_EXPECTED_S = dict(measure=180.0, model=3.0, current=40.0, speed=60.0, estimator=70.0)   # rough, for the progress bar
+    TK_ROWS = [("Current PI d: Kp", "kp_d", 1.0, "V/A", 4), ("Current PI d: Ki", "ki_d", 1.0, "V/A/s", 1),
+               ("Current PI q: Kp", "kp_q", 1.0, "V/A", 4), ("Current PI q: Ki", "ki_q", 1.0, "V/A/s", 1),
+               ("Speed PI: Kp", "kp_w", 1.0, "A/(rad/s el)", 5), ("Speed PI: Ki", "ki_w", 1.0, "A/(rad/s el)/s", 4),
+               ("Estimator: Rs", "est_rs", 1.0, "ohm", 4), ("Estimator: L0", "est_l0", 1e6, "uH", 1),
+               ("Estimator: flux linkage", "est_flux", 1e3, "mV*s", 3),
+               ("Estimator: e_dq filter pole", "est_k_esdq", 1.0, "rad/s", 0),
+               ("Estimator: speed filter pole", "est_k_vel", 1.0, "rad/s", 0)]
+
+    def _build_turnkey_page(self):
+        page = QtWidgets.QWidget()
+        self.tabs.insertTab(0, page, "Turnkey (one click)")
+        root = QtWidgets.QHBoxLayout(page)
+        col = self._one_column(root)
+
+        info = QtWidgets.QLabel(
+            "One click runs the whole chain: motor parameter measurement, estimator model from the measured values, "
+            "current controller (Id + Iq), speed controller, sensorless estimator (flux + PLL filters). "
+            "The motor is held with current and then spins up to the highest identification speed (shaft free, no load). "
+            "If a stage fails or STOP is pressed, the motor stops and all controller / estimator values return to the "
+            "state before the run. Speeds / repeats: Motor identification tab; test speeds: Speed loop tab.")
+        info.setWordWrap(True)
+        info.setStyleSheet("color:#9ab")
+        col.addWidget(info)
+
+        g = QtWidgets.QGroupBox("Sequence")
+        gl = QtWidgets.QVBoxLayout(g)
+        self.tk_checks = {}
+        for n, (key, label) in enumerate(TURNKEY_STAGES, start=1):
+            cb = QtWidgets.QCheckBox(f"{n}. {label}")
+            cb.setChecked(True)
+            self.tk_checks[key] = cb
+            gl.addWidget(cb)
+        col.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Targets (shared with the other tabs)")
+        gl = QtWidgets.QGridLayout(g)
+        self.tk_bw = spin(50, 1000, 400, 0, 25, " Hz")
+        self.tk_os = spin(0, 50, 8, 1, 1, " %")
+        self.tk_sbw = spin(2, 40, 15, 1, 1, " Hz")
+        self.tk_sos = spin(0, 60, 15, 1, 1, " %")
+        for r, (label, w, other) in enumerate((("Current loop bandwidth", self.tk_bw, self.bw_spin),
+                                               ("Current loop max overshoot", self.tk_os, self.os_spin),
+                                               ("Speed loop bandwidth", self.tk_sbw, self.sbw_spin),
+                                               ("Speed loop max overshoot", self.tk_sos, self.sos_spin))):
+            gl.addWidget(QtWidgets.QLabel(label), r, 0)
+            gl.addWidget(w, r, 1)
+            w.setValue(other.value())
+            self._mirror(w, other)
+        col.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Run")
+        gl = QtWidgets.QGridLayout(g)
+        self.tk_run_btn = QtWidgets.QPushButton("Run turnkey tuning")
+        self.tk_run_btn.setStyleSheet("background:#2a7a3a;color:white;font-weight:bold;font-size:14px;padding:10px")
+        self.tk_run_btn.clicked.connect(self.do_turnkey)
+        self.tk_stop_btn = QtWidgets.QPushButton("STOP / SAFE STATE")
+        self.tk_stop_btn.setStyleSheet("background:#a02020;color:white;font-weight:bold;padding:6px")
+        self.tk_stop_btn.clicked.connect(self.do_stop)
+        self.tk_fault_btn = QtWidgets.QPushButton("Clear fault")
+        self.tk_fault_btn.clicked.connect(self.do_clear_fault)
+        self.tk_src_btn = QtWidgets.QPushButton("Write results into the firmware source...")
+        self.tk_src_btn.setToolTip("mcf_config.h: diff preview and backup (same as 'Update firmware source...')")
+        self.tk_src_btn.clicked.connect(self.do_update_source)
+        gl.addWidget(self.tk_run_btn, 0, 0, 1, 2)
+        gl.addWidget(self.tk_stop_btn, 1, 0)
+        gl.addWidget(self.tk_fault_btn, 1, 1)
+        gl.addWidget(self.tk_src_btn, 2, 0, 1, 2)
+        col.addWidget(g)
+        col.addStretch(1)
+        self.tk_btns = [self.tk_run_btn, self.tk_fault_btn]
+
+        right = QtWidgets.QVBoxLayout()
+        root.addLayout(right, 1)
+        bar = QtWidgets.QHBoxLayout()
+        self.tk_progress = QtWidgets.QProgressBar()
+        self.tk_progress.setRange(0, 1000)
+        self.tk_progress.setValue(0)
+        self.tk_progress.setFormat("idle")
+        self.tk_elapsed = QtWidgets.QLabel("")
+        self.tk_elapsed.setMinimumWidth(130)
+        bar.addWidget(self.tk_progress, 1)
+        bar.addWidget(self.tk_elapsed)
+        right.addLayout(bar)
+
+        self.tk_stage_table = QtWidgets.QTableWidget(len(TURNKEY_STAGES), 4)
+        self.tk_stage_table.setHorizontalHeaderLabels(["Stage", "Status", "Time", "Result"])
+        self.tk_stage_table.horizontalHeader().setStretchLastSection(True)
+        self.tk_stage_table.setColumnWidth(0, 290)
+        self.tk_stage_table.setColumnWidth(1, 80)
+        self.tk_stage_table.setColumnWidth(2, 60)
+        self.tk_stage_table.verticalHeader().setVisible(False)
+        self.tk_stage_table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.tk_stage_table.setWordWrap(False)
+        self.tk_stage_table.verticalHeader().setDefaultSectionSize(24)
+        self.tk_stage_table.setFixedHeight(len(TURNKEY_STAGES) * 24 + 38)
+        self.tk_stage_table.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.tk_stage_row = {}
+        for r, (key, label) in enumerate(TURNKEY_STAGES):
+            self.tk_stage_row[key] = r
+            self.tk_stage_table.setItem(r, 0, QtWidgets.QTableWidgetItem(f"{r + 1}. {label}"))
+        right.addWidget(self.tk_stage_table)
+
+        mid = QtWidgets.QHBoxLayout()
+        right.addLayout(mid, 1)
+        self.plot_tk = pg.PlotWidget(title="Last captured trace")
+        self.plot_tk.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_tk.setLabel("bottom", "Time", "ms")
+        self.plot_tk.addLegend(offset=(10, 10))
+        self.curve_tka = self.plot_tk.plot(pen=pg.mkPen((90, 170, 255), width=2), name="reference / alpha")
+        self.curve_tkb = self.plot_tk.plot(pen=pg.mkPen((255, 120, 70), width=2), name="measured / beta")
+        mid.addWidget(self.plot_tk, 1)
+        self.tk_table = QtWidgets.QTableWidget(0, 4)
+        self.tk_table.setHorizontalHeaderLabels(["Parameter", "Before", "After", "Unit"])
+        self.tk_table.horizontalHeader().setStretchLastSection(True)
+        self.tk_table.setColumnWidth(0, 230)
+        self.tk_table.setColumnWidth(1, 80)
+        self.tk_table.setColumnWidth(2, 80)
+        self.tk_table.verticalHeader().setVisible(False)
+        self.tk_table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.tk_table.verticalHeader().setDefaultSectionSize(22)
+        self.tk_table.setMinimumWidth(520)
+        self.tk_table.setStyleSheet("font-size:12px")
+        mid.addWidget(self.tk_table, 0)
+
+        self.tk_timer = QtCore.QTimer(self)
+        self.tk_timer.setInterval(500)
+        self.tk_timer.timeout.connect(self._tk_tick)
+        self._tk_reset()
+
+    @staticmethod
+    def _mirror(a, b):
+        a.valueChanged.connect(lambda v: b.setValue(v) if abs(b.value() - v) > 1e-12 else None)
+        b.valueChanged.connect(lambda v: a.setValue(v) if abs(a.value() - v) > 1e-12 else None)
+
+    def _tk_reset(self):
+        self.tk_status = {k: "pending" if self.tk_checks[k].isChecked() else "skipped" for k, _ in TURNKEY_STAGES}
+        self.tk_stage_t0 = {}
+        for key, r in self.tk_stage_row.items():
+            for c, text in ((1, self.tk_status[key] if self.turnkey_active else ""), (2, ""), (3, "")):
+                self.tk_stage_table.setItem(r, c, QtWidgets.QTableWidgetItem(text))
+        self.tk_table.setRowCount(0)
+
+    def _tk_on_stage(self, key: str, status: str, dt: float, text: str):
+        self.tk_status[key] = status
+        r = self.tk_stage_row[key]
+        colors = dict(running=(240, 200, 80), done=(110, 210, 110), failed=(240, 100, 100), skipped=(150, 150, 150))
+        it = QtWidgets.QTableWidgetItem(status)
+        it.setForeground(QtGui.QBrush(QtGui.QColor(*colors.get(status, (200, 200, 200)))))
+        f = it.font()
+        f.setBold(True)
+        it.setFont(f)
+        self.tk_stage_table.setItem(r, 1, it)
+        if status == "running":
+            self.tk_stage_t0[key] = time.time()
+            self.tk_stage_table.setItem(r, 3, QtWidgets.QTableWidgetItem(""))
+        else:
+            self.tk_stage_table.setItem(r, 2, QtWidgets.QTableWidgetItem(f"{dt:.0f} s" if dt > 0 else ""))
+            res = QtWidgets.QTableWidgetItem(text)
+            res.setToolTip(text)
+            self.tk_stage_table.setItem(r, 3, res)
+        self._tk_tick()
+
+    def _tk_tick(self):
+        if not self.turnkey_active:
+            return
+        sel = [k for k, _ in TURNKEY_STAGES if self.tk_checks[k].isChecked()]
+        total = sum(self.TK_EXPECTED_S[k] for k in sel) or 1.0
+        acc = 0.0
+        running = None
+        for k in sel:
+            st = self.tk_status.get(k)
+            if st in ("done", "skipped", "failed"):
+                acc += self.TK_EXPECTED_S[k]
+            elif st == "running":
+                running = k
+                acc += min(time.time() - self.tk_stage_t0.get(k, time.time()), 0.95 * self.TK_EXPECTED_S[k])
+        self.tk_progress.setValue(int(1000 * acc / total))
+        label = dict(TURNKEY_STAGES).get(running, "")
+        self.tk_progress.setFormat(f"%p %  -  {label}" if running else "%p %")
+        if running:
+            r = self.tk_stage_row[running]
+            self.tk_stage_table.setItem(r, 2, QtWidgets.QTableWidgetItem(f"{time.time() - self.tk_stage_t0[running]:.0f} s"))
+        el = time.time() - self.tk_t0
+        self.tk_elapsed.setText(f"elapsed {int(el // 60)}:{int(el % 60):02d}")
+
+    def _tk_trace(self, res):
+        ax = getattr(res, "axis", "")
+        conv = 1.0 / (MCF_RPM_TO_RADS * self.pp.value())
+        cap = getattr(res, "capture", None)
+        if ax in ("d", "q"):
+            d = ax == "d"
+            self.plot_tk.setTitle(f"I{ax} current step")
+            self.plot_tk.setLabel("left", "Current", "A")
+            self.curve_tka.setData(cap.t * 1e3, cap.data[FW.ICMD_D if d else FW.ICMD_Q])
+            self.curve_tkb.setData(cap.t * 1e3, cap.data[FW.I_D if d else FW.I_Q])
+        elif ax == "w":
+            self.plot_tk.setTitle("speed step")
+            self.plot_tk.setLabel("left", "Speed", "rpm")
+            self.curve_tka.setData(cap.t * 1e3, cap.data[FW.OMEGA_CMD] * conv)
+            self.curve_tkb.setData(cap.t * 1e3, cap.data[FW.OMEGA] * conv)
+        elif ax == "e":
+            self.plot_tk.setTitle("estimated back-EMF")
+            self.plot_tk.setLabel("left", "Voltage", "V")
+            self.curve_tka.setData(cap.t * 1e3, cap.data[FW.ES_A])
+            self.curve_tkb.setData(cap.t * 1e3, cap.data[FW.ES_B])
+
+    def _tk_fill_table(self, before: dict, after: dict, m: Optional[MotorMeasurement]):
+        rows = []
+        for label, key, scale, unit, dig in self.TK_ROWS:
+            if key not in before and key not in after:
+                continue
+            b = f"{before[key] * scale:.{dig}f}" if key in before else "-"
+            a = f"{after[key] * scale:.{dig}f}" if key in after else "-"
+            rows.append((label, b, a, unit, key in before and key in after and abs(after[key] - before[key]) > 1e-12 * max(1, abs(before[key]))))
+        if m is not None:
+            for label, val, unit, _ in m.rows():
+                rows.append((f"Measured: {label}", "", val, unit, False))
+        self.tk_table.setRowCount(len(rows))
+        for r, (label, b, a, unit, changed) in enumerate(rows):
+            for c, text in enumerate((label, b, a, unit)):
+                it = QtWidgets.QTableWidgetItem(text)
+                it.setToolTip(text)
+                if c in (1, 2):
+                    it.setTextAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+                if c == 2 and changed:
+                    f = it.font()
+                    f.setBold(True)
+                    it.setFont(f)
+                    it.setForeground(QtGui.QBrush(QtGui.QColor(110, 210, 110)))
+                self.tk_table.setItem(r, c, it)
+
+    def do_turnkey(self):
+        try:
+            rpms = self.ident_speeds()
+        except TunerAbort as exc:
+            QtWidgets.QMessageBox.warning(self, "Speeds", str(exc))
+            return
+        stages = [k for k, _ in TURNKEY_STAGES if self.tk_checks[k].isChecked()]
+        if not stages:
+            self.append_log("turnkey: no stage selected")
+            return
+        t = self.tuner
+        t.motor = self.motor()
+        tp, sp, esp, reps = self.tune_params(), self.speed_params(), self.est_tune_params(), self.m_repeats.value()
+        tp.q_mode = "locked"
+        prior = MotorMeasurement(pole_pairs=self.pp.value())
+        if "measure" not in stages:
+            prior = self.meas                     # use earlier measurement results (estimator model stage)
+        self.turnkey_active = True
+        self._tk_reset()
+        self.tk_t0 = time.time()
+        self.tk_timer.start()
+        self.append_log(f"TURNKEY: {len(stages)} stages, roughly {sum(self.TK_EXPECTED_S[k] for k in stages) / 60:.0f} min "
+                        f"- the motor will be held and will spin ...")
+        stage_cb, part = self.bridge.stage.emit, self.bridge.partial.emit
+
+        def work():
+            return t.turnkey(tp, sp, esp, reps, rpms, stages, on_stage=stage_cb, on_partial=part, prior=prior)
+
+        def finish():
+            self.turnkey_active = False
+            self.tk_timer.stop()
+
+        def done(res: TurnkeyResult):
+            self._tk_tick()
+            finish()
+            self.tk_progress.setValue(1000)
+            self.tk_progress.setFormat("finished")
+            m = res.measurement
+            if "measure" in stages:
+                self._show_measurement(m)
+                if math.isfinite(m.r_phase):
+                    self.r_spin.setValue(m.r_phase)
+                if math.isfinite(m.ld) and math.isfinite(m.lq):
+                    self.ld_spin.setValue(m.ld * 1e6)
+                    self.lq_spin.setValue(m.lq * 1e6)
+            a = res.after
+            self._show_gains(a)
+            self._show_speed_gains(a)
+            if "est_rs" in a:
+                self._show_est_params({k[4:]: v for k, v in a.items() if k.startswith("est_")})
+            self._tk_fill_table(res.before, a, m if "measure" in stages else None)
+            self.append_log(f"TURNKEY finished in {(time.time() - self.tk_t0) / 60:.1f} min - values are in the controller RAM; "
+                            f"use 'Write results into the firmware source...' to keep them after a reset")
+
+        def failed(msg: str):
+            finish()
+            self.tk_progress.setFormat("stopped" if "stopped by user" in msg else "aborted")
+            if math.isfinite(self.meas.r_phase) or math.isfinite(self.meas.flux_e):
+                self._show_measurement(self.meas)
+            QtCore.QTimer.singleShot(200, self._tk_refresh_after_fail)
+
+        self.run_job(work, done, on_fail=failed)
+
+    def _tk_refresh_after_fail(self):
+        """Read the (restored) values back so the GUI fields match the target again."""
+        if not self.connected or self.tuner is None:
+            return
+        if self.job is not None and self.job.isRunning():
+            QtCore.QTimer.singleShot(500, self._tk_refresh_after_fail)
+            return
+        t = self.tuner
+
+        def work():
+            return t.snapshot_params()
+
+        def done(s):
+            self._show_gains(s)
+            self._show_speed_gains(s)
+            if "est_rs" in s:
+                self._show_est_params({k[4:]: v for k, v in s.items() if k.startswith("est_")})
+            self.append_log("turnkey: values read back from the target (restored to the state before the run)")
+        self.run_job(work, done)
+
     # ================================================================ sensorless estimator tab
     def _build_est_page(self):
         page = QtWidgets.QWidget()
@@ -1740,7 +2071,7 @@ class MainWindow(QtWidgets.QMainWindow):
             t.cancel = False
             t.safe_state()
         if self.job is not None and self.job.isRunning():
-            self.job.wait(3000)
+            self.job.wait(15000 if self.turnkey_active else 3000)     # turnkey: let the value restore finish
         if self.poll_job is not None and self.poll_job.isRunning():
             self.poll_job.wait(3000)
         self.job = Job(work, self)

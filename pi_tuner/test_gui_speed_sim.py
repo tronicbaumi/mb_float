@@ -16,7 +16,7 @@ def wait(timeout=120):
     drain(0.5)
 win.connect_btn.click(); t0 = time.time()
 while not win.connected and time.time() - t0 < 20: drain(0.05)
-wait(); win.tabs.setCurrentIndex(2)
+wait(); win.tabs.setCurrentIndex(3)
 print("speed gains in GUI after connect:", win.kp_w.value(), win.ki_w.value())
 win.stune_btn.click(); wait()
 print("after speed auto-tune: Kp_w=%.5f Ki_w=%.4f" % (win.kp_w.value(), win.ki_w.value()))

@@ -16,7 +16,7 @@ def wait(timeout=120):
     drain(0.5)
 win.connect_btn.click(); t0 = time.time()
 while not win.connected and time.time() - t0 < 30: drain(0.05)
-wait(); win.tabs.setCurrentIndex(2)
+wait(); win.tabs.setCurrentIndex(3)
 print("connected:", win.connected, "| speed gains:", round(win.kp_w.value(), 5), round(win.ki_w.value(), 4))
 win.scap_btn.click(); wait()
 win.grab().save(os.path.join(OUT, "gui_hw_speed.png"))

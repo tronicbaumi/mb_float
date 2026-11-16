@@ -18,11 +18,11 @@ configuration = "default"        # MPLAB X configuration name / CMake config fol
 # cmake = "C:/.../cmake.exe"
 
 [target]
-device = "dsPIC33AK128MC106"             # exactly as MPLAB names it, e.g. dsPIC33CK256MP508, PIC18F47Q10, ATSAME54P20A
+device = "33AK128MC106"          # ipecmd adds the "PIC" prefix itself, so dsPIC parts drop "dsPIC"; exactly as MPLAB names it, e.g. dsPIC33CK256MP508, PIC18F47Q10, ATSAME54P20A
 tool = "PKOB4"                 # ipecmd tool code: PK4 PK5 ICD4 ICD5 SNAP PKOB4 ICE4 ... (see `ipecmd -?`)
 # tool_serial = "BUR123456789"  # needed when more than one programmer is plugged in
 # power_from_tool_v = 3.3       # only if the programmer should power the target
-flash_args = ["-M", "-OL", "-OWDdsPIC33AK-MC_DFP,1.6.272,Microchip", "-OWTPKOB4_TP,2.0.1881,Microchip"]      # program whole device, then release from reset
+flash_args = ["-M", "-OL", "-OWDdsPIC33AK-MC_DFP,1.6.272,Microchip", "-OWT2.0.1881"]      # program whole device, then release from reset
 # flash_timeout_s = 300
 
 [x2cscope]

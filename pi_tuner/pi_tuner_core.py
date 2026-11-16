@@ -2208,3 +2208,142 @@ class MotorIdTuner(EstTuner):
             m.inertia, m.inertia_sd = float(np.mean(js)), float(np.std(js))
             emit()
         return m
+
+    # ---- turnkey: measure + tune everything with one call -----------------
+    def snapshot_params(self) -> dict:
+        """Controller and estimator values on the target (used for before/after and for the restore)."""
+        snap = dict(self.read_gains())
+        snap.update(self.read_speed_gains())
+        if self.has_est_params():
+            snap.update({f"est_{k}": v for k, v in self.read_est_params().items()})
+        return snap
+
+    def _restore_snapshot(self, snap: dict):
+        """Write a snapshot back (motor stopped first). Never raises; ignores the STOP flag for the writes."""
+        was_cancel, self.cancel = self.cancel, False
+        try:
+            self.safe_state()
+            for name, key in ((FW.KP_D, "kp_d"), (FW.KI_D, "ki_d"), (FW.KP_Q, "kp_q"), (FW.KI_Q, "ki_q"),
+                              (FW.KP_W, "kp_w"), (FW.KI_W, "ki_w"), (FW.EP_RS, "est_rs"), (FW.EP_L0, "est_l0"),
+                              (FW.EP_FLUX, "est_flux"), (FW.EP_KESDQ, "est_k_esdq"), (FW.EP_KVEL, "est_k_vel")):
+                if key in snap:
+                    try:
+                        self.be.write(name, float(snap[key]))
+                    except Exception as exc:                           # noqa: BLE001
+                        self.log(f"[T] restore {name} failed: {exc}")
+            self.log("[T] controller and estimator values restored to the state before the turnkey run")
+        finally:
+            self.cancel = was_cancel
+
+    def _apply_model(self, m: MotorMeasurement) -> str:
+        """Measured Rs, L0 = (Ld+Lq)/2 and flux -> estimator model (values outside the allowed range are skipped)."""
+        if not self.has_est_params():
+            raise TurnkeySkip("firmware has no run-time estimator parameters")
+        cand = dict(rs=(m.r_phase, FW.EP_RS), l0=(0.5 * (m.ld + m.lq), FW.EP_L0), flux=(m.flux_e, FW.EP_FLUX))
+        new = {}
+        for k, (v, name) in cand.items():
+            lo, hi = self.lim.write[name]
+            if math.isfinite(v) and lo <= v <= hi:
+                new[k] = float(v)
+            else:
+                self.log(f"[T] measured {k} = {v:.6g} not used (missing or outside {lo:g} ... {hi:g})")
+        if not new:
+            raise TurnkeySkip("no measured value usable for the estimator model")
+        self.write_est_params(**new)
+        self.log("[T] estimator model written: " + ", ".join(f"{k} = {v:.6g}" for k, v in new.items()))
+        units = dict(rs=(1.0, "ohm"), l0=(1e6, "uH"), flux=(1e3, "mV*s"))
+        return ", ".join(f"{k} {v * units[k][0]:.4g} {units[k][1]}" for k, v in new.items())
+
+    def turnkey(self, tp: TuneParams, sp: SpeedTuneParams, est_sp: Optional[SpeedTuneParams] = None,
+                repeats: int = 3, rpms=(1000.0, 1250.0, 1500.0, 1750.0, 2000.0), stages=None,
+                on_stage: Optional[Callable[[str, str, float, str], None]] = None,
+                on_partial: Optional[Callable[[MotorMeasurement], None]] = None,
+                prior: Optional[MotorMeasurement] = None) -> "TurnkeyResult":
+        """Motor measurement -> estimator model -> current PI (Id, Iq) -> speed PI -> estimator (flux, PLL filters).
+
+        Each stage uses the same routine (and the same safety envelope) as its own button.  If a stage fails or
+        STOP is pressed, the sequence ends, the motor is stopped and every controller / estimator value is put back
+        to what it was before the run; measured motor data stays in the result."""
+        stages = set(stages if stages is not None else (k for k, _ in TURNKEY_STAGES))
+        est_sp = est_sp or sp
+        tp.q_mode = "locked"
+        res = TurnkeyResult(measurement=prior or MotorMeasurement(pole_pairs=self.motor.pole_pairs))
+        res.before = self.snapshot_params()
+        self.log("[T] turnkey run: " + " -> ".join(lbl for k, lbl in TURNKEY_STAGES if k in stages))
+
+        def report(key, status, dt, text):
+            res.stages.append((key, status, dt, text))
+            if on_stage:
+                on_stage(key, status, dt, text)
+
+        for key, label in TURNKEY_STAGES:
+            if key not in stages:
+                report(key, "skipped", 0.0, "not selected")
+                continue
+            report(key, "running", 0.0, "")
+            self.log(f"[T] ===== {label} =====")
+            t0 = time.time()
+            try:
+                if key == "measure":
+                    res.measurement = m = self.measure_all(tp, sp, repeats, rpms, on_partial=on_partial,
+                                                           prior=res.measurement)
+                    text = (f"R {m.r_phase:.4f} ohm, Ld {m.ld * 1e6:.0f} / Lq {m.lq * 1e6:.0f} uH, "
+                            f"flux {m.flux_e * 1e3:.3f} mV*s, J {m.inertia:.2e} kg*m^2")
+                elif key == "model":
+                    text = self._apply_model(res.measurement)
+                elif key == "current":
+                    res.current = self.autotune(["d", "q"], tp)
+                    text = "; ".join(f"I{a}: Kp {r.kp:.4f}, Ki {r.ki:.1f}"
+                                     + (f", OS {r.metrics.overshoot_pct:.1f} %" if r.metrics and r.metrics.ok else "")
+                                     for a, r in res.current.items())
+                elif key == "speed":
+                    res.speed = r = self.autotune_speed(sp)
+                    text = f"Kp {r.kp:.5f}, Ki {r.ki:.4f}" + (
+                        f", OS {r.metrics.overshoot_pct:.1f} %" if r.metrics and r.metrics.ok else "")
+                elif key == "estimator":
+                    if not self.has_est_params():
+                        raise TurnkeySkip("firmware has no run-time estimator parameters")
+                    res.flux = self.calibrate_flux(est_sp, apply=True)
+                    res.pll = self.tune_pll(est_sp, apply=True)
+                    ep = self.read_est_params()
+                    text = (f"flux {ep['flux'] * 1e3:.3f} mV*s, poles e_dq {ep['k_esdq']:.0f} / "
+                            f"speed {ep['k_vel']:.0f} rad/s")
+                else:
+                    text = ""
+            except TurnkeySkip as exc:
+                self.log(f"[T] {label}: skipped - {exc}")
+                report(key, "skipped", time.time() - t0, str(exc))
+                continue
+            except Exception as exc:
+                report(key, "failed", time.time() - t0, str(exc))
+                self.log(f"[T] {label} failed: {exc}")
+                self._restore_snapshot(res.before)
+                raise TunerAbort(f"turnkey run ended in '{label}': {exc}") from exc
+            report(key, "done", time.time() - t0, text)
+        self.safe_state()
+        res.after = self.snapshot_params()
+        self.log("[T] turnkey run finished")
+        return res
+
+
+class TurnkeySkip(Exception):
+    """A turnkey stage that cannot run on this target (not an error)."""
+
+
+TURNKEY_STAGES = (("measure", "Motor parameter measurement"),
+                  ("model", "Estimator model from the measurement"),
+                  ("current", "Current controller (Id + Iq)"),
+                  ("speed", "Speed controller"),
+                  ("estimator", "Sensorless estimator (flux + PLL filters)"))
+
+
+@dataclass
+class TurnkeyResult:
+    measurement: MotorMeasurement
+    current: Optional[Dict[str, AxisResult]] = None
+    speed: Optional[SpeedResult] = None
+    flux: Optional[EstResult] = None
+    pll: Optional[EstResult] = None
+    before: dict = field(default_factory=dict)
+    after: dict = field(default_factory=dict)
+    stages: list = field(default_factory=list)        # (key, status, seconds, text)
