@@ -387,6 +387,79 @@ static bool StartupStep(float *iqCmd, int8_t direction)
 }
 
 /* ------------------------------------------------------------------ */
+/* Cogging / periodic torque ripple: harmonic feedforward + demodulation */
+/* ------------------------------------------------------------------ */
+/* The table holds torque-domain current coefficients; the command is the table seen through the inverse of the
+ * current loop (first order, bandwidth Kp/L, plus the 1.5 sample voltage delay), evaluated at the present speed:
+ * gain sqrt(1+(w/wbw)^2) and phase lead atan(w/wbw) + 1.5*Ts*w for every harmonic. */
+#define MCF_COG_BW      (MCF_KP_IQ / MCF_LQ)
+#define MCF_COG_NH_F    ((float)MCF_COG_NH)
+static float cogGc[MCF_COG_NH], cogGs[MCF_COG_NH];     /* g*cos(lead), g*sin(lead) per harmonic */
+static float cogFade;
+static float cogWslow;
+
+static void CogInit(void)
+{
+    static const float tab[2 * MCF_COG_NH] = MCF_COG_TABLE;
+    mcf.cog.magic  = MCF_COG_MAGIC;
+    mcf.cog.gain   = MCF_COG_GAIN;
+    mcf.cog.minRpm = MCF_COG_RPM_MIN;
+    volatile float *p = &mcf.cog.a1;
+    for (uint16_t i = 0u; i < 2u * MCF_COG_NH; i++) p[i] = tab[i];
+    for (uint16_t h = 0u; h < MCF_COG_NH; h++) { cogGc[h] = 1.0f; cogGs[h] = 0.0f; }
+}
+
+/* 1 kHz: speed dependent gain / lead of the harmonics and the speed fade */
+static void CogSlowUpdate(void)
+{
+    const float w   = absf(mcf.est.omega);
+    const float rpm = w * (1.0f / (MCF_RPM_TO_RADS * MCF_POLE_PAIRS));
+    cogFade = 1.0f - clampf((rpm - MCF_COG_RPM_FULL) * (1.0f / (MCF_COG_RPM_ZERO - MCF_COG_RPM_FULL)), 0.0f, 1.0f);
+    for (uint16_t i = 0u; i < MCF_COG_NH; i++)
+    {
+        const float om = (float)(i + 1u) * w;
+        const float x  = om * (1.0f / MCF_COG_BW);
+        MCF_SINCOS d;
+        sincosOf(om * (1.5f * MCF_TS), &d);                        /* voltage delay */
+        cogGc[i] = d.cos - x * d.sin;                              /* (1 + j x) * e^{j d} = sqrt(1+x^2) e^{j (atan x + d)} */
+        cogGs[i] = d.sin + x * d.cos;
+    }
+}
+
+/* 20 kHz: feedforward torque current; also accumulates the demodulated speed ripple while mcf.cog.acc = 1 */
+static float CogStep(void)
+{
+    const float omega = mcf.est.omega;
+    const float rd    = omega - cogWslow;
+    cogWslow += (MCF_TS * 5.0f) * rd;                              /* 0.2 s time constant: removes the mean speed */
+
+    const bool use = (absf(omega) * (1.0f / (MCF_RPM_TO_RADS * MCF_POLE_PAIRS)) >= mcf.cog.minRpm);
+    const bool acc = use && (mcf.cog.acc != 0u);
+    const float gain = mcf.cog.gain * cogFade;
+    if (!use || (!acc && (gain == 0.0f))) return 0.0f;
+
+    const float c1 = mcf.ctl.sc.cos, s1 = mcf.ctl.sc.sin;
+    volatile float *tab = &mcf.cog.a1;
+    volatile float *rc  = &mcf.cog.rc1;
+    float Cm = 1.0f, Sm = 0.0f, Ch = c1, Sh = s1;
+    float ff = 0.0f;
+    for (uint16_t i = 0u; i < MCF_COG_NH; i++)
+    {
+        if (acc)
+        {
+            rc[2u * i]      += rd * Ch;
+            rc[2u * i + 1u] += rd * Sh;
+        }
+        ff += tab[2u * i] * (Ch * cogGc[i] - Sh * cogGs[i]) + tab[2u * i + 1u] * (Sh * cogGc[i] + Ch * cogGs[i]);
+        const float Cn = 2.0f * c1 * Ch - Cm;                      /* cos((h+1)x) = 2 cos x cos(hx) - cos((h-1)x) */
+        const float Sn = 2.0f * c1 * Sh - Sm;
+        Cm = Ch;  Sm = Sh;  Ch = Cn;  Sh = Sn;
+    }
+    if (acc) mcf.cog.accN += 1.0f;
+    return ff * gain;
+}
+
+/* ------------------------------------------------------------------ */
 /* Velocity loop (1 kHz) and current loops (20 kHz)                    */
 /* ------------------------------------------------------------------ */
 static void ControlInit(void)
@@ -438,7 +511,7 @@ static void CurrentLoop(void)
 
     /* test perturbation is added to the current reference ... */
     mcf.ctl.idqCmd.d = mcf.ctl.idqRef.d + MCF_TestPerturbId(&mcf.test);
-    mcf.ctl.idqCmd.q = mcf.ctl.idqRef.q + MCF_TestPerturbIq(&mcf.test);
+    mcf.ctl.idqCmd.q = mcf.ctl.idqRef.q + MCF_TestPerturbIq(&mcf.test) + mcf.cog.ff;
 
     if (mcf.sys.coastTracking)
     {
@@ -561,10 +634,14 @@ static void ActiveStep(void)
     }
     sincosOf(mcf.ctl.theta, &mcf.ctl.sc);
 
+    /* cogging compensation: only with the estimator in control (RUNNING, normal mode) */
+    mcf.cog.ff = ((mcf.sys.state == MCF_ST_RUNNING) && !openLoop && MCF_TestOperatingModeNormal(&mcf.test)) ? CogStep() : 0.0f;
+
     /* velocity loop at 1 kHz once the estimator has taken over (NORMAL mode only) */
     if (++mcf.ctl.velDiv >= MCF_VEL_LOOP_DIV)
     {
         mcf.ctl.velDiv = 0u;
+        CogSlowUpdate();
         if (running && !openLoop && MCF_TestOperatingModeNormal(&mcf.test))
         {
             VelocityLoop();
@@ -1045,6 +1122,7 @@ void MCF_Init(void)
     mcf.estPar.flux  = MCF_FLUX_E;
     mcf.estPar.kEsdq = MCF_PLL_KFILT_ESDQ;
     mcf.estPar.kVel  = MCF_PLL_KFILT_VEL;
+    CogInit();
     mcf.ui.runEnable = false;
     mcf.sys.state    = MCF_ST_INIT;
     mcf.cal.gainA = mcf.cal.gainB = 1.0f;

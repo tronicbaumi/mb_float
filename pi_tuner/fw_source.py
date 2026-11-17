@@ -90,6 +90,13 @@ class FirmwareSource:
                 raise KeyError(f"{name} is not defined in {self.path}")
             m = d["match"]
             old = self.value(name)
+            if isinstance(new, (list, tuple)):                            # table macro, e.g. MCF_COG_TABLE {a1, b1, ...}
+                vals = [float(v) for v in new]
+                new_expr = "{" + ", ".join(fmt_c_float(v) for v in vals) + "}"
+                cm = re.search(r"/\*(.*)\*/", m.group("tail") or "")
+                out.append(Change(name, d["expr"], None, float(sum(abs(v) for v in vals)), new_expr, d["line"] + 1,
+                                  cm.group(1).strip() if cm else ""))
+                continue
             new_expr = fmt_c_float(float(new))
             cm = re.search(r"/\*(.*)\*/", m.group("tail") or "")
             out.append(Change(name, d["expr"], old, float(new), new_expr, d["line"] + 1, cm.group(1).strip() if cm else ""))
@@ -144,7 +151,7 @@ class FirmwareSource:
 
 def tuner_updates(*, kp_d=None, ki_d=None, kp_q=None, ki_q=None, kp_w=None, ki_w=None,
                   rs=None, l0=None, ld=None, lq=None, flux_e=None, pole_pairs=4.0,
-                  k_esdq=None, k_vel=None) -> Dict[str, float]:
+                  k_esdq=None, k_vel=None, cog_table=None) -> Dict[str, float]:
     """Map GUI values (None = not selected) to the macro names in mcf_config.h."""
     u: Dict[str, float] = {}
     for name, v in (("MCF_KP_ID", kp_d), ("MCF_KI_ID", ki_d), ("MCF_KP_IQ", kp_q), ("MCF_KI_IQ", ki_q),
@@ -152,6 +159,8 @@ def tuner_updates(*, kp_d=None, ki_d=None, kp_q=None, ki_q=None, kp_w=None, ki_w
                     ("MCF_LQ", lq), ("MCF_PLL_KFILT_ESDQ", k_esdq), ("MCF_PLL_KFILT_VEL", k_vel)):
         if v is not None:
             u[name] = float(v)
+    if cog_table is not None:
+        u["MCF_COG_TABLE"] = [float(v) for v in cog_table]
     if flux_e is not None:
         u["MCF_KE_MECH"] = float(flux_e) * float(pole_pairs)       # MCF_FLUX_E = MCF_KE_MECH / MCF_POLE_PAIRS
     return u

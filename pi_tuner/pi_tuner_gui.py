@@ -28,7 +28,7 @@ import pyqtgraph as pg                    # after PyQt5, else pyqtgraph may bind
 import pi_tuner_core as core
 import fw_source
 import fw_export
-from pi_tuner_core import (FW, MCF_FLUX_E, MCF_RPM_TO_RADS, AxisResult, EstResult, EstTuner, FrictionResult, HardwareBackend,
+from pi_tuner_core import (CoggingResult, FW, MCF_FLUX_E, MCF_RPM_TO_RADS, AxisResult, EstResult, EstTuner, FrictionResult, HardwareBackend,
                            MotorIdTuner, MotorMeasurement, MotorParams,
                            SafetyLimits, SimBackend, SpeedResult, SpeedTuneParams, SpeedTuner, State, TuneParams, Tuner, TunerAbort,
                            TURNKEY_STAGES, TurnkeyResult,
@@ -749,6 +749,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # ---------------------------------------------------------- capture
     def on_capture(self, res):
+        if isinstance(res, CoggingResult):
+            self._show_cogging(res)
+            return
         if self.turnkey_active:
             self._tk_trace(res)
         if self.ident_active:
@@ -1172,6 +1175,23 @@ class MainWindow(QtWidgets.QMainWindow):
         gl.addWidget(self.m_repeats, 0, 1)
         gl.addWidget(QtWidgets.QLabel("Speeds [rpm]"), 1, 0)
         gl.addWidget(self.m_speeds, 1, 1, 1, 2)
+        self.m_cog_rpm = QtWidgets.QDoubleSpinBox()
+        self.m_cog_rpm.setRange(120, 1500)
+        self.m_cog_rpm.setValue(300)
+        self.m_cog_rpm.setDecimals(0)
+        self.m_cog_rpm.setSuffix(" rpm")
+        self.m_cog_rpm.setFixedWidth(128)
+        self.m_cog_rpm.setToolTip("Cogging is identified at one low speed where the estimator still follows the rotor; the lower, the better the signal")
+        self.m_cog_time = QtWidgets.QDoubleSpinBox()
+        self.m_cog_time.setRange(2, 30)
+        self.m_cog_time.setValue(8)
+        self.m_cog_time.setDecimals(0)
+        self.m_cog_time.setSuffix(" s")
+        self.m_cog_time.setFixedWidth(128)
+        self.m_cog_time.setToolTip("Averaging time of each of the four cogging measurements")
+        gl.addWidget(QtWidgets.QLabel("Cogging test speed / averaging time"), 2, 0)
+        gl.addWidget(self.m_cog_rpm, 2, 1)
+        gl.addWidget(self.m_cog_time, 2, 2)
         col.addWidget(g)
 
         g = QtWidgets.QGroupBox("Measure")
@@ -1180,6 +1200,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.mbemf_btn = QtWidgets.QPushButton("BEMF constant")
         self.mfric_btn = QtWidgets.QPushButton("Friction and damping")
         self.minert_btn = QtWidgets.QPushButton("Inertia")
+        self.mcog_btn = QtWidgets.QPushButton("Cogging torque (about 1 minute)")
+        self.mcog_btn.setToolTip("Identifies the speed-synchronous torque ripple (cogging) at a low speed and the compensation table for the firmware")
+        self.mcogcmp_btn = QtWidgets.QPushButton("Compare with / without compensation")
+        self.mcogcmp_btn.setToolTip("Runs the motor at the cogging speed and measures the speed ripple with the table switched off and on")
+        self.mcogsw_btn = QtWidgets.QPushButton("Compensation: ?")
+        self.mcogsw_btn.setCheckable(True)
+        self.mcogsw_btn.setToolTip("Switches the cogging compensation of the running target on / off (mcf.cog.gain = 1 / 0)")
         self.mall_btn = QtWidgets.QPushButton("Measure all (about 3 minutes)")
         self.mall_btn.setStyleSheet("font-weight:bold")
         self.stop_btn_m = QtWidgets.QPushButton("STOP / SAFE STATE")
@@ -1189,6 +1216,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.mbemf_btn.clicked.connect(lambda: self.do_measure(("bemf",)))
         self.mfric_btn.clicked.connect(lambda: self.do_measure(("friction",)))
         self.minert_btn.clicked.connect(lambda: self.do_measure(("inertia",)))
+        self.mcog_btn.clicked.connect(lambda: self.do_measure(("cogging",)))
+        self.mcogcmp_btn.clicked.connect(self.do_cog_compare)
+        self.mcogsw_btn.clicked.connect(self.do_cog_switch)
         self.mall_btn.clicked.connect(lambda: self.do_measure(("rl", "bemf", "friction", "inertia")))
         self.stop_btn_m.clicked.connect(self.do_stop)
         self.mfault_btn.clicked.connect(self.do_clear_fault)
@@ -1196,8 +1226,11 @@ class MainWindow(QtWidgets.QMainWindow):
         gl.addWidget(self.mbemf_btn, 0, 1)
         gl.addWidget(self.mfric_btn, 1, 0)
         gl.addWidget(self.minert_btn, 1, 1)
-        gl.addWidget(self.mall_btn, 2, 0, 1, 2)
-        gl.addWidget(self.stop_btn_m, 3, 0)
+        gl.addWidget(self.mcog_btn, 2, 0, 1, 2)
+        gl.addWidget(self.mcogcmp_btn, 3, 0)
+        gl.addWidget(self.mcogsw_btn, 3, 1)
+        gl.addWidget(self.mall_btn, 4, 0, 1, 2)
+        gl.addWidget(self.stop_btn_m, 5, 0)
         gl.addWidget(self.mfault_btn, 3, 1)
         col.addWidget(g)
 
@@ -1235,6 +1268,22 @@ class MainWindow(QtWidgets.QMainWindow):
         self.curve_m2fit = self.plot_m2.plot(pen=pg.mkPen((120, 220, 120), width=2))
         plots.addWidget(self.plot_m1)
         plots.addWidget(self.plot_m2)
+        cogplots = QtWidgets.QHBoxLayout()
+        self.plot_cg1 = pg.PlotWidget(title="Cogging: speed ripple over one electrical revolution")
+        self.plot_cg1.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_cg1.setLabel("bottom", "Electrical angle", "deg")
+        self.plot_cg1.setLabel("left", "Speed ripple", "rpm")
+        self.plot_cg1.addLegend(offset=(10, 10))
+        self.curve_cg_off = self.plot_cg1.plot(pen=pg.mkPen((255, 120, 70), width=2), name="without compensation")
+        self.curve_cg_on = self.plot_cg1.plot(pen=pg.mkPen((120, 220, 120), width=2), name="with compensation")
+        self.plot_cg2 = pg.PlotWidget(title="Identified cogging / periodic torque")
+        self.plot_cg2.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_cg2.setLabel("bottom", "Electrical angle", "deg")
+        self.plot_cg2.setLabel("left", "Torque", "mNm")
+        self.curve_cg_t = self.plot_cg2.plot(pen=pg.mkPen((90, 170, 255), width=2))
+        cogplots.addWidget(self.plot_cg1)
+        cogplots.addWidget(self.plot_cg2)
+        right.addLayout(cogplots, 2)
         self.m_table = QtWidgets.QTableWidget(0, 4)
         self.m_table.setHorizontalHeaderLabels(["Parameter", "Value", "Unit", "Note"])
         self.m_table.horizontalHeader().setStretchLastSection(True)
@@ -1252,6 +1301,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _show_measurement(self, m: MotorMeasurement):
         self.meas = m
+        if m.cogging is not None:
+            self._show_cogging(m.cogging)
         rows = m.rows()
         self.m_table.setRowCount(len(rows))
         for r, (name, val, unit, note) in enumerate(rows):
@@ -1317,7 +1368,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def do_measure(self, steps: tuple):
         try:
-            rpms = self.ident_speeds()
+            rpms = self.ident_speeds() if any(s in steps for s in ("bemf", "friction", "inertia", "rl")) or steps == ("rl",) else (1000.0, 1250.0, 1500.0)
         except TunerAbort as exc:
             QtWidgets.QMessageBox.warning(self, "Speeds", str(exc))
             return
@@ -1327,7 +1378,7 @@ class MainWindow(QtWidgets.QMainWindow):
         tp.q_mode = "locked"
         m = self.meas
         m.pole_pairs = self.pp.value()
-        if ("friction" in steps or "inertia" in steps) and "bemf" not in steps and not math.isfinite(m.flux_e):
+        if ("friction" in steps or "inertia" in steps or "cogging" in steps) and "bemf" not in steps and not math.isfinite(m.flux_e):
             m.flux_e = self.e_flux.value() * 1e-3
             self.append_log(f"BEMF constant not measured yet: using the estimator flux parameter {self.e_flux.value():.3f} mV*s "
                             f"for the torque constant (run 'BEMF constant' for a measured value)")
@@ -1338,7 +1389,61 @@ class MainWindow(QtWidgets.QMainWindow):
         def done(res):
             self._show_measurement(res)
             self.append_log("motor identification finished")
-        self.run_job(lambda: t.measure_all(tp, sp, reps, rpms, steps, on_partial=part, prior=m), done)
+        cog_rpm, cog_t = self.m_cog_rpm.value(), self.m_cog_time.value()
+        self.run_job(lambda: t.measure_all(tp, sp, reps, rpms, steps, on_partial=part, prior=m, cog_rpm=cog_rpm, cog_time=cog_t), done)
+
+    def _show_cogging(self, c):
+        """curves of an identification / comparison result"""
+        if c is None or c.coef is None:
+            return
+        th, t = c.torque_curve()
+        self.curve_cg_t.setData(np.degrees(th), t * 1e3)
+        if c.rho_off is not None:
+            th, w = c.speed_ripple_curve(c.rho_off)
+            self.curve_cg_off.setData(np.degrees(th), w)
+        if c.rho_on is not None:
+            th, w = c.speed_ripple_curve(c.rho_on)
+            self.curve_cg_on.setData(np.degrees(th), w)
+        if c.rho_off is not None and c.rho_on is not None:
+            self.plot_cg1.setTitle(f"Cogging: speed ripple at {c.speed_rpm:.0f} rpm, {c.ripple_pp_rpm(c.rho_off):.2f} rpm pp without, "
+                                   f"{c.ripple_pp_rpm(c.rho_on):.2f} rpm pp with compensation")
+
+    def do_cog_compare(self):
+        if not self.connected or self.tuner is None:
+            QtWidgets.QMessageBox.information(self, "Cogging", "connect to the board first")
+            return
+        t = self.tuner
+        t.motor = self.motor()
+        sp = self.speed_params()
+        m = self.meas
+        if not math.isfinite(m.flux_e):
+            m.flux_e = self.e_flux.value() * 1e-3
+        prev = m.cogging
+        rpm, tm = self.m_cog_rpm.value(), self.m_cog_time.value()
+        self.ident_active = False
+        self.append_log("cogging comparison: the motor runs at the cogging speed with the table off and on ...")
+
+        def done(res):
+            m.cogging = res
+            self._show_measurement(m)
+            self._show_cogging(res)
+
+        self.run_job(lambda: t.compare_cogging(sp, m.flux_e, prev if (prev is not None and prev.coef is not None) else None, rpm, tm), done)
+
+    def do_cog_switch(self):
+        if not self.connected or self.tuner is None:
+            self.mcogsw_btn.setChecked(False)
+            QtWidgets.QMessageBox.information(self, "Cogging", "connect to the board first")
+            return
+        on = self.mcogsw_btn.isChecked()
+        try:
+            self.tuner.set_cogging_gain(1.0 if on else 0.0)
+        except Exception as exc:                                         # noqa: BLE001
+            self.mcogsw_btn.setChecked(not on)
+            QtWidgets.QMessageBox.warning(self, "Cogging", str(exc))
+            return
+        self.mcogsw_btn.setText("Compensation: ON" if on else "Compensation: OFF")
+        self.append_log(f"cogging compensation {'on' if on else 'off'} (mcf.cog.gain = {1 if on else 0})")
 
     def do_clear_measurement(self):
         self._show_measurement(MotorMeasurement(pole_pairs=self.pp.value()))
@@ -1378,6 +1483,10 @@ class MainWindow(QtWidgets.QMainWindow):
                 fh.write(f"{name};{val};{unit};{note}\n")
         raw = dict(pole_pairs=m.pole_pairs, r_phase_ohm=m.r_phase, ld_h=m.ld, lq_h=m.lq, flux_vs_per_rad_el=m.flux_e,
                    inertia_kgm2=m.inertia, coulomb_friction_nm=m.tf, damping_nms_per_rad=m.b)
+        if m.cogging is not None and m.cogging.coef is not None:
+            raw["cogging_table_a_b_pairs_amps"] = m.cogging.table()
+            raw["cogging_pp_nm"] = m.cogging.pp_nm
+            raw["cogging_speed_rpm"] = m.cogging.speed_rpm
         with open(os.path.splitext(fn)[0] + ".json", "w", encoding="utf-8") as fh:
             json.dump(raw, fh, indent=1)
         self.append_log(f"report saved: {fn}")
@@ -1947,6 +2056,11 @@ class MainWindow(QtWidgets.QMainWindow):
                  ("Coulomb friction", f(m.tf, 1e3, 3), "mNm", "measured" if math.isfinite(m.tf) else "-", info, None),
                  ("Viscous damping", f(m.b, 1e6, 2), "uNm*s/rad", "measured" if math.isfinite(m.b) else "-", info, None),
                  ("Torque constant Kt", f(m.kt, 1e3, 2), "mNm/A", "measured" if math.isfinite(m.kt) else "-", info, None)]
+        c = m.cogging
+        if c is not None and c.coef is not None:
+            h, a = c.dominant()
+            rows.append(("Cogging compensation table (12 harmonics)", f"{c.pp_nm * 1e3:.2f} mNm pp", "A pairs", f"measured at {c.speed_rpm:.0f} rpm, "
+                         f"dominant harmonic {h}", "MCF_COG_TABLE", c.table()))
         return rows
 
     def _export_refresh(self, *_):
@@ -2247,6 +2361,9 @@ class MainWindow(QtWidgets.QMainWindow):
                ("MCF_PLL_KFILT_VEL", "estimator: speed filter pole [rad/s]", self.e_kvel.value()),
                ("MCF_LD", "motor: Ld [H] (identified)", self.ld_spin.value() * 1e-6),
                ("MCF_LQ", "motor: Lq [H] (identified)", self.lq_spin.value() * 1e-6)]
+        c = self.meas.cogging
+        if c is not None and c.coef is not None:
+            out.append(("MCF_COG_TABLE", f"cogging compensation table, {c.pp_nm * 1e3:.2f} mNm pp at {c.speed_rpm:.0f} rpm [A]", c.table()))
         return out
 
     def do_update_source(self):
@@ -2403,14 +2520,15 @@ class SourceDialog(QtWidgets.QDialog):
             if name not in src.defs:
                 continue
             old = src.value(name)
-            differs = old is None or abs(new - old) > 1e-3 * max(abs(old), 1e-12)
+            is_tab = isinstance(new, (list, tuple))
+            differs = True if is_tab else (old is None or abs(new - old) > 1e-3 * max(abs(old), 1e-12))
             r = self.table.rowCount()
             self.table.insertRow(r)
             cb = QtWidgets.QCheckBox()
             cb.setChecked(differs and name not in ("MCF_LD", "MCF_LQ"))
             cb.toggled.connect(self._refresh)
             self.table.setCellWidget(r, 0, cb)
-            for c, text in ((1, name), (2, desc), (3, "?" if old is None else f"{old:.6g}"), (4, f"{new:.7g}")):
+            for c, text in ((1, name), (2, desc), (3, "{...}" if is_tab else ("?" if old is None else f"{old:.6g}")), (4, f"24 values, max {max(abs(v) for v in new):.3f} A" if is_tab else f"{new:.7g}")):
                 it = QtWidgets.QTableWidgetItem(text)
                 it.setFlags(it.flags() & ~QtCore.Qt.ItemIsEditable)
                 if not differs:

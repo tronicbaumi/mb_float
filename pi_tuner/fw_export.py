@@ -77,7 +77,10 @@ def valid_name(name: str) -> bool:
 
 def check_updates(updates: Dict[str, float]) -> List[str]:
     """Plausibility check of the values that are written into the new firmware; returns the warnings, raises on nonsense."""
-    bad = [k for k, v in updates.items() if not (isinstance(v, (int, float)) and math.isfinite(v))]
+    tab = updates.get("MCF_COG_TABLE")
+    if tab is not None and not (len(tab) == 24 and all(math.isfinite(v) and abs(v) <= 2.0 for v in tab)):
+        raise ValueError("MCF_COG_TABLE needs 24 finite values (a1, b1 ... a12, b12), each within +-2 A")
+    bad = [k for k, v in updates.items() if k != "MCF_COG_TABLE" and not (isinstance(v, (int, float)) and math.isfinite(v))]
     if bad:
         raise ValueError("not a finite number: " + ", ".join(bad))
     must_pos = ("MCF_RS", "MCF_L0", "MCF_LD", "MCF_LQ", "MCF_KE_MECH", "MCF_POLE_PAIRS", "MCF_I_RATED",
@@ -166,6 +169,7 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
               "* estimator parameters (Rs, L0, flux, filter poles) are **compile-time constants**: reciprocals and products are folded,",
               "  no divide in the ISR. Change them in `mcf_config.h` and rebuild. PI gains stay in RAM (`mcf.ctl.piD/piQ/piW.kp/ki`) and can be changed live.",
               "* sin/cos by a degree-11 polynomial instead of the libm calls (angles are always wrapped to +-pi, error < 2e-7)",
+              "* cogging compensation (`mcf.cog`, table `MCF_COG_TABLE` in `mcf_config.h`, identified by the PI tuner): harmonic torque-current feedforward, 0 = off with `mcf.cog.gain`",
               "* X2Cscope is active (UART1, 115200 baud, `MCAF_DiagnosticsStepIsr` in the ADC ISR, `StepMain` in the main loop);",
               "  all state is in the global `mcf` structure (`mcf.meas`, `mcf.ctl`, `mcf.est`, `mcf.start`, `mcf.sys`)",
               "* unused MCAF sources are not part of the project",

@@ -138,9 +138,22 @@
 #define MCF_ST_THETA_CONVERGE   17.4520275f    /* rad/s  angle-error convergence  */
 
 /* ------------------------------------------------------------------ */
+/* Cogging / periodic torque ripple compensation                       */
+/* ------------------------------------------------------------------ */
+/* A torque-current feedforward  iq_ff = sum_h  a_h*cos(h*theta) + b_h*sin(h*theta)  (h = 1 ... 12, theta = electrical
+ * angle) cancels the speed-synchronous torque ripple (cogging, current-offset ripple).  The table is identified by the
+ * PI tuner (motor identification, step "Cogging") and can be pasted here:  {a1, b1, a2, b2, ... a12, b12} [A].
+ * Cogging is a low-speed effect: the compensation fades out between MCF_COG_RPM_FULL and MCF_COG_RPM_ZERO. */
+#define MCF_COG_GAIN            1.0f           /* 0 = off, 1 = full compensation                       */
+#define MCF_COG_RPM_MIN         120.0f         /* mech  no compensation below this speed (estimator)    */
+#define MCF_COG_RPM_FULL        1000.0f        /* mech  full compensation up to this speed              */
+#define MCF_COG_RPM_ZERO        2000.0f        /* mech  no compensation above this speed                */
+#define MCF_COG_TABLE           {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f}
+
+/* ------------------------------------------------------------------ */
 /* Protection                                                          */
 /* ------------------------------------------------------------------ */
-#define MCF_FAULT_I_PEAK        15.0f          /* A  any phase, instantaneous      */
+#define MCF_FAULT_I_PEAK        22.0f          /* A  any phase, instantaneous      */
 #define MCF_FAULT_I_MAG         11.0f          /* A  |idq| for MCF_FAULT_I_MAG_TIME */
 #define MCF_FAULT_I_MAG_TIME    0.010f         /* s                                */
 /* supply range 9 V ... 52 V; the measurement covers 0 ... 75.9 V                   */

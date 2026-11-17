@@ -179,6 +179,10 @@ Measures the motor with the board itself (wye winding assumed: phase-to-phase = 
 | **BEMF constant** | back-EMF amplitude divided by its independently measured rotation rate at three speeds |
 | **Friction and damping** | steady unloaded iq at each speed: `Kt*iq = Tf + B*w` (outlier speeds are rejected) |
 | **Inertia** | torque gain from speed steps: `J = 1.5 p^2 flux / a` |
+| **Cogging test speed / averaging time** | speed (default 300 rpm) and averaging time (8 s) of the cogging measurement |
+| **Cogging torque (about 1 minute)** | speed-synchronous torque ripple (cogging, current-offset ripple) as 12 harmonics of the electrical angle, plus the compensation table (see below) |
+| **Compensation: ON / OFF** | live switch of the cogging compensation on the running target (`mcf.cog.gain` = 1 / 0) |
+| **Compare with / without compensation** | runs the motor at the cogging speed and measures the speed ripple with the table off and on (the identified table, or the one in the target) |
 | **Measure all (about 3 minutes)** | all of the above |
 | **Apply to the other tabs** | copies R, Ld, Lq to the current-loop plant model and Rs, L0, flux to the estimator fields (*not* written to the board) |
 | **Save report...** | CSV table plus a JSON file with the raw SI values |
@@ -388,6 +392,34 @@ Measures the motor with the board itself (wye winding assumed: phase-to-phase = 
 | friction (Coulomb) [mNm] and damping (viscous) [uNm*s/rad] | steady unloaded iq against speed (1000-2000 rpm): `Kt*iq = Tf + B*w`, median of 3, outlier rejection |
 
 Buttons measure each item separately or all (about 3 minutes); results can be copied to the other tabs and saved as CSV/JSON.
+
+### Cogging torque: identification and compensation
+
+Cogging and other speed-synchronous torque ripple (ADC offset ripple, 1st / 2nd electrical harmonic) disturb the speed at low speed.
+There is no position sensor, so the harmonic content is found from the speed ripple at one low speed (default 300 rpm, where the
+estimator still follows the rotor):
+
+1. The firmware (`mcf.cog`, harness and production) demodulates the speed ripple against `cos / sin(h*theta)`, h = 1 ... 12
+   (`rc1, rs1 ... rc12, rs12`, `accN`).
+2. With the table at zero the demodulated ripple is the disturbance `rho0`; with a small test table `a_h = 0.03 A` the response
+   `g* = (rho1 - rho0) / 0.03` of the plant (current loop, inertia, estimator filters) is measured for every harmonic.
+3. Table `= -rho0 / g*`, then two residual corrections `table -= rho / g*` (a wrong `g*` only slows the convergence).
+4. Result: peak-to-peak torque, dominant harmonic and the table `a1, b1 ... a12, b12` [A] (`T(theta) = -Kt * iq_ff(theta)`).
+
+**Compensation:** `iq_ff = sum_h g_h (a_h cos(h*theta + phi_h) + b_h sin(h*theta + phi_h))` is added to the q-current command while the
+estimator is in control (RUNNING). `g_h, phi_h` are the inverse of the first-order current loop (`Kp/L`) and the voltage delay at the present
+speed, so one table is valid for all speeds; it is faded out between `MCF_COG_RPM_FULL` (1000 rpm) and `MCF_COG_RPM_ZERO` (2000 rpm) and
+below `MCF_COG_RPM_MIN` (120 rpm, estimator). `mcf.cog.gain` (0 ... 1) can be changed live over X2Cscope.
+
+**Visualisation:** two plots under the traces show the speed ripple over one electrical revolution without (orange) and with (green)
+compensation, and the identified cogging torque curve in mNm; the table lists the peak-to-peak speed ripple of both. The identification
+fills them from its last pass, *Compare* re-measures both states at the same speed.
+
+The table is part of the firmware source: *Update firmware source...* (macro `MCF_COG_TABLE`) and the firmware export write it, the report
+(CSV / JSON) contains it. The measurement needs the harness firmware with the `mcf.cog` block (build and flash the current `mb_float.X`).
+`test_cog_sim.py` checks the procedure against the simulator.
+Limits: the ripple is only visible where the estimator follows the rotor (about 250 rpm and above on this board); at high speed the cogging
+frequency is far above the speed-loop and estimator bandwidth, so it is neither measurable nor relevant there.
 Results on the board (24 V, ACT57BLF02, unloaded):
 R 0.481 ohm (line-to-neutral 0.2405), Ld 0.279 mH / Lq 0.336 mH phase-to-phase (139.5 / 168 uH), BEMF 6.88 V/kRPM line-to-line peak
 (4.87 V/kRPM RMS), inertia 5.65e-5 kg*m^2, Coulomb friction 14 mNm, damping 26 uNm*s/rad. The inertia and the inductances are

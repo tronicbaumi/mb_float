@@ -87,6 +87,21 @@ class FW:
     ESF_Q = "mcf.est.esdqF.q"
     IAB_A = "mcf.meas.iab.alpha"             # measured alpha/beta currents [A]
     IAB_B = "mcf.meas.iab.beta"
+    COG_MAGIC = "mcf.cog.magic"              # 0xC06A when the firmware has the cogging compensation block
+    COG_ACC = "mcf.cog.acc"                  # 1 = accumulate the demodulated speed ripple
+    COG_GAIN = "mcf.cog.gain"                # compensation gain 0 ... 1
+    COG_MINRPM = "mcf.cog.minRpm"
+    COG_N = "mcf.cog.accN"                   # samples accumulated
+    COG_FF = "mcf.cog.ff"                    # feedforward torque current [A]
+
+    @staticmethod
+    def cog_a(h: int) -> str: return f"mcf.cog.a{h}"
+    @staticmethod
+    def cog_b(h: int) -> str: return f"mcf.cog.b{h}"
+    @staticmethod
+    def cog_rc(h: int) -> str: return f"mcf.cog.rc{h}"
+    @staticmethod
+    def cog_rs(h: int) -> str: return f"mcf.cog.rs{h}"
 
 
 class State:
@@ -162,6 +177,19 @@ class SafetyLimits:
     max_perturb_a: float = 2.0
     max_bias_a: float = 3.0
     max_test_rpm: float = 1500.0
+    cog_coef_max_a: float = 1.0        # |a_h + j b_h| written to the cogging table [A]
+
+    def __post_init__(self):
+        c = self.write
+        c.setdefault(FW.COG_ACC, (0, 1))
+        c.setdefault(FW.COG_GAIN, (0.0, 1.5))
+        c.setdefault(FW.COG_MINRPM, (50.0, 2000.0))
+        for h in range(1, 13):
+            for nm in (FW.cog_a(h), FW.cog_b(h)):
+                c.setdefault(nm, (-self.cog_coef_max_a, self.cog_coef_max_a))
+            for nm in (FW.cog_rc(h), FW.cog_rs(h)):
+                c.setdefault(nm, (0, 0))              # only ever reset to 0
+        c.setdefault(FW.COG_N, (0, 0))
     max_speed_perturb_el: float = 100.0   # rad/s electrical (= 240 rpm mechanical at 4 pole pairs)
     min_test_rpm: float = 120.0        # firmware minimum speed command (3 % of the nominal 4000 rpm)
 
@@ -700,11 +728,58 @@ class SimBackend(Backend):
             FW.STATE: State.STOPPED, FW.FAULTS: 0, FW.VDC: vdc, FW.IMAG: 0.0, FW.RPM: 0.0, FW.OMEGA: 0.0,
         }
         self.state = self.v
+        self._cog_init()
 
     def connect(self): pass
     def disconnect(self): pass
 
+    # ---- cogging block of the harness firmware (analytic: the accumulators of the real firmware are linear in the table) ----
+    COG_TRUE = [(6, 0.006, 0.7), (12, 0.002, -0.4), (2, 0.001, 0.0)]       # (harmonic, N*m, phase of the torque)
+
+    def _cog_init(self):
+        self._cog_t0 = None
+        self._cog_acc = None
+        self.v.update({FW.COG_MAGIC: 0xC06A, FW.COG_ACC: 0, FW.COG_GAIN: 1.0, FW.COG_MINRPM: 120.0, FW.COG_N: 0.0, FW.COG_FF: 0.0})
+        for h in range(1, 13):
+            for nm in (FW.cog_a(h), FW.cog_b(h), FW.cog_rc(h), FW.cog_rs(h)):
+                self.v[nm] = 0.0
+
+    def _cog_model(self, rpm: float):
+        """(disturbance demodulation rho0_h, plant g*_h) in electrical rad/s; rho = rho0 + g* (a + j b)"""
+        kt = 1.5 * self.p * self.lam_true
+        w = abs(rpm) * 2 * math.pi / 60 * self.p
+        a_gain = self.p * kt / self.J
+        rho0 = np.zeros(12, complex)
+        gstar = np.zeros(12, complex)
+        for h in range(1, 13):
+            om = h * w
+            gam = -math.pi / 2 - math.atan(om / 456.5) - math.atan(om / 731.8) - om * 1.5 * TS
+            gstar[h - 1] = (a_gain / om) * np.exp(-1j * gam)
+        for k, amp, ph in self.COG_TRUE:
+            ctrue = (-amp / kt) * (math.sin(ph) + 1j * math.cos(ph))           # cancelling table (a + j b)
+            rho0[k - 1] += -gstar[k - 1] * ctrue
+        return rho0, gstar
+
+    def _cog_finish(self):
+        elapsed = max(time.time() - self._cog_t0, 1e-3)
+        n = 2.0e4 * elapsed
+        rpm = float(self.v[FW.SPEED])
+        rho0, gstar = self._cog_model(rpm)
+        c = np.array([self.v[FW.cog_a(h)] + 1j * self.v[FW.cog_b(h)] for h in range(1, 13)]) * float(self.v[FW.COG_GAIN])
+        rho = rho0 + gstar * c
+        sigma = 3.0 * math.sqrt(2.0 / n)                                         # 3 rad/s el speed noise, projected on one harmonic
+        rho = rho + sigma * (self.rng.normal(size=12) + 1j * self.rng.normal(size=12))
+        self._cog_acc = (n, rho)
+
     def read(self, name):
+        if name in (FW.COG_N,) or name.startswith("mcf.cog.rc") or name.startswith("mcf.cog.rs"):
+            if self._cog_acc is None:
+                return 0.0
+            n, rho = self._cog_acc
+            if name == FW.COG_N:
+                return n
+            h = int(name[len("mcf.cog.rc"):])
+            return 0.5 * n * (rho[h - 1].real if name.startswith("mcf.cog.rc") else rho[h - 1].imag)
         if name in (FW.I_D, FW.V_D) and name not in self.v:          # steady state of the d-axis current reference
             i = float(self.v[FW.IREF_D]) + self.rng.normal(0, 0.012)
             if name == FW.I_D:
@@ -714,6 +789,12 @@ class SimBackend(Backend):
 
     def write(self, name, value):
         self.v[name] = value
+        if name == FW.COG_ACC:
+            if value:
+                self._cog_t0, self._cog_acc = time.time(), None
+            elif self._cog_t0 is not None and self._cog_acc is None:
+                self._cog_finish()
+            return
         guard = self.v[FW.GUARD] == GUARD_KEY
         if name == FW.OP_MODE and guard and value in (1, 2):
             self.v[FW.STATE] = State.TEST_ENABLE
@@ -2075,8 +2156,66 @@ class FrictionResult:
     axis: str = "f"
 
 
+COG_NH = 12
+
+
+@dataclass
+class CoggingResult:
+    """Periodic (speed-synchronous) torque disturbance: cogging, current-offset ripple ... as harmonics of the electrical angle.
+
+    coef[h-1] = a_h + j*b_h  [A]   compensation table:  iq_ff = sum_h a_h cos(h*theta) + b_h sin(h*theta)
+    The disturbance torque is  T(theta) = -Kt * iq_ff(theta)."""
+    speed_rpm: float = float("nan")
+    coef: Optional[np.ndarray] = None
+    kt: float = float("nan")
+    pp_nm: float = float("nan")                  # peak-to-peak torque of the identified disturbance
+    ripple_before: float = float("nan")          # speed ripple at the harmonics (sum of amplitudes / speed) without / with
+    ripple_after: float = float("nan")
+    passes: Optional[list] = None
+    clipped: bool = False
+    rho_off: Optional[np.ndarray] = None         # demodulated speed ripple per harmonic [rad/s el] without compensation
+    rho_on: Optional[np.ndarray] = None          # ... with the table
+    w_el: float = float("nan")                   # electrical speed during the measurement [rad/s]
+    p: float = 4.0
+
+    def speed_ripple_curve(self, rho: np.ndarray, n: int = 720):
+        """speed ripple [rpm mech] over one electrical revolution from the demodulated harmonics"""
+        th = np.linspace(0.0, 2.0 * math.pi, n, endpoint=False)
+        w = np.zeros(n)
+        for h in range(1, COG_NH + 1):
+            w += rho[h - 1].real * np.cos(h * th) + rho[h - 1].imag * np.sin(h * th)
+        return th, w * 60.0 / (2.0 * math.pi * self.p)
+
+    def ripple_pp_rpm(self, rho: np.ndarray) -> float:
+        _, w = self.speed_ripple_curve(rho)
+        return float(np.max(w) - np.min(w))
+
+    def harmonics_mnm(self) -> np.ndarray:
+        return np.abs(self.coef) * self.kt * 1e3
+
+    def torque_curve(self, n: int = 720):
+        th = np.linspace(0.0, 2.0 * math.pi, n, endpoint=False)
+        t = np.zeros(n)
+        for h in range(1, COG_NH + 1):
+            c = self.coef[h - 1]
+            t += -self.kt * (c.real * np.cos(h * th) + c.imag * np.sin(h * th))
+        return th, t
+
+    def table(self) -> list:
+        out = []
+        for c in self.coef:
+            out += [float(c.real), float(c.imag)]
+        return out
+
+    def dominant(self) -> Tuple[int, float]:
+        m = self.harmonics_mnm()
+        h = int(np.argmax(m))
+        return h + 1, float(m[h])
+
+
 @dataclass
 class MotorMeasurement:
+    cogging: Optional[CoggingResult] = None
     pole_pairs: float = 4.0
     r_phase: float = float("nan")      # line-to-neutral (wye) [ohm]
     r_phase_sd: float = float("nan")
@@ -2123,7 +2262,23 @@ class MotorMeasurement:
             ("Inertia", f(self.inertia * 1e6, 2), "x1e-6 kg*m^2", f"{f(self.inertia, 7)} kg*m^2 = {f(self.inertia * 1e7, 1)} g*cm^2, spread {f(self.inertia_sd * 1e6, 2)}"),
             ("Friction (Coulomb)", f(self.tf * 1e3, 3), "mNm", "torque at zero speed extrapolated from the unloaded run"),
             ("Damping (viscous)", f(self.b * 1e6, 2), "uNm*s/rad", f"= {f(self.b * 1e3 * (2 * math.pi / 60) * 1000, 3)} mNm/kRPM"),
-        ]
+        ] + self.cogging_rows()
+
+    def cogging_rows(self) -> list:
+        c = self.cogging
+        if c is None or c.coef is None:
+            return []
+        h, a = c.dominant()
+        rows = [("Cogging / periodic torque, peak-to-peak", f"{c.pp_nm * 1e3:.2f}", "mNm",
+                 f"dominant harmonic {h} of the electrical angle ({a:.2f} mNm), identified at {c.speed_rpm:.0f} rpm"
+                 + ("; table clipped" if c.clipped else ""))]
+        if math.isfinite(c.ripple_before) and math.isfinite(c.ripple_after):
+            rows.append(("Speed ripple at the harmonics, without / with compensation", f"{c.ripple_before * 100:.3f}", "% of speed",
+                         f"{c.ripple_after * 100:.3f} % with the identified table"))
+        if c.rho_off is not None and c.rho_on is not None:
+            rows.append(("Speed ripple peak-to-peak, without compensation", f"{c.ripple_pp_rpm(c.rho_off):.2f}", "rpm",
+                         f"{c.ripple_pp_rpm(c.rho_on):.2f} rpm with compensation"))
+        return rows
 
 
 class MotorIdTuner(EstTuner):
@@ -2329,11 +2484,180 @@ class MotorIdTuner(EstTuner):
         finally:
             self._leave_test()
 
+    # ---- cogging / periodic torque ripple ---------------------------------
+    def measure_cogging(self, sp: SpeedTuneParams, flux_e: float, rpm: float = 300.0, t_meas: float = 8.0,
+                        a_test: float = 0.03, iters: int = 2) -> CoggingResult:
+        """Speed-synchronous torque disturbance, identified at a low speed by demodulating the speed ripple.
+
+        The firmware accumulates  sum(speed ripple * cos / sin(h*theta))  for h = 1 ... 12 (mcf.cog.rc / rs).  With the table
+        (a + j b) the demodulated ripple is  rho = rho0 + g* (a + j b):  rho0 = disturbance, g* = plant response to a table entry.
+        1. table = 0 -> rho0       2. table = a_test -> g* = (rho1 - rho0) / a_test       3. table = -rho0 / g*, then residual
+        corrections  table -= rho / g*  (the same plant for the correction and for the disturbance, so phase and gain errors
+        of g* only slow the convergence)."""
+        p = self.motor.pole_pairs
+        kt = 1.5 * p * flux_e
+        be = self.be
+        res = CoggingResult(speed_rpm=float(rpm), kt=kt, passes=[])
+        try:
+            if int(be.read(FW.COG_MAGIC)) != 0xC06A:
+                raise TunerAbort("[M] the firmware on the chip has no cogging block (mcf.cog): build and flash the current harness firmware")
+        except KeyError:
+            raise TunerAbort("[M] the firmware has no cogging block (mcf.cog): build and flash the current harness firmware")
+        w_el = rpm * MCF_RPM_TO_RADS * p
+        try:
+            prm = self._est_params(sp)
+            prm["base_rpm"] = float(rpm)
+            self._enter_speed_test(prm)
+            be.write(FW.COG_GAIN, 1.0)
+            be.write(FW.COG_MINRPM, float(min(120.0, 0.5 * rpm)))
+
+            def put(coef):
+                for h in range(1, COG_NH + 1):
+                    c = coef[h - 1]
+                    be.write(FW.cog_a(h), float(c.real))
+                    be.write(FW.cog_b(h), float(c.imag))
+
+            def measure(label: str) -> np.ndarray:
+                for h in range(1, COG_NH + 1):                          # reset the accumulators
+                    be.write(FW.cog_rc(h), 0)
+                    be.write(FW.cog_rs(h), 0)
+                be.write(FW.COG_N, 0)
+                be.write(FW.COG_ACC, 1)
+                end = time.time() + t_meas
+                while time.time() < end:
+                    self._sleep(0.25)
+                    self._watch()
+                be.write(FW.COG_ACC, 0)
+                n = float(be.read(FW.COG_N))
+                if n < 1000:
+                    raise TunerAbort(f"[M] cogging {label}: no samples accumulated (is the speed above {be.read(FW.COG_MINRPM):.0f} rpm?)")
+                rho = np.array([2.0 * (be.read(FW.cog_rc(h)) + 1j * be.read(FW.cog_rs(h))) / n for h in range(1, COG_NH + 1)])
+                return rho
+
+            def rel(rho):                                              # sum of the ripple amplitudes relative to the speed
+                return float(np.sum(np.abs(rho)) / w_el)
+
+            zero = np.zeros(COG_NH, complex)
+            put(zero)
+            self._sleep(1.0)
+            self.log(f"[M] cogging at {rpm:.0f} rpm: disturbance ({t_meas:.0f} s) ...")
+            rho0 = measure("disturbance")
+            res.ripple_before = rel(rho0)
+            put(np.full(COG_NH, a_test, complex))
+            self._sleep(1.0)
+            self.log("[M] cogging: response to a test table ...")
+            rho1 = measure("test table")
+            gstar = (rho1 - rho0) / a_test
+            weak = np.abs(gstar) < 1e-3
+            if np.all(weak):
+                raise TunerAbort("[M] cogging: the speed does not respond to the test table (estimator not following?)")
+            gstar = np.where(weak, 1e-3, gstar)
+            coef = -rho0 / gstar
+            lim = self.lim.cog_coef_max_a
+            for it in range(iters):
+                big = np.abs(coef) > lim
+                if np.any(big):
+                    res.clipped = True
+                    coef = np.where(big, coef / np.abs(coef) * lim, coef)
+                put(coef)
+                self._sleep(1.0)
+                rho2 = measure(f"pass {it + 1}")
+                res.passes.append(rel(rho2))
+                self.log(f"[M] cogging pass {it + 1}: speed ripple at the harmonics {rel(rho2) * 100:.3f} % of the speed "
+                         f"(without compensation {res.ripple_before * 100:.3f} %)")
+                if it < iters - 1:
+                    coef = coef - rho2 / gstar
+                res.ripple_after = rel(rho2)
+            res.coef = coef
+            res.rho_off, res.rho_on = rho0, rho2
+            res.w_el, res.p = float(w_el), float(p)
+            th, t = res.torque_curve()
+            res.pp_nm = float(np.max(t) - np.min(t))
+            h, a = res.dominant()
+            self.log(f"[M] cogging / periodic torque: {res.pp_nm * 1e3:.2f} mNm peak-to-peak, dominant harmonic {h} ({a:.2f} mNm)")
+            if self.on_capture:
+                self.on_capture(res)
+            return res
+        finally:
+            try:
+                be.write(FW.COG_ACC, 0)
+            except Exception:                                          # noqa: BLE001
+                pass
+            self._leave_test()
+
+    def set_cogging_gain(self, gain: float):
+        """Compensation on (1) / off (0) on the running target; takes effect within a millisecond."""
+        if int(self.be.read(FW.COG_MAGIC)) != 0xC06A:
+            raise TunerAbort("the firmware has no cogging block (mcf.cog)")
+        self.be.write(FW.COG_GAIN, float(gain))
+
+    def cogging_gain(self) -> float:
+        return float(self.be.read(FW.COG_GAIN))
+
+    def compare_cogging(self, sp: SpeedTuneParams, flux_e: float, res: Optional[CoggingResult] = None,
+                        rpm: Optional[float] = None, t_meas: float = 8.0) -> CoggingResult:
+        """A / B measurement: the speed ripple at the harmonics with the table switched off and on, at the same speed.
+
+        The table of `res` (the last identification) is written to the target first; without `res` the table already in the
+        target is used."""
+        be = self.be
+        p = self.motor.pole_pairs
+        if int(be.read(FW.COG_MAGIC)) != 0xC06A:
+            raise TunerAbort("[M] the firmware has no cogging block (mcf.cog)")
+        rpm = float(rpm if rpm else (res.speed_rpm if res is not None and math.isfinite(res.speed_rpm) else 300.0))
+        if res is None:
+            res = CoggingResult(speed_rpm=rpm, kt=1.5 * p * flux_e, coef=np.array(
+                [be.read(FW.cog_a(h)) + 1j * be.read(FW.cog_b(h)) for h in range(1, COG_NH + 1)]), passes=[])
+        g0 = float(be.read(FW.COG_GAIN))
+        w_el = rpm * MCF_RPM_TO_RADS * p
+        try:
+            prm = self._est_params(sp)
+            prm["base_rpm"] = rpm
+            self._enter_speed_test(prm)
+            be.write(FW.COG_MINRPM, float(min(120.0, 0.5 * rpm)))
+            for h in range(1, COG_NH + 1):
+                be.write(FW.cog_a(h), float(res.coef[h - 1].real))
+                be.write(FW.cog_b(h), float(res.coef[h - 1].imag))
+            out = {}
+            for label, gain in (("without compensation", 0.0), ("with compensation", 1.0)):
+                be.write(FW.COG_GAIN, gain)
+                self._sleep(1.5)
+                for h in range(1, COG_NH + 1):
+                    be.write(FW.cog_rc(h), 0)
+                    be.write(FW.cog_rs(h), 0)
+                be.write(FW.COG_N, 0)
+                be.write(FW.COG_ACC, 1)
+                end = time.time() + t_meas
+                while time.time() < end:
+                    self._sleep(0.25)
+                    self._watch()
+                be.write(FW.COG_ACC, 0)
+                n = float(be.read(FW.COG_N))
+                if n < 1000:
+                    raise TunerAbort("[M] cogging comparison: no samples accumulated")
+                out[gain] = np.array([2.0 * (be.read(FW.cog_rc(h)) + 1j * be.read(FW.cog_rs(h))) / n for h in range(1, COG_NH + 1)])
+                self.log(f"[M] speed ripple {label}: {float(np.sum(np.abs(out[gain])) / w_el) * 100:.3f} % of the speed")
+            res.rho_off, res.rho_on = out[0.0], out[1.0]
+            res.ripple_before, res.ripple_after = float(np.sum(np.abs(out[0.0])) / w_el), float(np.sum(np.abs(out[1.0])) / w_el)
+            res.w_el, res.p, res.speed_rpm = float(w_el), float(p), rpm
+            self.log(f"[M] speed ripple peak-to-peak {res.ripple_pp_rpm(res.rho_off):.2f} rpm -> {res.ripple_pp_rpm(res.rho_on):.2f} rpm "
+                     f"with compensation")
+            if self.on_capture:
+                self.on_capture(res)
+            return res
+        finally:
+            try:
+                be.write(FW.COG_ACC, 0)
+                be.write(FW.COG_GAIN, g0)
+            except Exception:                                          # noqa: BLE001
+                pass
+            self._leave_test()
+
     # ---- everything ------------------------------------------------------
     def measure_all(self, tp: TuneParams, sp: SpeedTuneParams, repeats: int = 3,
                     rpms=(1000.0, 1250.0, 1500.0, 1750.0, 2000.0), steps=("rl", "bemf", "friction", "inertia"),
                     on_partial: Optional[Callable[[MotorMeasurement], None]] = None,
-                    prior: Optional[MotorMeasurement] = None) -> MotorMeasurement:
+                    prior: Optional[MotorMeasurement] = None, cog_rpm: float = 300.0, cog_time: float = 8.0) -> MotorMeasurement:
         m = prior or MotorMeasurement()
         m.pole_pairs = self.motor.pole_pairs
 
@@ -2362,6 +2686,10 @@ class MotorIdTuner(EstTuner):
             self.log("[M] --- inertia ---")
             js = self.measure_inertia(sp, flux, repeats)
             m.inertia, m.inertia_sd = float(np.mean(js)), float(np.std(js))
+            emit()
+        if "cogging" in steps:
+            self.log("[M] --- cogging / periodic torque ripple ---")
+            m.cogging = self.measure_cogging(sp, flux, cog_rpm, cog_time)
             emit()
         return m
 

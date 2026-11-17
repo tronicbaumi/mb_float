@@ -14,7 +14,7 @@ Push-Location $here
 try {
     python -m PyInstaller --noconfirm --clean --onefile --windowed --name pi_tuner_gui `
         --workpath "$tmp\build" --distpath "$tmp\dist" --specpath "$tmp" `
-        --hidden-import pyx2cscope.x2cscope @exArgs pi_tuner_gui.py
+        --hidden-import pyx2cscope.x2cscope --add-data "$here\fw_template;fw_template" @exArgs pi_tuner_gui.py
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed ($LASTEXITCODE)" }
     Copy-Item "$tmp\dist\pi_tuner_gui.exe" (Join-Path $here "pi_tuner_gui.exe") -Force
     Write-Host ("built: " + (Join-Path $here "pi_tuner_gui.exe"))

@@ -61,6 +61,23 @@ enum
     MCF_FLT_OVERSPEED   = 0x0040
 };
 
+#define MCF_COG_MAGIC 0xC06Au
+#define MCF_COG_NH    12
+
+/* Cogging / periodic torque ripple compensation (see mcf_config.h).  The floats are laid out as
+ * a1,b1,a2,b2,... and rc1,rs1,rc2,rs2,... so that the code can walk through them as arrays while X2Cscope sees plain names. */
+typedef struct
+{
+    uint16_t magic;          /* MCF_COG_MAGIC when the firmware has this struct               */
+    uint16_t acc;            /* 1 = accumulate the speed-ripple demodulation (identification) */
+    float gain;              /* compensation gain 0 ... 1                                      */
+    float minRpm;            /* compensation / accumulation only above this speed [rpm mech]   */
+    float accN;              /* samples accumulated                                            */
+    float ff;                /* feedforward torque current applied now [A]                     */
+    float a1, b1, a2, b2, a3, b3, a4, b4, a5, b5, a6, b6, a7, b7, a8, b8, a9, b9, a10, b10, a11, b11, a12, b12;   /* table [A]            */
+    float rc1, rs1, rc2, rs2, rc3, rs3, rc4, rs4, rc5, rs5, rc6, rs6, rc7, rs7, rc8, rs8, rc9, rs9, rc10, rs10, rc11, rs11, rc12, rs12;   /* sum(speed ripple * cos / sin(h*theta)) [rad/s] */
+} MCF_COG;
+
 typedef struct
 {
     /* ---------------- commands (writable over X2Cscope) -------------- */
@@ -168,6 +185,9 @@ typedef struct
         bool     runEnable;       /* button 1: run enabled (pot mode)                    */
         float    speedRpm;        /* from pot, mech [rpm], signed: centre = 0, + / - = direction */
     } ui;
+
+    /* ---------------- cogging compensation ---------------------------- */
+    volatile MCF_COG cog;
 } MCF_DATA;
 
 extern MCF_DATA mcf;

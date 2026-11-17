@@ -1,0 +1,21 @@
+parameter;value;unit;source;macro
+Pole pairs;4;;motor data;MCF_POLE_PAIRS
+Rated current (peak);9.00;A;motor data;MCF_I_RATED
+Stator resistance Rs (line-neutral);0.2384;ohm;entered / tuned;MCF_RS
+Inductance Ld;134.5;uH;entered / tuned;MCF_LD
+Inductance Lq;168.8;uH;entered / tuned;MCF_LQ
+Mean inductance L0 = (Ld+Lq)/2;152.4;uH;entered / tuned;MCF_L0
+Flux linkage (BEMF constant, electrical);9.5241;mV*s/rad;measured;(derived, see Ke)
+BEMF constant Ke (mechanical);0.03810;V/(rad/s);= flux x pole pairs;MCF_KE_MECH
+Current PI d: Kp;0.3481;V/A;tuned;MCF_KP_ID
+Current PI d: Ki;606.9;V/A/s;tuned;MCF_KI_ID
+Current PI q: Kp;0.3539;V/A;tuned;MCF_KP_IQ
+Current PI q: Ki;513.0;V/A/s;tuned;MCF_KI_IQ
+Speed PI: Kp;0.01410;A/(rad/s el);tuned;MCF_KP_W
+Speed PI: Ki;0.1360;A/(rad/s el)/s;tuned;MCF_KI_W
+Estimator: e_dq filter pole;179;rad/s;tuned;MCF_PLL_KFILT_ESDQ
+Estimator: speed filter pole;112;rad/s;tuned;MCF_PLL_KFILT_VEL
+Inertia;60.00;x1e-6 kg*m^2;measured;- (not used by the firmware)
+Coulomb friction;14.085;mNm;measured;- (not used by the firmware)
+Viscous damping;26.04;uNm*s/rad;measured;- (not used by the firmware)
+Torque constant Kt;57.08;mNm/A;measured;- (not used by the firmware)

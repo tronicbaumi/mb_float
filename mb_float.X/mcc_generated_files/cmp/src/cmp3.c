@@ -78,7 +78,7 @@ void CMP3_Initialize(void)
     DAC3CON = 0x8000UL; //HYSSEL None; HYSPOL Rising Edge; INSEL CMP3A; CMPPOL Non Inverted; FLTREN disabled; DACOEN disabled; CBE disabled; UPDTMDIS disabled; EXTUPD disabled; IRQM Interrupts are disabled; DACEN enabled; TMCB 0; 
 
     //Slope Settings
-    DAC3DAT = 0xF3300CDUL; //DACLOW 205; DACDAT 3891; 
+    DAC3DAT = 0xFFB0004UL; //DACLOW 4; DACDAT 4091;  hardware overcurrent window +-22.0 A (set by the PI tuner export)
     DAC3SLPCON = 0x0UL; //SLPSTRT None; SLPSTOPB None; SLPSTOPA None; HCFSEL None; FFSEN disabled; PSE Negative; TWME disabled; HME disabled; SLOPEN disabled; 
     DAC3SLPDAT = 0x0UL; //DAC3SLPDAT 0; 
     
