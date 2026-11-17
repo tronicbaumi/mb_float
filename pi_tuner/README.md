@@ -174,7 +174,7 @@ Measures the motor with the board itself (wye winding assumed: phase-to-phase = 
 | Control | Meaning |
 |---|---|
 | **Repeats per measurement** | Captures per item (mean and spread are reported). Default 3 |
-| **Speeds [rpm]** | 3-5 speeds between 1000 and 2000 rpm; the first three are used for the BEMF constant, all for friction |
+| **Speeds [rpm]** | 3-5 speeds between 120 (3 % of nominal) and 2000 rpm; the first three are used for the BEMF constant, all for friction |
 | **R and L (rotor locked)** | d-axis current steps with the rotor held by a d current; R and Ld from the d axis, Lq from q-axis pulses |
 | **BEMF constant** | back-EMF amplitude divided by its independently measured rotation rate at three speeds |
 | **Friction and damping** | steady unloaded iq at each speed: `Kt*iq = Tf + B*w` (outlier speeds are rejected) |
@@ -271,6 +271,22 @@ All values are written to RAM. To make them permanent:
 2. **Build firmware** runs the MPLAB X `make` for `mb_float.X` (log line *build OK* or the first errors).
 3. Program `mb_float.X/dist/default/production/mb_float.X.production.hex` (MPLAB X / IPE), reconnect the GUI.
 
+
+### Parameters / firmware export tab
+
+The last tab (after *Sensorless estimator*) lists every identified and tuned parameter (Rs, Ld, Lq, L0, flux linkage / Ke, the
+three PI controllers, the estimator filter poles, pole pairs, rated current; inertia, friction and damping for information) with
+its source (*measured* when it equals the Motor identification result) and the firmware macro it is written to.
+
+**Generate MPLAB X project** creates `<output directory>\<name>.X`: a standalone project for dsPIC33AK128MC106 / MCLV-48V-300W with
+X2Cscope and **without** the test harness. Compared with `mb_float.X` the production firmware has no harness code or test states,
+the estimator parameters are compile-time constants (no divide in the ISR), sin/cos is a polynomial, and the project is compiled
+with -O2 (selectable: -O3, -Os, -O1). The PI gains stay writable over X2Cscope. Unused MCAF sources are left out. The source
+project (`mb_float.X`, taken from the `mcf_config.h` path) is not modified; all other settings (ADC scaling, startup, protection
+thresholds) are taken over from its `mcf_config.h` - review them for another motor. *Build generated project* runs MPLAB X's make.
+The template of the production firmware is in `fw_template/` (`mcf.c`, `mcf.h`, `main.c`), the generator is `fw_export.py`,
+test: `python test_gui_export_sim.py`.
+
 ## 11. Safety
 
 The tool enforces its own limits (`SafetyLimits` in `pi_tuner_core.py`), independent of the firmware protection:
@@ -297,6 +313,7 @@ the speed, estimator, BEMF, friction and inertia steps (up to 2000 rpm): keep th
 | *ABORTED: \|I\|=... above the abort limit* | rated current in the motor data too low, or gains too aggressive; lower the bandwidth |
 | *DC bus ... outside [8.0, 55.0] V* | supply voltage; the firmware accepts a 9-52 V supply (undervoltage 8 V, overvoltage 56 V) |
 | *identification failed* | perturbation too small for the noise (untick *auto* and increase the amplitude) or a loose motor connection |
+| R too high / L scattered on a low-inductance motor | the dead-time voltage drop is smoothed over several amperes by the large PWM ripple and looks like extra resistance, and the stock gains make the current loop answer within 1-2 samples. *Measure motor* therefore fits R from a DC current ramp first (log line `DC resistance ramp ...`), temporarily lowers the current-loop gains so the step is resolved (`loop too fast for L ...`), and restores the original gains afterwards |
 | Estimator buttons greyed out / "measure only" | the firmware has no run-time estimator parameters - build and flash the current firmware |
 | Values gone after a reset | they were only in RAM - see [section 10](#10-keeping-the-results-firmware-source-and-build) |
 | The exe shows nothing / closes | look into `pi_tuner_gui.log` next to the exe |

@@ -959,7 +959,8 @@ void MCF_TickStep(void)
 
     const float pot = (float)HAL_ADC_ValuePotentiometer() * (1.0f / MCF_ADC_COUNTS);
     mcf.meas.potNorm = pot;
-    mcf.ui.speedRpm  = MCF_SPEED_MIN_RPM + pot * (MCF_SPEED_MAX_RPM - MCF_SPEED_MIN_RPM);
+    /* bidirectional: pot centre = 0 rpm, full scale = +- MCF_SPEED_MAX_RPM */
+    mcf.ui.speedRpm  = (pot - 0.5f) * 2.0f * MCF_SPEED_MAX_RPM;
 
     if (mcf.cmd.remote != 0u)
     {
@@ -971,14 +972,27 @@ void MCF_TickStep(void)
     }
     else
     {
-        if (press2) mcf.ui.direction = (int8_t)(-mcf.ui.direction);
+        (void)press2;                                  /* direction comes from the pot side of centre */
         if (press1)
         {
             if (mcf.sys.state == MCF_ST_FAULT) mcf.cmd.clearFault = 1u;
-            else                               mcf.sys.runRequest = !mcf.sys.runRequest;
+            else                               mcf.ui.runEnable = !mcf.ui.runEnable;
         }
+        /* The pot sets a signed speed.  Inside the dead zone (|speed| < MCF_SPEED_MIN_RPM, with hysteresis
+         * while running) the motor is stopped; on the other side of centre it is stopped (coasting, never
+         * braking) and restarted in the new direction. */
+        const float u      = mcf.ui.speedRpm;
+        const bool  active = (mcf.sys.state == MCF_ST_STARTING) || (mcf.sys.state == MCF_ST_RUNNING);
+        const float thr    = active ? (0.7f * MCF_SPEED_MIN_RPM) : MCF_SPEED_MIN_RPM;
+        bool want = mcf.ui.runEnable && (absf(u) >= thr);
+        if (want && active && ((u < 0.0f) != (mcf.ctl.direction < 0)))
+            want = false;                              /* reversal: coast down, then restart */
+        mcf.sys.runRequest = want;
         if (!MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_VELOCITY_COMMAND))
-            mcf.ctl.speedCmdRpm = mcf.ui.speedRpm * (float)mcf.ui.direction;
+        {
+            const float m = clampf(absf(u), MCF_SPEED_MIN_RPM, MCF_SPEED_MAX_RPM);
+            mcf.ctl.speedCmdRpm = (u < 0.0f) ? -m : m;
+        }
     }
     if (mcf.cmd.remote != 0u && press1 && mcf.sys.state == MCF_ST_FAULT)
     {
@@ -1031,7 +1045,7 @@ void MCF_Init(void)
     mcf.estPar.flux  = MCF_FLUX_E;
     mcf.estPar.kEsdq = MCF_PLL_KFILT_ESDQ;
     mcf.estPar.kVel  = MCF_PLL_KFILT_VEL;
-    mcf.ui.direction = 1;
+    mcf.ui.runEnable = false;
     mcf.sys.state    = MCF_ST_INIT;
     mcf.cal.gainA = mcf.cal.gainB = 1.0f;
     mcf.cal.offsetA = mcf.cal.offsetB = 32768.0f;

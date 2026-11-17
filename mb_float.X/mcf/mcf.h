@@ -192,8 +192,8 @@ typedef struct
     {
         bool     btn1, btn2;      /* debounced */
         uint16_t db1, db2;
-        int8_t   direction;       /* +1 / -1   */
-        float    speedRpm;        /* from pot, mech [rpm], unsigned */
+        bool     runEnable;       /* button 1: run enabled (pot mode)                    */
+        float    speedRpm;        /* from pot, mech [rpm], signed: centre = 0, + / - = direction */
     } ui;
 
     /* ---------------- estimator parameters (keep last) -------------- */

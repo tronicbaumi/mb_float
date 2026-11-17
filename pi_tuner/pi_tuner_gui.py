@@ -27,6 +27,7 @@ import pyqtgraph as pg                    # after PyQt5, else pyqtgraph may bind
 
 import pi_tuner_core as core
 import fw_source
+import fw_export
 from pi_tuner_core import (FW, MCF_FLUX_E, MCF_RPM_TO_RADS, AxisResult, EstResult, EstTuner, FrictionResult, HardwareBackend,
                            MotorIdTuner, MotorMeasurement, MotorParams,
                            SafetyLimits, SimBackend, SpeedResult, SpeedTuneParams, SpeedTuner, State, TuneParams, Tuner, TunerAbort,
@@ -90,7 +91,7 @@ def spin(minimum, maximum, value, decimals=3, step=None, suffix="", width=92):
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(self, args):
         super().__init__()
-        self.setWindowTitle("MCAF float - controller / estimator tuner (current loop, speed loop, sensorless estimator)")
+        self.setWindowTitle("MCAF float - controller / estimator tuner (current loop, speed loop, sensorless estimator, firmware export)")
         self.resize(1480, 900)
         self.args = args
         self.limits = SafetyLimits()
@@ -259,7 +260,7 @@ class MainWindow(QtWidgets.QMainWindow):
         rows = [("Step amplitude (+-)", "amp", spin(0.05, 2.0, 0.9, 2, 0.1, " A")),
                 ("Half period", "half", spin(0.5, 40, 5.0, 1, 0.5, " ms")),
                 ("d bias (hold rotor)", "bias", spin(0.2, 3.0, 2.25, 2, 0.25, " A")),
-                ("Test speed (q axis)", "rpm", spin(1000, 1500, 1000, 0, 100, " rpm"))]
+                ("Test speed (q axis)", "rpm", spin(120, 1500, 1000, 0, 100, " rpm"))]
         self.auto_checks = {}
         self.test_spins = {}
         for r, (label, key, w) in enumerate(rows, start=1):
@@ -401,6 +402,7 @@ class MainWindow(QtWidgets.QMainWindow):
         outer.addWidget(self.log_view)
         self._build_speed_page()
         self._build_est_page()
+        self._build_export_page()
         self._build_ident_page()
         self._build_turnkey_page()
         self.tabs.setCurrentIndex(0)
@@ -427,7 +429,8 @@ class MainWindow(QtWidgets.QMainWindow):
     def _settings(self) -> dict:
         return dict(v=self.v_rated.value(), i=self.i_rated.value(), n=self.n_rated.value(), pp=self.pp.value(),
                     bw=self.bw_spin.value(), os=self.os_spin.value(), delay=self.delay_spin.value(),
-                    port=self.port_combo.currentText(), elf=self.elf_edit.text())
+                    port=self.port_combo.currentText(), elf=self.elf_edit.text(),
+                    xdir=self.x_dir.text(), xname=self.x_name.text(), xopt=self.x_opt.currentData(), xoc=self.x_oc.value())
 
     def _load_settings(self):
         try:
@@ -441,6 +444,14 @@ class MainWindow(QtWidgets.QMainWindow):
                 w.setValue(s[key])
         if "pp" in s:
             self.pp.setValue(int(s["pp"]))
+        if s.get("xdir"):
+            self.x_dir.setText(s["xdir"])
+        if fw_export.valid_name(s.get("xname", "")):
+            self.x_name.setText(s["xname"])
+        if isinstance(s.get("xoc"), (int, float)):
+            self.x_oc.setValue(float(s["xoc"]))
+        if s.get("xopt") in ("1", "2", "3", "s"):
+            self.x_opt.setCurrentIndex(self.x_opt.findData(s["xopt"]))
         if "elf" in s and os.path.exists(s["elf"]) and not self.args.elf:
             self.elf_edit.setText(s["elf"])
 
@@ -858,7 +869,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         g = QtWidgets.QGroupBox("Speed perturbation / test settings")
         gl = QtWidgets.QGridLayout(g)
-        rows = [("Test speed", "base", spin(1000, 1500, 1200, 0, 100, " rpm")),
+        rows = [("Test speed", "base", spin(120, 1500, 1200, 0, 100, " rpm")),
                 ("Step amplitude (+-)", "amp", spin(5, 100, 40, 0, 5, " rad/s el")),
                 ("Half period", "half", spin(50, 500, 200, 0, 10, " ms"))]
         self.s_auto, self.s_spins = {}, {}
@@ -1156,7 +1167,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.m_repeats.setValue(3)
         self.m_repeats.setFixedWidth(128)
         self.m_speeds = QtWidgets.QLineEdit("1000, 1250, 1500, 1750, 2000")
-        self.m_speeds.setToolTip("rpm (mechanical), 1000 ... 2000; the first three are used for the BEMF constant")
+        self.m_speeds.setToolTip("rpm (mechanical), 120 ... 2000; the first three are used for the BEMF constant")
         gl.addWidget(QtWidgets.QLabel("Repeats per measurement"), 0, 0)
         gl.addWidget(self.m_repeats, 0, 1)
         gl.addWidget(QtWidgets.QLabel("Speeds [rpm]"), 1, 0)
@@ -1300,8 +1311,8 @@ class MainWindow(QtWidgets.QMainWindow):
             v = [float(x) for x in self.m_speeds.text().replace(";", ",").split(",") if x.strip()]
         except ValueError:
             raise TunerAbort("speed list: numbers separated by commas, please")
-        if len(v) < 3 or any(not (1000.0 <= x <= 2000.0) for x in v):
-            raise TunerAbort("speed list: at least three speeds between 1000 and 2000 rpm")
+        if len(v) < 3 or any(not (120.0 <= x <= 2000.0) for x in v):
+            raise TunerAbort("speed list: at least three speeds between 120 and 2000 rpm")
         return tuple(sorted(v))
 
     def do_measure(self, steps: tuple):
@@ -1742,7 +1753,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         g = QtWidgets.QGroupBox("Test settings (speed steps use the Speed loop tab settings)")
         gl = QtWidgets.QGridLayout(g)
-        self.e_base = spin(1000, 1500, 1200, 0, 100, " rpm")
+        self.e_base = spin(120, 1500, 1200, 0, 100, " rpm")
         self.e_base_auto = QtWidgets.QCheckBox("auto")
         self.e_base_auto.setChecked(True)
         self.e_base_auto.toggled.connect(self._update_est_derived)
@@ -1813,6 +1824,252 @@ class MainWindow(QtWidgets.QMainWindow):
         right.addWidget(self.e_metrics_label)
         self._update_est_derived()
         self._est_changed()
+
+    # ================================================================ firmware export tab (after the estimator)
+    def _build_export_page(self):
+        page = QtWidgets.QWidget()
+        self.tabs.addTab(page, "Parameters / firmware export")
+        root = QtWidgets.QHBoxLayout(page)
+        col = self._one_column(root)
+
+        info = QtWidgets.QLabel(
+            "All identified and tuned parameters in one place (the current values of the other tabs). The button generates a "
+            "standalone MPLAB X project for the dsPIC33AK128MC106 / MCLV-48V-300W: sensorless FOC with X2Cscope, without test "
+            "harness, estimator parameters as compile-time constants, optimised build. Nothing is written to the board or to "
+            "the harness project.")
+        info.setWordWrap(True)
+        info.setStyleSheet("color:#9ab")
+        col.addWidget(info)
+
+        g = QtWidgets.QGroupBox("Generated project")
+        gl = QtWidgets.QGridLayout(g)
+        self.x_dir = QtWidgets.QLineEdit(os.path.normpath(os.path.join(HERE, "..", "generated")))
+        self.x_dir.setToolTip("Output directory; the project folder <name>.X is created inside")
+        self.x_browse = QtWidgets.QPushButton("...")
+        self.x_browse.setFixedWidth(34)
+        self.x_name = QtWidgets.QLineEdit("sensorless_foc")
+        self.x_name.setToolTip("Project name (letters, digits, _); the folder is <name>.X")
+        self.x_opt = QtWidgets.QComboBox()
+        for label, key in (("-O2  speed (default)", "2"), ("-O3  maximum speed", "3"), ("-Os  smallest code", "s"), ("-O1", "1")):
+            self.x_opt.addItem(label, key)
+        gl.addWidget(QtWidgets.QLabel("Output directory"), 0, 0)
+        gl.addWidget(self.x_dir, 0, 1)
+        gl.addWidget(self.x_browse, 0, 2)
+        gl.addWidget(QtWidgets.QLabel("Project name"), 1, 0)
+        gl.addWidget(self.x_name, 1, 1, 1, 2)
+        gl.addWidget(QtWidgets.QLabel("Optimisation"), 2, 0)
+        gl.addWidget(self.x_opt, 2, 1, 1, 2)
+        self.x_oc = spin(1.0, fw_export.I_FULLSCALE_A, fw_export.DEFAULT_OC_PEAK_A, 1, 0.5, " A")
+        self.x_oc.setToolTip("Phase peak current trip: software fault and hardware window comparator (CMP3). "
+                             "22 A = maximum of the MCLV-48V-300W current sensing (full scale 22.04 A)")
+        self.x_oc.valueChanged.connect(self._export_refresh)
+        gl.addWidget(QtWidgets.QLabel("Overcurrent trip"), 3, 0)
+        gl.addWidget(self.x_oc, 3, 1)
+        col.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Actions")
+        gl = QtWidgets.QGridLayout(g)
+        self.x_refresh_btn = QtWidgets.QPushButton("Refresh values")
+        self.x_gen_btn = QtWidgets.QPushButton("Generate MPLAB X project")
+        self.x_gen_btn.setStyleSheet("font-weight:bold")
+        self.x_build_btn = QtWidgets.QPushButton("Build generated project")
+        self.x_open_btn = QtWidgets.QPushButton("Open folder")
+        self.x_csv_btn = QtWidgets.QPushButton("Save table (CSV)...")
+        gl.addWidget(self.x_refresh_btn, 0, 0)
+        gl.addWidget(self.x_csv_btn, 0, 1)
+        gl.addWidget(self.x_gen_btn, 1, 0, 1, 2)
+        gl.addWidget(self.x_build_btn, 2, 0)
+        gl.addWidget(self.x_open_btn, 2, 1)
+        col.addWidget(g)
+        self.x_status = QtWidgets.QLabel("")
+        self.x_status.setWordWrap(True)
+        self.x_status.setTextFormat(QtCore.Qt.RichText)
+        self.x_status.setStyleSheet("font-size:12px")
+        col.addWidget(self.x_status)
+        col.addStretch(1)
+
+        self.x_table = QtWidgets.QTableWidget(0, 5)
+        self.x_table.setHorizontalHeaderLabels(["Parameter", "Value", "Unit", "Source", "Firmware macro"])
+        self.x_table.horizontalHeader().setStretchLastSection(True)
+        self.x_table.setColumnWidth(0, 300)
+        self.x_table.setColumnWidth(1, 110)
+        self.x_table.setColumnWidth(2, 130)
+        self.x_table.setColumnWidth(3, 130)
+        self.x_table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.x_table.verticalHeader().setVisible(False)
+        self.x_table.verticalHeader().setDefaultSectionSize(24)
+        self.x_table.setStyleSheet("font-size:12px")
+        root.addWidget(self.x_table, 1)
+
+        self.x_browse.clicked.connect(self._export_browse)
+        self.x_refresh_btn.clicked.connect(self._export_refresh)
+        self.x_gen_btn.clicked.connect(self.do_export)
+        self.x_build_btn.clicked.connect(self.do_build_export)
+        self.x_open_btn.clicked.connect(self._export_open)
+        self.x_csv_btn.clicked.connect(self._export_csv)
+        self.tabs.currentChanged.connect(lambda i: self._export_refresh() if self.tabs.widget(i) is page else None)
+        self._export_refresh()
+
+    def export_rows(self) -> list:
+        """(parameter, value, unit, source, macro, number) for every identified / tuned parameter.
+        number is the value written into the firmware (None: informational only)."""
+        m = self.meas
+
+        def src(a, measured):
+            return "measured" if (math.isfinite(measured) and abs(a - measured) <= 2e-3 * max(abs(measured), 1e-12)) else "entered / tuned"
+        pp = self.pp.value()
+        rows = [("Pole pairs", f"{pp}", "", "motor data", "MCF_POLE_PAIRS", float(pp)),
+                ("Rated current (peak)", f"{self.i_rated.value():.2f}", "A", "motor data", "MCF_I_RATED", self.i_rated.value()),
+                ("Stator resistance Rs (line-neutral)", f"{self.e_rs.value():.4f}", "ohm", src(self.e_rs.value(), m.r_phase), "MCF_RS", self.e_rs.value()),
+                ("Inductance Ld", f"{self.ld_spin.value():.1f}", "uH", src(self.ld_spin.value() * 1e-6, m.ld), "MCF_LD", self.ld_spin.value() * 1e-6),
+                ("Inductance Lq", f"{self.lq_spin.value():.1f}", "uH", src(self.lq_spin.value() * 1e-6, m.lq), "MCF_LQ", self.lq_spin.value() * 1e-6),
+                ("Mean inductance L0 = (Ld+Lq)/2", f"{self.e_l0.value():.1f}", "uH",
+                 src(self.e_l0.value() * 1e-6, 0.5 * (m.ld + m.lq)), "MCF_L0", self.e_l0.value() * 1e-6),
+                ("Flux linkage (BEMF constant, electrical)", f"{self.e_flux.value():.4f}", "mV*s/rad",
+                 src(self.e_flux.value() * 1e-3, m.flux_e), "(derived, see Ke)", None),
+                ("BEMF constant Ke (mechanical)", f"{self.e_flux.value() * 1e-3 * pp:.5f}", "V/(rad/s)", "= flux x pole pairs",
+                 "MCF_KE_MECH", self.e_flux.value() * 1e-3 * pp),
+                ("Overcurrent trip, phase peak (software + CMP3)", f"{self.x_oc.value():.1f}", "A", "board maximum 22 A" if self.x_oc.value() >= 21.95 else "entered",
+                 "MCF_FAULT_I_PEAK", self.x_oc.value()),
+                ("Current PI d: Kp", f"{self.kp['d'].value():.4f}", "V/A", "tuned", "MCF_KP_ID", self.kp["d"].value()),
+                ("Current PI d: Ki", f"{self.ki['d'].value():.1f}", "V/A/s", "tuned", "MCF_KI_ID", self.ki["d"].value()),
+                ("Current PI q: Kp", f"{self.kp['q'].value():.4f}", "V/A", "tuned", "MCF_KP_IQ", self.kp["q"].value()),
+                ("Current PI q: Ki", f"{self.ki['q'].value():.1f}", "V/A/s", "tuned", "MCF_KI_IQ", self.ki["q"].value()),
+                ("Speed PI: Kp", f"{self.kp_w.value():.5f}", "A/(rad/s el)", "tuned", "MCF_KP_W", self.kp_w.value()),
+                ("Speed PI: Ki", f"{self.ki_w.value():.4f}", "A/(rad/s el)/s", "tuned", "MCF_KI_W", self.ki_w.value()),
+                ("Estimator: e_dq filter pole", f"{self.e_kesdq.value():.0f}", "rad/s", "tuned", "MCF_PLL_KFILT_ESDQ", self.e_kesdq.value()),
+                ("Estimator: speed filter pole", f"{self.e_kvel.value():.0f}", "rad/s", "tuned", "MCF_PLL_KFILT_VEL", self.e_kvel.value())]
+
+        def f(v, scale, d):
+            return "n/a" if not math.isfinite(v) else f"{v * scale:.{d}f}"
+        info = "- (not used by the firmware)"
+        rows += [("Inertia", f(m.inertia, 1e6, 2), "x1e-6 kg*m^2", "measured" if math.isfinite(m.inertia) else "-", info, None),
+                 ("Coulomb friction", f(m.tf, 1e3, 3), "mNm", "measured" if math.isfinite(m.tf) else "-", info, None),
+                 ("Viscous damping", f(m.b, 1e6, 2), "uNm*s/rad", "measured" if math.isfinite(m.b) else "-", info, None),
+                 ("Torque constant Kt", f(m.kt, 1e3, 2), "mNm/A", "measured" if math.isfinite(m.kt) else "-", info, None)]
+        return rows
+
+    def _export_refresh(self, *_):
+        rows = self.export_rows()
+        self.x_table.setRowCount(len(rows))
+        for r, (name, val, unit, source, macro, num) in enumerate(rows):
+            for c, text in enumerate((name, val, unit, source, macro)):
+                it = QtWidgets.QTableWidgetItem(text)
+                if c == 1:
+                    ft = it.font()
+                    ft.setBold(True)
+                    it.setFont(ft)
+                    it.setTextAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+                if num is None and c != 0:
+                    it.setForeground(QtGui.QBrush(QtGui.QColor(150, 150, 150)))
+                if c == 3 and source == "measured":
+                    it.setForeground(QtGui.QBrush(QtGui.QColor(120, 220, 120)))
+                self.x_table.setItem(r, c, it)
+
+    def _export_browse(self):
+        d = QtWidgets.QFileDialog.getExistingDirectory(self, "Output directory", self.x_dir.text() or HERE)
+        if d:
+            self.x_dir.setText(os.path.normpath(d))
+
+    def _export_project_dir(self) -> str:
+        return os.path.join(self.x_dir.text().strip(), self.x_name.text().strip() + ".X")
+
+    def _export_open(self):
+        p = self._export_project_dir()
+        d = p if os.path.isdir(p) else self.x_dir.text().strip()
+        if os.path.isdir(d) and hasattr(os, "startfile"):
+            os.startfile(d)                                                               # noqa: S606
+        else:
+            QtWidgets.QMessageBox.information(self, "Open folder", f"{d} does not exist yet")
+
+    def _export_csv(self):
+        fn, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save parameter table", os.path.join(HERE, "hw_out", "parameters.csv"), "CSV (*.csv)")
+        if not fn:
+            return
+        os.makedirs(os.path.dirname(fn), exist_ok=True)
+        with open(fn, "w", encoding="utf-8") as fh:
+            fh.write("parameter;value;unit;source;macro\n")
+            for name, val, unit, source, macro, _n in self.export_rows():
+                fh.write(f"{name};{val};{unit};{source};{macro}\n")
+        self.append_log(f"parameter table saved: {fn}")
+
+    def do_export(self):
+        out, name = self.x_dir.text().strip(), self.x_name.text().strip()
+        if not out:
+            QtWidgets.QMessageBox.warning(self, "Firmware export", "Choose an output directory")
+            return
+        if not fw_export.valid_name(name):
+            QtWidgets.QMessageBox.warning(self, "Firmware export", "Project name: letters, digits and _ only, starting with a letter")
+            return
+        rows = self.export_rows()
+        updates = {macro: num for (_n, _v, _u, _s, macro, num) in rows if num is not None}
+        table = [(n, v, u, macro) for (n, v, u, _s, macro, num) in rows if num is not None]
+        proj = self._export_project_dir()
+        overwrite = False
+        if os.path.isdir(proj) and os.listdir(proj):
+            ans = QtWidgets.QMessageBox.question(
+                self, "Firmware export", f"{proj}\nalready contains files. Overwrite the generated files "
+                "(other files in the folder are left alone)?", QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No)
+            if ans != QtWidgets.QMessageBox.Yes:
+                return
+            overwrite = True
+        src_project = os.path.normpath(os.path.join(os.path.dirname(self.src_edit.text()), ".."))
+        opt = self.x_opt.currentData()
+        oc = self.x_oc.value()
+        self.x_gen_btn.setEnabled(False)
+        self.x_status.setText("generating ...")
+
+        def work():
+            return fw_export.export_project(out, name, updates, src_project=src_project, opt_level=opt, overwrite=overwrite, oc_peak_a=oc,
+                                            rows=table, log=self.bridge.log.emit)
+        job = Job(work, self)
+        self._export_job = job
+
+        def finished(ok, msg, res):
+            self.x_gen_btn.setEnabled(True)
+            if not ok:
+                self.x_status.setText(f"<span style='color:#e77'>failed: {msg}</span>")
+                self.append_log(f"firmware export failed: {msg}")
+                return
+            lines = [f"<span style='color:#7d7'>project written:</span> {res.project_dir}",
+                     f"{res.files} files, {res.pruned} unused sources left out, -O{opt}",
+                     "makefiles generated, ready to build" if res.makefiles_generated
+                     else "open the project in MPLAB X (it creates the makefiles)"]
+            lines += [f"<span style='color:#e9a'>{n}</span>" for n in res.notes]
+            self.x_status.setText("<br>".join(lines))
+            self.append_log(f"firmware project exported: {res.project_dir}")
+        job.done.connect(finished)
+        job.start()
+
+    def do_build_export(self):
+        proj = self._export_project_dir()
+        if not os.path.exists(os.path.join(proj, "nbproject", "configurations.xml")):
+            QtWidgets.QMessageBox.warning(self, "Build", f"{proj} has not been generated yet")
+            return
+        self.x_build_btn.setEnabled(False)
+        self.x_status.setText("building ...")
+
+        def work():
+            return fw_export.build_project(proj)
+        job = Job(work, self)
+        self._export_build_job = job
+
+        def finished(ok, msg, res):
+            self.x_build_btn.setEnabled(True)
+            if not ok:
+                self.x_status.setText(f"<span style='color:#e77'>build did not run: {msg}</span>")
+                return
+            good, out = res
+            errs = [l for l in out.splitlines() if "error" in l.lower()][:4]
+            mem = [l.strip() for l in out.splitlines() if "Total" in l and "memory used" in l]
+            if good:
+                self.x_status.setText("<span style='color:#7d7'>build OK</span><br>" + "<br>".join(mem))
+                self.append_log("generated project built: " + "; ".join(mem))
+            else:
+                self.x_status.setText("<span style='color:#e77'>build FAILED</span><br>" + "<br>".join(errs))
+                self.append_log("generated project build FAILED: " + " | ".join(errs))
+        job.done.connect(finished)
+        job.start()
 
     def _est_changed(self, *_):
         self.e_ke.setText(f"Ke = {self.e_flux.value() * 1e-3 * self.pp.value():.5f} V/(rad/s mech)")

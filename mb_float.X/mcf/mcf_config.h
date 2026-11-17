@@ -89,7 +89,7 @@
 /* ------------------------------------------------------------------ */
 /* Operating limits                                                    */
 /* ------------------------------------------------------------------ */
-#define MCF_SPEED_MIN_RPM       1000.0f        /* mechanical */
+#define MCF_SPEED_MIN_RPM       120.0f         /* mechanical, 3 % of the nominal 4000 rpm */
 #define MCF_SPEED_MAX_RPM       3000.0f        /* mechanical, limited by 24 V bus: 3000 rpm needs ~11.7 V of back-EMF */
 #define MCF_IQ_MAX              MCF_I_RATED    /* CURRENT_MAXIMUM_COMMAND    */
 

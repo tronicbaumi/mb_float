@@ -163,7 +163,7 @@ class SafetyLimits:
     max_bias_a: float = 3.0
     max_test_rpm: float = 1500.0
     max_speed_perturb_el: float = 100.0   # rad/s electrical (= 240 rpm mechanical at 4 pole pairs)
-    min_test_rpm: float = 1000.0       # firmware minimum speed command
+    min_test_rpm: float = 120.0        # firmware minimum speed command (3 % of the nominal 4000 rpm)
 
 
 class TunerAbort(Exception):
@@ -338,10 +338,39 @@ class IdentResult:
     lam: float = float("nan")      # back-EMF coefficient [V/(rad/s)] (q axis only)
     delay_s: float = float("nan")  # voltage-to-current delay found by the fit
     dead_v: float = float("nan")   # dead-time voltage amplitude (when the current crosses zero)
+    dead_scale: float = 0.2        # current scale [A] over which the dead-time voltage saturates (PWM ripple)
     kb: float = float("nan")       # speed-induced back-EMF per integrated current [V/(A*s)] (q axis)
     rms_error: float = float("nan")
     r_fixed: bool = False
     message: str = ""
+
+
+def fit_r_dc(i: np.ndarray, v: np.ndarray) -> Tuple[float, float, float]:
+    """Winding resistance from steady-state (current, voltage) pairs of a DC current ramp.
+
+        v = R*i + Vdt*tanh(i/s)
+
+    The dead-time / semiconductor drop Vdt is nearly constant at large current, so the slope over a wide current
+    range gives R.  With a low-inductance motor the PWM ripple is large and the drop only saturates at several
+    amperes, a plain slope would read too high: the width s is searched like in identify_rl.
+    Returns (R, rms residual [V], s) ; R is nan if the fit is not usable.
+    """
+    i = np.asarray(i, float)
+    v = np.asarray(v, float)
+    if len(i) < 4 or np.ptp(i) < 0.2:
+        return float("nan"), float("nan"), float("nan")
+    best = None
+    for sc in (None, *np.geomspace(0.05, 8.0, 18)):
+        cols = [i] + ([np.tanh(i / sc)] if sc else [])
+        X = np.vstack(cols).T
+        coef, *_ = np.linalg.lstsq(X, v, rcond=None)
+        err = float(np.sqrt(np.mean((v - X @ coef) ** 2)))
+        if sc and coef[1] < 0:                    # a dead-time drop always opposes the current
+            continue
+        if best is None or err < best[0] * 0.7:    # simpler model unless the extra term clearly helps
+            best = (err, sc, float(coef[0]))
+    err, sc, r = best
+    return r, err, (sc or 0.0)
 
 
 def identify_rl(dt: float, i: np.ndarray, v: np.ndarray, omega: Optional[np.ndarray] = None,
@@ -369,41 +398,52 @@ def identify_rl(dt: float, i: np.ndarray, v: np.ndarray, omega: Optional[np.ndar
         return res
     k = np.arange(n, dtype=float)
     vd = np.interp(k - delay_s / dt, k, v)
+    # central difference: a one-sample difference would carry 4x the noise power into the regressor and bias L low
     didt = np.zeros(n)
     didt[1:-1] = (i[2:] - i[:-2]) / (2.0 * dt)
-    amp = 0.5 * (i.max() - i.min())
-    crosses = (i.min() < -0.15 * amp) and (i.max() > 0.15 * amp)
+    vm, im, omm, m = vd, i, om, n
     mask = np.ones(n, bool)
     mask[0] = mask[-1] = False
-    # (no masking: the dead-time term is a smooth function of the current, see below)
+    amp = 0.5 * (i.max() - i.min())
+    crosses = (i.min() < -0.15 * amp) and (i.max() > 0.15 * amp)
     cols, names = [], []
     if r_fixed is None:
-        cols.append(i)
+        cols.append(im)
         names.append("r")
     cols.append(didt)
     names.append("l")
-    cols.append(np.ones(n))
+    cols.append(np.ones(m))
     names.append("c")
-    if om is not None and np.ptp(om) > 1.0:
-        cols.append(om)
+    if omm is not None and np.ptp(om) > 1.0:
+        cols.append(omm)
         names.append("lam")
-    if crosses:
-        cols.append(np.tanh(i / 0.2))          # dead-time voltage, smoothed by the PWM current ripple
-        names.append("dead")
-    X = np.vstack(cols).T[mask]
-    y = (vd - (r_fixed * i if r_fixed is not None else 0.0))[mask]
-    if len(y) < 20:
+    y = vm - (r_fixed * im if r_fixed is not None else 0.0)
+    if mask.sum() < 20:
         res.message = "too few samples for identification"
         return res
-    coef, *_ = np.linalg.lstsq(X, y, rcond=None)
-    c = dict(zip(names, coef))
+    # The dead-time / semiconductor voltage is a smooth function of the current.  Its width is the PWM current
+    # ripple, which grows as 1/L: with a low-inductance motor it spans several amperes and the term looks like
+    # an extra resistance.  The width is therefore searched, not assumed.
+    best = None
+    for sc in ((0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4) if crosses else (None,)):
+        cc, nn = list(cols), list(names)
+        if sc is not None:
+            cc.append(np.tanh(im / sc))
+            nn.append("dead")
+        X = np.vstack(cc).T[mask]
+        coef, *_ = np.linalg.lstsq(X, y[mask], rcond=None)
+        err = float(np.sqrt(np.mean((y[mask] - X @ coef) ** 2)))
+        if best is None or err < best[0] * 0.98:          # prefer the narrower scale unless clearly worse
+            best = (err, sc, dict(zip(nn, coef)))
+    err, sc, c = best
     res.delay_s = delay_s
     res.r = float(r_fixed) if r_fixed is not None else float(c["r"])
     res.l = float(c["l"])
     res.lam = float(c.get("lam", float("nan")))
     res.dead_v = float(c.get("dead", float("nan")))
-    res.rms_error = float(np.sqrt(np.mean((y - X @ coef) ** 2)))
-    res.ok = 0.01 <= res.r <= 50.0 and 5e-6 <= res.l <= 0.05
+    res.dead_scale = float(sc) if sc is not None else 0.2
+    res.rms_error = err
+    res.ok = 0.002 <= res.r <= 50.0 and 1e-6 <= res.l <= 0.05
     if not res.ok:
         res.message = f"implausible result R={res.r:.3f} ohm, L={res.l * 1e6:.1f} uH"
     return res
@@ -411,7 +451,7 @@ def identify_rl(dt: float, i: np.ndarray, v: np.ndarray, omega: Optional[np.ndar
 
 def _simulate_loop(sp: np.ndarray, factor: int, kp: float, ki: float, r: float, l: float, m_delay: float,
                    v0: float, i0: float, c_v: float, dead_v: float, vlim: float,
-                   eb: Optional[np.ndarray] = None) -> np.ndarray:
+                   eb: Optional[np.ndarray] = None, dead_scale: float = 0.2) -> np.ndarray:
     """Discrete closed loop at the control rate: PI (firmware form) -> delayed voltage -> RL plant.
 
     sp     : setpoint per captured sample (zero-order held between samples when factor > 1)
@@ -441,7 +481,7 @@ def _simulate_loop(sp: np.ndarray, factor: int, kp: float, ki: float, r: float, 
         out[k] = x
         hist[k + nd + 1] = v
         v_eff = (1.0 - fr) * hist[k + 1] + fr * hist[k]
-        sgn = math.tanh(x / 0.2)                  # dead-time voltage is smoothed by the PWM current ripple
+        sgn = math.tanh(x / dead_scale)           # dead-time voltage is smoothed by the PWM current ripple
         dist = 0.0 if eb is None else eb[k // factor]
         x = a * x + b * (v_eff - c_v - dead_v * sgn - dist)
     return out[::factor]
@@ -473,10 +513,10 @@ def refine_closed_loop(dt: float, pre: int, sp: np.ndarray, ms: np.ndarray, vd: 
     def model(theta):
         l, m_delay = theta[0] * 1e-6, theta[1]
         r = theta[2] if fit_r else first.r
-        sgn0 = math.tanh(i0 / 0.2)
+        sgn0 = math.tanh(i0 / first.dead_scale)
         c_v = v0 - r * i0 - dead * sgn0                     # initial equilibrium
         eb = theta[3] * cum_i if fit_kb else None
-        return _simulate_loop(sp, factor, kp, ki, r, l, m_delay, v0, i0, c_v, dead, vlim, eb)
+        return _simulate_loop(sp, factor, kp, ki, r, l, m_delay, v0, i0, c_v, dead, vlim, eb, first.dead_scale)
 
     wts = np.ones(len(ms))
     if weight_window_s:
@@ -488,10 +528,10 @@ def refine_closed_loop(dt: float, pre: int, sp: np.ndarray, ms: np.ndarray, vd: 
     def resid(theta):
         return ((model(theta) - ms) * wts)[lo:hi]
 
-    x0 = [min(max(first.l * 1e6, 20.0), 2000.0), 0.5, first.r]
-    lb = [10.0, 0.0, 0.5 * first.r]
+    x0 = [min(max(first.l * 1e6, 3.0), 2000.0), 0.5, first.r]
+    lb = [1.0, 0.0, 0.5 * first.r]
     ub = [3000.0, 3.0, 2.0 * first.r]
-    xs = [50.0, 0.5, 0.05]
+    xs = [max(0.3 * x0[0], 2.0), 0.5, max(0.1 * first.r, 1e-3)]
     if l_bounds_uh:
         lb[0], ub[0] = l_bounds_uh
         x0[0] = min(max(x0[0], lb[0] * 1.05), ub[0] * 0.95)
@@ -507,14 +547,14 @@ def refine_closed_loop(dt: float, pre: int, sp: np.ndarray, ms: np.ndarray, vd: 
         return first
     rms = float(np.sqrt(np.mean(sol.fun ** 2)))
     span = float(np.ptp(ms))
-    out = IdentResult(ok=True, r=float(sol.x[2]) if fit_r else first.r, l=float(sol.x[0] * 1e-6),
+    out = IdentResult(ok=True, dead_scale=first.dead_scale, r=float(sol.x[2]) if fit_r else first.r, l=float(sol.x[0] * 1e-6),
                       lam=first.lam, delay_s=(float(sol.x[1]) + 1.0) * TS, dead_v=first.dead_v,
                       kb=float(sol.x[3]) if fit_kb else float("nan"), rms_error=rms, r_fixed=not fit_r)
     out.message = f"closed-loop fit rms {rms * 1e3:.0f} mA ({rms / max(span, 1e-9) * 100:.1f} % of span)"
     at_bound = ((not l_bounds_uh) and (sol.x[0] <= lb[0] * 1.01 or sol.x[0] >= ub[0] * 0.99)) or sol.x[1] >= ub[1] - 0.01
     if l_bounds_uh and (sol.x[0] <= lb[0] * 1.01 or sol.x[0] >= ub[0] * 0.99):
         out.message += "  (Lq at the Ld-based plausibility bound)"
-    if at_bound or rms > 0.15 * span or not (5e-6 <= out.l <= 0.05):
+    if at_bound or rms > 0.15 * span or not (1e-6 <= out.l <= 0.05):
         first.message = (first.message + " | " if first.message else "") + "closed-loop refinement rejected: " + out.message
         return first
     return out
@@ -647,6 +687,7 @@ class SimBackend(Backend):
     def __init__(self, r=0.241, ld=102e-6, lq=132.5e-6, lam=0.00928, pole_pairs=4, vdc=24.0, seed=1):
         self.R, self.Ld, self.Lq, self.lam, self.p = r, ld, lq, lam, pole_pairs
         self.vdc = vdc
+        self.dead_v, self.dead_scale = 0.10, 0.05      # dead-time drop [V] and its current width [A]
         self.lam_true = lam * 1.06            # the back-EMF constant is 6 % above the firmware parameter
         self.J, self.B, self.TF = 3.0081e-5, 4.5887e-5, 0.012851     # kg*m^2, N*m*s/rad, N*m
         self.rng = np.random.default_rng(seed)
@@ -664,6 +705,11 @@ class SimBackend(Backend):
     def disconnect(self): pass
 
     def read(self, name):
+        if name in (FW.I_D, FW.V_D) and name not in self.v:          # steady state of the d-axis current reference
+            i = float(self.v[FW.IREF_D]) + self.rng.normal(0, 0.012)
+            if name == FW.I_D:
+                return i
+            return self.R * i + self.dead_v * math.tanh(i / self.dead_scale) + self.rng.normal(0, 0.003)
         return self.v[name]
 
     def write(self, name, value):
@@ -828,7 +874,8 @@ class SimBackend(Backend):
         cnt = int(self.v[FW.SQ_COUNT])
         half = max(int(self.v[FW.SQ_HALF]), 1)
         # settle to the reference before the captured window
-        total = n + 4000
+        extra = (2 * half + 8) * factor              # lead-in: the trigger edge is found inside the record
+        total = n + extra + 4000
         vlim = 0.5 * self.vdc
         out = []
         for k in range(total):
@@ -853,9 +900,8 @@ class SimBackend(Backend):
             # voltage is applied one sample later; dead-time like offset
             va_d, va_q = vd_prev, vq_prev
             vd_prev, vq_prev = vd, vq
-            dt_off = 0.10
-            va_d_eff = va_d - dt_off * math.tanh(id_ / 0.05)
-            va_q_eff = va_q - dt_off * math.tanh(iq_ / 0.05)
+            va_d_eff = va_d - self.dead_v * math.tanh(id_ / self.dead_scale)
+            va_q_eff = va_q - self.dead_v * math.tanh(iq_ / self.dead_scale)
             sub = 10
             h = ts / sub
             for _ in range(sub):
@@ -868,7 +914,7 @@ class SimBackend(Backend):
                 w_m = w / self.p
                 w_m += ((kt * (iq_ - 0.2) - 4.6e-5 * (w_m - w0_m)) / 3.0e-5) * ts
                 w = w_m * self.p
-            if k >= total - n:
+            if k >= total - n - extra:
                 out.append((k, vd, vq, ref_d, ref_q, md, mq, sq, w))
         arr = np.array(out)
         sel = slice(0, None, factor)
@@ -876,15 +922,16 @@ class SimBackend(Backend):
             FW.V_D: arr[sel, 1], FW.V_Q: arr[sel, 2], FW.ICMD_D: arr[sel, 3], FW.ICMD_Q: arr[sel, 4],
             FW.I_D: arr[sel, 5], FW.I_Q: arr[sel, 6], FW.SQ_VALUE: arr[sel, 7], FW.OMEGA: arr[sel, 8],
         }
-        data = {c: np.asarray(get[c], float)[:n_buf] for c in rows}
+        data = {c: np.asarray(get[c], float) for c in rows}
         # rotate so that the first rising edge of the trigger sits at index `pre`
         trg = data[trigger]
         idx = np.nonzero((trg[1:] > level) & (trg[:-1] <= level))[0]
         if len(idx):
-            start = int(idx[0]) + 1 - pre
-            start = max(start, 0)
-            for c in data:
-                data[c] = np.concatenate([data[c][start:], np.full(start, data[c][-1])])
+            start = max(int(idx[0]) + 1 - pre, 0)
+        else:
+            start = 0
+        data = {c: v[start:start + n_buf] for c, v in data.items()}
+        trg = data[trigger]
         dt = factor * ts
         t = (np.arange(len(trg)) - pre) * dt
         return Capture(t=t, data=data, dt=dt, factor=factor, pre_samples=pre)
@@ -918,6 +965,7 @@ class Tuner:
         self.in_test = False
         self.r_known: Optional[float] = None     # winding resistance from the d-axis test
         self.l_known: Optional[float] = None     # d-axis inductance [H] from the d-axis test
+        self.r_lock: Optional[float] = None      # R from the DC current ramp: fixed in every R/L fit when set
         self.loop_delay_s: float = 75e-6
         self.q_mode = "locked"
         self.refine = True                        # closed-loop refinement of the identification
@@ -1098,14 +1146,14 @@ class Tuner:
         res = AxisResult(axis=axis, capture=cap)
         res.metrics = analyze_step(cap.t, cap.data[setp], cap.data[meas])
         omega = None if self._stationary(axis) else cap.data.get(FW.OMEGA)
-        res.ident = identify_rl(cap.dt, cap.data[meas], cap.data[volt], omega,
-                                r_fixed=None if d else self.r_known, delay_s=self.loop_delay_s)
+        r_fix = self.r_lock if self.r_lock else (None if d else self.r_known)
+        res.ident = identify_rl(cap.dt, cap.data[meas], cap.data[volt], omega, r_fixed=r_fix, delay_s=self.loop_delay_s)
         g = self.read_gains()
         res.kp, res.ki = (g["kp_d"], g["ki_d"]) if d else (g["kp_q"], g["ki_q"])
         if res.ident.ok and self.refine:
             res.ident = refine_closed_loop(cap.dt, cap.pre_samples, cap.data[setp], cap.data[meas], cap.data[volt],
                                            res.kp, res.ki, res.ident,
-                                           vlim=0.5 * float(self.be.read(FW.VDC)), fit_r=self.r_known is None or d,
+                                           vlim=0.5 * float(self.be.read(FW.VDC)), fit_r=r_fix is None,
                                            fit_kb=not self._stationary(axis),
                                            l_bounds_uh=None if (d or not self.l_known) else (0.5e6 * self.l_known, 2.0e6 * self.l_known),
                                            weight_window_s=None if self._stationary(axis) else 2.0e-3)
@@ -2082,36 +2130,117 @@ class MotorIdTuner(EstTuner):
     """Measures the motor parameters with the same safety envelope as the tuning tools."""
 
     # ---- R and L (rotor locked) --------------------------------------
+    def _measure_r_dc(self, prm: dict, n_avg: int = 24) -> Optional[float]:
+        """Winding resistance from a DC current ramp on the aligned d axis (up and down, averaged).
+
+        A step perturbation hardly shows R of a low-resistance motor: R*i is some tens of mV, buried under the
+        dead-time drop and the noise.  The steady-state slope of voltage over current across a wide current range
+        (dead-time drop modelled, see fit_r_dc) is far better conditioned and fixes R for the dynamic fits.
+        """
+        be = self.be
+        top = min(self.lim.max_bias_a, max(prm["bias_a"], 0.33 * self.motor.rated_current))
+        lv = top * np.array([0.03, 0.08, 0.15, 0.3, 0.5, 0.7, 0.85, 1.0])
+        seq = list(lv) + list(lv[::-1])
+        cur = {float(x): [] for x in lv}
+        vol = {float(x): [] for x in lv}
+        for x in seq:
+            be.write(FW.IREF_D, float(x))
+            self._sleep(0.35)
+            self._watch()
+            ii, vv = [], []
+            for _ in range(n_avg):
+                ii.append(float(be.read(FW.I_D)))
+                vv.append(float(be.read(FW.V_D)))
+            cur[float(x)].append(float(np.mean(ii)))
+            vol[float(x)].append(float(np.mean(vv)))
+        be.write(FW.IREF_D, float(prm["bias_a"]))
+        self._sleep(0.5)                                   # rotor re-aligns on the d axis
+        xs = np.array([np.mean(cur[k]) for k in cur])
+        ys = np.array([np.mean(vol[k]) for k in vol])
+        r, err, sc = fit_r_dc(xs, ys)
+        if not (math.isfinite(r) and 0.002 <= r <= 50.0):
+            self.log(f"[M] DC resistance ramp not usable (fit {r}); R is taken from the step response")
+            return None
+        self.log(f"[M] DC resistance ramp 0 - {top:.1f} A: R = {r:.4f} ohm (dead-time width {sc:.2f} A, residual {err * 1e3:.0f} mV)")
+        return float(r)
+
+    def _condition_loop(self, axis: str, prm: dict, bw_hz: float = 300.0, rounds: int = 3):
+        """Make the current loop slow enough to resolve L.
+
+        With the stock gains (Kp = 0.25 V/A) a low-inductance motor answers a step in one or two control periods
+        (tau = L / (Kp + R) < 2 samples): di/dt is then a single sample and L*di/dt is invisible next to the noise.
+        The gains are set to a bandwidth of bw_hz for the identified plant (pole-zero design) and the capture is
+        repeated until the closed-loop time constant spans at least 4 control periods.
+        """
+        d = axis == "d"
+        for rnd in range(rounds):
+            g = self.read_gains()
+            kp, ki = (g["kp_d"], g["ki_d"]) if d else (g["kp_q"], g["ki_q"])
+            self._start_perturbation(axis, prm)
+            self._sleep(0.1)
+            res = self._evaluate(axis, self._capture(axis, prm, start=(rnd == 0)))
+            i = res.ident
+            if i is not None and i.ok:
+                r = self.r_lock or i.r
+                tau = i.l / max(kp + r, 1e-6)
+                kp_n, ki_n = design_pi(r, i.l, bw_hz)
+                if tau >= 4.0 * TS or abs(kp_n - kp) < 0.1 * kp:
+                    return
+                self.log(f"[M] {axis.upper()} loop too fast for L = {i.l * 1e6:.1f} uH (tau {tau * 1e6:.0f} us): "
+                         f"measurement gains Kp = {kp_n:.4f}, Ki = {ki_n:.1f}")
+            else:
+                kp_n, ki_n = 0.3 * kp, 0.3 * ki
+                self.log(f"[M] {axis.upper()} identification failed at Kp = {kp:.4f}, retrying with lower gains")
+            kp_n = float(np.clip(kp_n, 0.005, self.lim.write[FW.KP_D][1]))
+            ki_n = float(np.clip(ki_n, 0.5, self.lim.write[FW.KI_D][1]))
+            self.write_gains(axis, kp_n, ki_n)
+            self._sleep(0.1)
+
     def measure_rl(self, tp: TuneParams, repeats: int = 3) -> dict:
         self.loop_delay_s = tp.loop_delay_us * 1e-6
         self.q_mode = "locked"
         self.r_known = None
         self.l_known = None
+        self.r_lock = None
         out = dict(r=[], ld=[], lq=[])
-        for axis in ("d", "q"):
-            try:
-                prm = self._params(axis, tp)
-                self._enter_test(axis, prm)
-                self._start_perturbation(axis, prm)
-                for k in range(repeats):
-                    cap = self._capture(axis, prm, start=(k == 0))
-                    res = self._evaluate(axis, cap)
-                    i = res.ident
-                    if i is None or not i.ok:
-                        self.log(f"[M] {axis.upper()} capture {k + 1}: identification failed ({i.message if i else 'no data'})")
-                        continue
-                    self.log(f"[M] {axis.upper()} capture {k + 1}: R = {i.r:.4f} ohm, L = {i.l * 1e6:.1f} uH")
+        g0 = self.read_gains()
+        try:
+            for axis in ("d", "q"):
+                try:
+                    prm = self._params(axis, tp)
+                    if not tp.halfperiod_s:
+                        prm["halfperiod_s"] = min(prm["halfperiod_s"], 2.5e-3)   # <= 2.5 ms: every control period is captured
+                    self._enter_test(axis, prm)
                     if axis == "d":
-                        out["r"].append(i.r)
-                        out["ld"].append(i.l)
-                    else:
-                        out["lq"].append(i.l)
-                    self._sleep(0.1)
-            finally:
-                self._leave_test()
-            if axis == "d" and out["r"]:
-                self.r_known = float(np.mean(out["r"]))
-                self.l_known = float(np.mean(out["ld"])) if out["ld"] else None
+                        self.r_lock = self._measure_r_dc(prm)
+                    self._condition_loop(axis, prm)
+                    self._start_perturbation(axis, prm)
+                    for k in range(repeats):
+                        cap = self._capture(axis, prm, start=(k == 0))
+                        res = self._evaluate(axis, cap)
+                        i = res.ident
+                        if i is None or not i.ok:
+                            self.log(f"[M] {axis.upper()} capture {k + 1}: identification failed ({i.message if i else 'no data'})")
+                            continue
+                        self.log(f"[M] {axis.upper()} capture {k + 1}: R = {i.r:.4f} ohm, L = {i.l * 1e6:.1f} uH")
+                        if axis == "d":
+                            out["r"].append(i.r)
+                            out["ld"].append(i.l)
+                        else:
+                            out["lq"].append(i.l)
+                        self._sleep(0.1)
+                finally:
+                    self._leave_test()
+                if axis == "d" and out["r"]:
+                    self.r_known = float(np.mean(out["r"]))
+                    self.l_known = float(np.mean(out["ld"])) if out["ld"] else None
+        finally:
+            self.r_lock = None
+            for ax, (kp, ki) in (("d", (g0["kp_d"], g0["ki_d"])), ("q", (g0["kp_q"], g0["ki_q"]))):
+                try:
+                    self.write_gains(ax, kp, ki)               # leave the controller as it was found
+                except Exception as exc:                        # noqa: BLE001
+                    self.log(f"[M] could not restore the {ax} gains: {exc}")
         if not out["r"] or not out["ld"] or not out["lq"]:
             raise TunerAbort("[M] R / L measurement failed: not enough valid captures")
         return out
