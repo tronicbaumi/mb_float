@@ -3,7 +3,9 @@
     python hw_check.py guard            # harness guard key test (no motion)
     python hw_check.py capture d|q      # one triggered step capture with the gains in the firmware
     python hw_check.py autotune d|q|dq  # full automated tuning
-Plots/CSV go to ./hw_out/.
+    python hw_check.py ident rl,bemf,inertia,friction port=COM22 i=8 n=6000 pp=7 v=13.8
+                                        # motor identification of any motor (pole pairs, rated current / speed given)
+Optional key=value arguments: port (default COM3), v, i, n, pp, kv (motor data).  Plots/CSV go to ./hw_out/.
 """
 import csv
 import os
@@ -64,10 +66,15 @@ def report(res):
 
 
 def main():
+    kw = dict(a.split("=", 1) for a in sys.argv[1:] if "=" in a)
+    sys.argv[1:] = [a for a in sys.argv[1:] if "=" not in a]
     mode = sys.argv[1] if len(sys.argv) > 1 else "guard"
-    be = HardwareBackend("COM3", ELF)
+    d = MotorParams()
+    motor = MotorParams(float(kw.get("v", d.rated_voltage)), float(kw.get("i", d.rated_current)),
+                        float(kw.get("n", d.rated_speed_rpm)), int(kw.get("pp", d.pole_pairs)), float(kw.get("kv", 0.0)))
+    be = HardwareBackend(kw.get("port", "COM3"), ELF)
     be.connect()
-    t = MotorIdTuner(be, MotorParams(), log=lambda s: print("   ", s))
+    t = MotorIdTuner(be, motor, log=lambda s: print("   ", s))
     try:
         print("firmware check: opMode", be.read(FW.OP_MODE), "avg", be.read("mcf.test.avg.sampleCount"),
               "state", State.name(int(be.read(FW.STATE))), "Vdc %.2f" % be.read(FW.VDC))
@@ -95,6 +102,8 @@ def main():
         elif mode == "ident":
             steps = tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else ("rl", "bemf", "friction", "inertia")
             m = t.measure_all(TuneParams(), SpeedTuneParams(), repeats=3, steps=steps)
+            if m.config:
+                print("  firmware setup written for the measured motor:", {k: round(v, 4) for k, v in m.config.items()})
             print()
             for row in m.rows(): print(f"  {row[0]:<52} {row[1]:>10} {row[2]:<16} {row[3]}")
             if m.friction:

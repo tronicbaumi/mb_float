@@ -124,6 +124,11 @@ typedef struct
 
     uint16_t        timestampReference;
     uint16_t        timestamps[MCF_TEST_TIMESTAMP_CAPACITY];   /* profiling counter ticks */
+
+    /* commutation override slew: overrideOmegaNow follows overrideOmega at overrideOmegaRate
+     * [rad/s^2 el]; rate 0 = immediate (I-f drag tests of the motor identification)   */
+    float           overrideOmegaRate;
+    float           overrideOmegaNow;        /* commutation speed applied now [rad/s el] */
 } MCF_TEST;
 
 typedef struct
@@ -179,13 +184,27 @@ static inline void MCF_TestPerturbationUpdate(volatile MCF_TEST *t)
     }
 }
 
-/* angular step per control cycle with optional on/off gating; returns rad/s el */
-static inline float MCF_TestOverrideOmega(volatile MCF_TEST *t)
+/* angular step per control cycle with optional on/off gating and slew; returns rad/s el */
+static inline float MCF_TestOverrideOmega(volatile MCF_TEST *t, float ts)
 {
     volatile MCF_TEST_ONOFF *o = &t->overrideCommutationOnOff;
     if (o->counter == 0u) o->counter = o->maxCount;
     else                  --o->counter;
-    return (o->counter < o->threshold) ? t->overrideOmega : 0.0f;
+    const float target = t->overrideOmega;
+    const float rate   = t->overrideOmegaRate;
+    float now = t->overrideOmegaNow;
+    if (rate > 0.0f)
+    {
+        const float step = rate * ts;
+        const float d = target - now;
+        now += (d > step) ? step : ((d < -step) ? -step : d);
+    }
+    else
+    {
+        now = target;
+    }
+    t->overrideOmegaNow = now;
+    return (o->counter < o->threshold) ? now : 0.0f;
 }
 
 static inline bool MCF_TestCheckStopNowAndReset(volatile MCF_TEST *t)

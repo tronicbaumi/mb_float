@@ -5,11 +5,11 @@ Tool Name:
 
 Command:
   -p33AK128MC106 \
-  --mdfp=C:/Users/Chris/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16 \
+  --mdfp=C:/Users/M91110/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16 \
   -o \
   dist/default/production/mb_float.X.production.elf \
   -Lc:/program files/microchip/xc-dsc/v4.00/bin/bin/.. \
-  -LC:/Users/Chris/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16/bin/../support/dsPIC33A/gld \
+  -LC:/Users/M91110/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16/bin/../support/dsPIC33A/gld \
   -Lc:/program files/microchip/xc-dsc/v4.00/bin/bin/../../lib \
   build/default/production/mcc_generated_files/adc/src/adc1.o \
   build/default/production/mcc_generated_files/adc/src/adc2.o \
@@ -43,7 +43,7 @@ Command:
   mcc_generated_files\motorBench\library\mc-library\libmotor_control_dspic-elf.a \
   mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a \
   --defsym=__MPLAB_BUILD=1 \
-  -Tp33AK128MC106.00007aac.00 \
+  -Tp33AK128MC106.00000574.00 \
   --stack=16 \
   --check-sections \
   --data-init \
@@ -118,45 +118,47 @@ section                    address   length (PC units)   length (bytes) (dec)
 -------                    -------   -----------------   --------------------
 __ivt_0                   0x800004               0x47c           0x47c  (1148)
 .text                     0x800480               0x7e4           0x7e4  (2020)
-.text                     0x800c64              0x7d34          0x7d34  (32052)
-.dinit                    0x808998               0x100           0x100  (256)
-.text                     0x808a98                0xf0            0xf0  (240)
-bddc6afb1ef7_0            0x808b88                0xe0            0xe0  (224)
-.text                     0x808c68               0x3ec           0x3ec  (1004)
-b9e86afb1ef7_0            0x809054                0x64            0x64  (100)
-9e386afc7cbb_0            0x8090b8                0x60            0x60  (96)
-.text                     0x809118                0xa4            0xa4  (164)
-9c446afb1ef7_0            0x8091bc                0x44            0x44  (68)
-.text                     0x809200                0x44            0x44  (68)
-C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1  0x809244                0x40            0x40  (64)
-b07c6afc3f28_0            0x809284                0x34            0x34  (52)
-.text                     0x8092b8                0x5c            0x5c  (92)
-7db06afb1ef7_0            0x809314                0x28            0x28  (40)
-17e86afb1ef7_0            0x80933c                0x28            0x28  (40)
-11cc6afb1ef6_0            0x809364                0x24            0x24  (36)
-3b106afb1ef7_0            0x809388                0x24            0x24  (36)
-9ffc6afb1ef7_0            0x8093ac                0x24            0x24  (36)
-.text                     0x8093d0                0x2c            0x2c  (44)
-1c706afb1ef6_0            0x8093fc                0x14            0x14  (20)
-.text                     0x809410                0x50            0x50  (80)
+.text                     0x800c64              0x7e80          0x7e80  (32384)
+.dinit                    0x808ae4               0x114           0x114  (276)
+.text                     0x808bf8               0x200           0x200  (512)
+5a646afd5ce4_0            0x808df8                0xe0            0xe0  (224)
+.text                     0x808ed8               0x3ec           0x3ec  (1004)
+9d686afd5ce5_0            0x8092c4                0x64            0x64  (100)
+52346afd985a_0            0x809328                0x60            0x60  (96)
+.text                     0x809388                0xa4            0xa4  (164)
+42946afd5ce4_0            0x80942c                0x44            0x44  (68)
+.text                     0x809470                0x44            0x44  (68)
+C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1  0x8094b4                0x40            0x40  (64)
+b506afd5ce4_0             0x8094f4                0x34            0x34  (52)
+.text                     0x809528                0x5c            0x5c  (92)
+40506afd5ce5_0            0x809584                0x28            0x28  (40)
+a83c6afd5ce5_0            0x8095ac                0x28            0x28  (40)
+59986afd5ce4_0            0x8095d4                0x24            0x24  (36)
+90446afd5ce4_0            0x8095f8                0x24            0x24  (36)
+3e3c6afd5ce4_0            0x80961c                0x24            0x24  (36)
+.text                     0x809640                0x2c            0x2c  (44)
+cf86afd5ce4_0             0x80966c                0x14            0x14  (20)
+.text                     0x809680                0x50            0x50  (80)
 
-                   Total "program" memory used (bytes):         0x945c  (37980) 28%
+                   Total "program" memory used (bytes):         0x96cc  (38604) 29%
 
 
 "data" Memory  [Origin = 0x4000, Length = 0x4000]
 
 section                    address      alignment gaps    total length  (dec)
 -------                    -------      --------------    -------------------
-.nbss                       0x4000                   0           0x2ac  (684)
-6fe46afb1ef7_0              0x42ac                   0             0x4  (4)
-.nbss                       0x42b0                   0             0xc  (12)
-.ndata                      0x42bc                   0             0x6  (6)
-x2cscope_data_buf           0x42c2                   0          0x1324  (4900)
-.bss                        0x55e8                   0           0x3d4  (980)
-.data                       0x59bc                   0             0x4  (4)
-.bss                        0x59c0                   0             0x4  (4)
+.nbss                       0x4000                   0           0x2a8  (680)
+.ndata                      0x42a8                   0             0x8  (8)
+.nbss                       0x42b0                   0             0x4  (4)
+50046afd5ce4_0              0x42b4                   0             0x4  (4)
+.nbss                       0x42b8                   0             0xc  (12)
+.ndata                      0x42c4                   0             0x6  (6)
+x2cscope_data_buf           0x42ca                   0          0x1324  (4900)
+.bss                        0x55f0                   0           0x43c  (1084)
+.data                       0x5a2c                   0             0x4  (4)
+.bss                        0x5a30                   0             0x4  (4)
 
-                      Total "data" memory used (bytes):         0x19c2  (6594) 40%
+                      Total "data" memory used (bytes):         0x1a32  (6706) 40%
 
 
 Dynamic Memory Usage
@@ -164,9 +166,9 @@ Dynamic Memory Usage
 region                     address                      maximum length  (dec)
 ------                     -------                      ---------------------
 heap                             0                                   0  (0)
-stack                       0x59c4                              0x263c  (9788)
+stack                       0x5a34                              0x25cc  (9676)
 
-                        Maximum dynamic memory (bytes):         0x263c  (9788)
+                        Maximum dynamic memory (bytes):         0x25cc  (9676)
 
 
 Interrupt Handlers:
@@ -187,23 +189,23 @@ External Symbols in Data Memory (by address):
                     0x4188                  _TScope
                     0x4284                  _halData
                     0x42a0                  _calibOffset
-                    0x42ac                  _trapSrcAddr
-                    0x42bc                  _TableStruct
-                    0x5650                  _mcf
-                    0x59bc                  ___dso_handle
-                    0x59c0                  ___errno_val
+                    0x42b4                  _trapSrcAddr
+                    0x42c4                  _TableStruct
+                    0x5658                  _mcf
+                    0x5a2c                  ___dso_handle
+                    0x5a30                  ___errno_val
 
 External Symbols in Data Memory (by name):
 
                     0x4188                  _TScope
-                    0x42bc                  _TableStruct
+                    0x42c4                  _TableStruct
                     0x4154                  _TheTableStruct
-                    0x59bc                  ___dso_handle
-                    0x59c0                  ___errno_val
+                    0x5a2c                  ___dso_handle
+                    0x5a30                  ___errno_val
                     0x42a0                  _calibOffset
                     0x4284                  _halData
-                    0x5650                  _mcf
-                    0x42ac                  _trapSrcAddr
+                    0x5658                  _mcf
+                    0x42b4                  _trapSrcAddr
 
 External Symbols in Program Memory (by address):
 
@@ -219,283 +221,283 @@ External Symbols in Program Memory (by address):
                   0x800bec                  __ctor
                   0x800c20                  __dtor
                   0x800c44                  _sqrtf
-                  0x802ebc                  _MCF_TickStep
-                  0x80322c                  _MCF_IsrStep
-                  0x803380                  _MCF_Init
-                  0x8035ac                  _MCF_MainLoop
-                  0x804558                  _PWM_Deinitialize
-                  0x804694                  _PWM_GeneratorEOCEventCallbackRegister
-                  0x8046a8                  _PWM_CommonEventCallbackRegister
-                  0x8046b8                  _PWM_Initialize
-                  0x804838                  _PWM_GeneratorTasks
-                  0x8048d8                  _PWM_CommonEventTasks
-                  0x804e3c                  _Scope_Main_Init
-                  0x804edc                  _Scope_Main_Update
-                  0x805458                  _Scope_Main_Load
-                  0x805544                  _Scope_Main_Save
-                  0x805dd8                  _Scope_Main_GetAddress
-                  0x805ddc                  _sendSvNotAvailable
-                  0x8066ac                  _sendError
-                  0x8066c4                  _initServiceTable
-                  0x8066ec                  _addCoreServices
-                  0x806eac                  _initLNet
-                  0x806ed8                  _putRAMBlock
-                  0x8070f4                  _getRAMBlock
-                  0x807310                  _putBlockData
-                  0x807408                  _getBlockData
-                  0x8074e4                  _addBlockServices
-                  0x807504                  _addExtendedBlockServices
-                  0x807514                  _CLOCK_Initialize
-                  0x807870                  _UART1_Initialize
-                  0x8078a4                  _UART1_Deinitialize
-                  0x8078c0                  _UART1_Read
-                  0x8078f4                  _UART1_Write
-                  0x807914                  _UART1_IsRxReady
-                  0x807924                  _UART1_IsTxReady
-                  0x807944                  _UART1_IsTxDone
-                  0x807964                  _UART1_TransmitEnable
-                  0x80796c                  _UART1_TransmitDisable
-                  0x807974                  _UART1_AutoBaudSet
-                  0x8079a8                  _UART1_AutoBaudQuery
-                  0x8079b4                  _UART1_AutoBaudEventEnableGet
-                  0x8079c0                  _UART1_ErrorGet
-                  0x807a50                  _UART1_BRGCountSet
-                  0x807a58                  _UART1_BRGCountGet
-                  0x807a60                  _UART1_BaudRateSet
-                  0x807ad8                  _UART1_BaudRateGet
-                  0x807bf0                  _ADC1_Initialize
-                  0x807cd4                  _ADC1_PWMTriggerSourceSet
-                  0x807e58                  _ADC2_Initialize
-                  0x807f0c                  _ADC2_PWMTriggerSourceSet
-                  0x807fe0                  _MCF_TestRestart
-                  0x80803c                  _MCF_TestInit
-                  0x808088                  _MCF_TestGuard
-                  0x8080b0                  _MCF_TestStepIsr
-                  0x8080d4                  _MCF_TestStepMain
-                  0x80811c                  _MCF_TestProfilingStart
-                  0x808124                  _MCF_TestProfilingCounter
-                  0x808170                  _CMP3_Deinitialize
-                  0x8081a4                  _CMP3_Calibrate
-                  0x8081f4                  _CMP3_EventCallbackRegister
-                  0x808204                  _CMP3_Initialize
-                  0x80824c                  _CMP3_Tasks
-                  0x808278                  _sendSerialWrapper
-                  0x808284                  _receiveSerialWrapper
-                  0x80828c                  _isReceiveDataAvailableWrapper
-                  0x808294                  _isSendReadyWrapper
-                  0x80829c                  _X2Cscope_Initialise
-                  0x80837c                  _X2Cscope_Communicate
-                  0x808388                  _X2Cscope_Update
-                  0x80838c                  _X2Cscope_HookUARTFunctions
-                  0x8083a0                  _initSerial
-                  0x80847c                  _QEI1_Initialize
-                  0x8084c8                  _QEI1_Deinitialize
-                  0x808604                  _OPA1_Initialize
-                  0x80861c                  _OPA1_Deinitialize
-                  0x808730                  _OPA2_Initialize
-                  0x808748                  _OPA2_Deinitialize
-                  0x80885c                  _OPA3_Initialize
-                  0x808874                  _OPA3_Deinitialize
-                  0x808898                  _SCCP1_Timer_Deinitialize
-                  0x8088d0                  _SCCP1_Timer_Start
-                  0x8088d8                  _SCCP1_Timer_Stop
-                  0x8088e0                  _SCCP1_Timer_PeriodSet
-                  0x808900                  _SCCP1_Timer_InterruptPrioritySet
-                  0x80891c                  _SCCP1_Timer_TimeoutCallbackRegister
-                  0x80892c                  _SCCP1_Timer_Initialize
-                  0x80896c                  _SCCP1_Timer_Tasks
-                  0x808a98                  _Common_Init
-                  0x808a9c                  _Common_Update
-                  0x808aa0                  _Common_Load
-                  0x808aa4                  _Common_Save
-                  0x808abc                  _Common_GetAddress
-                  0x808ac0                  _getAbsValI8
-                  0x808ae0                  _getAbsValI16
-                  0x808af8                  _getAbsValI32
-                  0x808b20                  _getAbsValI64
-                  0x808b58                  _getAbsValR32
-                  0x808b70                  _getAbsValR64
-                  0x808b88                  _MCC_PWM
-                  0x808cac                  _RESET_CauseGet
-                  0x808d30                  _RESET_CauseClearAll
-                  0x808d38                  _PINS_Initialize
-                  0x808dfc                  _DMT_Initialize
-                  0x808e0c                  _DMT_Enable
-                  0x808e28                  _DMT_PreClear
-                  0x808e40                  _DMT_Clear
-                  0x808e60                  _DMT_IsWindowOpen
-                  0x808e6c                  _DMT_IsPreCleared
-                  0x808e74                  _DMT_PostEventClear
-                  0x808e90                  _DMT_TimeoutCounterGet
-                  0x808e98                  _DMT_WindowTimeoutCounterGet
-                  0x808ea0                  _DMT_StatusGet
-                  0x808eac                  _DMT_CounterGet
-                  0x808ec4                  _TMR1_Start
-                  0x808ecc                  _TMR1_Stop
-                  0x808ed4                  _TMR1_Deinitialize
-                  0x808ef0                  _TMR1_PeriodSet
-                  0x808ef8                  _TMR1_InterruptPrioritySet
-                  0x808f10                  _TMR1_TimeoutCallbackRegister
-                  0x808f20                  _TMR1_Initialize
-                  0x808f74                  _MCAF_DiagnosticsStepMain
-                  0x808f7c                  _MCAF_DiagnosticsStepIsr
-                  0x808f84                  _X2Cscope_Init
-                  0x808fd4                  _MCAF_DiagnosticsInit
-                  0x808fe0                  _initTableStruct
-                  0x809020                  _addTableStructProtocol
-                  0x809054                  _MCC_UART
-                  0x809130                  _initSerialGeneric
-                  0x809164                  _linkSerial
-                  0x809170                  _DMT_CalibratedCounterGet
-                  0x809190                  _DMT_Calibrate
-                  0x8091bc                  _MCC_QEI
-                  0x809200                  _SYSTEM_Initialize
-                  0x809244                  _parameterIdTable
-                  0x809254                  _blockFunctionTable
-                  0x809284                  _MCC_CMP
-                  0x8092b8                  _TRAPS_halt_on_error
-                  0x8092ec                  _INTERRUPT_Initialize
-                  0x809300                  _INTERRUPT_Deinitialize
-                  0x809314                  _MCC_TMR_TICK
-                  0x80933c                  _MCC_TMR_PROFILE
-                  0x809364                  _MCC_OPA_1
-                  0x809388                  _MCC_OPA_2
-                  0x8093ac                  _MCC_OPA_3
-                  0x8093d0                  _initVersionInfo
-                  0x8093e8                  _HAL_ADC_StepIsrCallback
-                  0x8093ec                  _HAL_Initialize
-                  0x8093f0                  _HAL_DMA_ErrorHandler
-                  0x8093fc                  _compilationDate
-                  0x809410                  _where_was_i
-                  0x809424                  _X2C_Init
-                  0x809430                  _X2C_Update
-                  0x809438                  _main
-                  0x809448                  _ADC_Initialize
-                  0x80945c                  _MCAF_PIN_MANAGER_Initialize
+                  0x803134                  _MCF_TickStep
+                  0x80347c                  _MCF_IsrStep
+                  0x8035d0                  _MCF_Init
+                  0x803800                  _MCF_MainLoop
+                  0x8047ac                  _PWM_Deinitialize
+                  0x8048e8                  _PWM_GeneratorEOCEventCallbackRegister
+                  0x8048fc                  _PWM_CommonEventCallbackRegister
+                  0x80490c                  _PWM_Initialize
+                  0x804a8c                  _PWM_GeneratorTasks
+                  0x804b2c                  _PWM_CommonEventTasks
+                  0x805090                  _Scope_Main_Init
+                  0x805130                  _Scope_Main_Update
+                  0x8056ac                  _Scope_Main_Load
+                  0x805798                  _Scope_Main_Save
+                  0x80602c                  _Scope_Main_GetAddress
+                  0x806030                  _sendSvNotAvailable
+                  0x806900                  _sendError
+                  0x806918                  _initServiceTable
+                  0x806940                  _addCoreServices
+                  0x807100                  _initLNet
+                  0x80712c                  _putRAMBlock
+                  0x807348                  _getRAMBlock
+                  0x807564                  _putBlockData
+                  0x80765c                  _getBlockData
+                  0x807738                  _addBlockServices
+                  0x807758                  _addExtendedBlockServices
+                  0x807768                  _CLOCK_Initialize
+                  0x807ac4                  _UART1_Initialize
+                  0x807af8                  _UART1_Deinitialize
+                  0x807b14                  _UART1_Read
+                  0x807b48                  _UART1_Write
+                  0x807b68                  _UART1_IsRxReady
+                  0x807b78                  _UART1_IsTxReady
+                  0x807b98                  _UART1_IsTxDone
+                  0x807bb8                  _UART1_TransmitEnable
+                  0x807bc0                  _UART1_TransmitDisable
+                  0x807bc8                  _UART1_AutoBaudSet
+                  0x807bfc                  _UART1_AutoBaudQuery
+                  0x807c08                  _UART1_AutoBaudEventEnableGet
+                  0x807c14                  _UART1_ErrorGet
+                  0x807ca4                  _UART1_BRGCountSet
+                  0x807cac                  _UART1_BRGCountGet
+                  0x807cb4                  _UART1_BaudRateSet
+                  0x807d2c                  _UART1_BaudRateGet
+                  0x807e44                  _ADC1_Initialize
+                  0x807f28                  _ADC1_PWMTriggerSourceSet
+                  0x8080ac                  _ADC2_Initialize
+                  0x808160                  _ADC2_PWMTriggerSourceSet
+                  0x808234                  _MCF_TestRestart
+                  0x808298                  _MCF_TestInit
+                  0x8082e4                  _MCF_TestGuard
+                  0x80830c                  _MCF_TestStepIsr
+                  0x808330                  _MCF_TestStepMain
+                  0x808378                  _MCF_TestProfilingStart
+                  0x808380                  _MCF_TestProfilingCounter
+                  0x8083cc                  _CMP3_Deinitialize
+                  0x808400                  _CMP3_Calibrate
+                  0x808450                  _CMP3_EventCallbackRegister
+                  0x808460                  _CMP3_Initialize
+                  0x8084a8                  _CMP3_Tasks
+                  0x8084d4                  _sendSerialWrapper
+                  0x8084e0                  _receiveSerialWrapper
+                  0x8084e8                  _isReceiveDataAvailableWrapper
+                  0x8084f0                  _isSendReadyWrapper
+                  0x8084f8                  _X2Cscope_Initialise
+                  0x8085d8                  _X2Cscope_Communicate
+                  0x8085e4                  _X2Cscope_Update
+                  0x8085e8                  _X2Cscope_HookUARTFunctions
+                  0x8085fc                  _initSerial
+                  0x8086d8                  _QEI1_Initialize
+                  0x808724                  _QEI1_Deinitialize
+                  0x808860                  _OPA1_Initialize
+                  0x808878                  _OPA1_Deinitialize
+                  0x80898c                  _OPA2_Initialize
+                  0x8089a4                  _OPA2_Deinitialize
+                  0x808ab8                  _OPA3_Initialize
+                  0x808ad0                  _OPA3_Deinitialize
+                  0x808c08                  _SCCP1_Timer_Deinitialize
+                  0x808c40                  _SCCP1_Timer_Start
+                  0x808c48                  _SCCP1_Timer_Stop
+                  0x808c50                  _SCCP1_Timer_PeriodSet
+                  0x808c70                  _SCCP1_Timer_InterruptPrioritySet
+                  0x808c8c                  _SCCP1_Timer_TimeoutCallbackRegister
+                  0x808c9c                  _SCCP1_Timer_Initialize
+                  0x808cdc                  _SCCP1_Timer_Tasks
+                  0x808d08                  _Common_Init
+                  0x808d0c                  _Common_Update
+                  0x808d10                  _Common_Load
+                  0x808d14                  _Common_Save
+                  0x808d2c                  _Common_GetAddress
+                  0x808d30                  _getAbsValI8
+                  0x808d50                  _getAbsValI16
+                  0x808d68                  _getAbsValI32
+                  0x808d90                  _getAbsValI64
+                  0x808dc8                  _getAbsValR32
+                  0x808de0                  _getAbsValR64
+                  0x808df8                  _MCC_PWM
+                  0x808f1c                  _RESET_CauseGet
+                  0x808fa0                  _RESET_CauseClearAll
+                  0x808fa8                  _PINS_Initialize
+                  0x80906c                  _DMT_Initialize
+                  0x80907c                  _DMT_Enable
+                  0x809098                  _DMT_PreClear
+                  0x8090b0                  _DMT_Clear
+                  0x8090d0                  _DMT_IsWindowOpen
+                  0x8090dc                  _DMT_IsPreCleared
+                  0x8090e4                  _DMT_PostEventClear
+                  0x809100                  _DMT_TimeoutCounterGet
+                  0x809108                  _DMT_WindowTimeoutCounterGet
+                  0x809110                  _DMT_StatusGet
+                  0x80911c                  _DMT_CounterGet
+                  0x809134                  _TMR1_Start
+                  0x80913c                  _TMR1_Stop
+                  0x809144                  _TMR1_Deinitialize
+                  0x809160                  _TMR1_PeriodSet
+                  0x809168                  _TMR1_InterruptPrioritySet
+                  0x809180                  _TMR1_TimeoutCallbackRegister
+                  0x809190                  _TMR1_Initialize
+                  0x8091e4                  _MCAF_DiagnosticsStepMain
+                  0x8091ec                  _MCAF_DiagnosticsStepIsr
+                  0x8091f4                  _X2Cscope_Init
+                  0x809244                  _MCAF_DiagnosticsInit
+                  0x809250                  _initTableStruct
+                  0x809290                  _addTableStructProtocol
+                  0x8092c4                  _MCC_UART
+                  0x8093a0                  _initSerialGeneric
+                  0x8093d4                  _linkSerial
+                  0x8093e0                  _DMT_CalibratedCounterGet
+                  0x809400                  _DMT_Calibrate
+                  0x80942c                  _MCC_QEI
+                  0x809470                  _SYSTEM_Initialize
+                  0x8094b4                  _parameterIdTable
+                  0x8094c4                  _blockFunctionTable
+                  0x8094f4                  _MCC_CMP
+                  0x809528                  _TRAPS_halt_on_error
+                  0x80955c                  _INTERRUPT_Initialize
+                  0x809570                  _INTERRUPT_Deinitialize
+                  0x809584                  _MCC_TMR_TICK
+                  0x8095ac                  _MCC_TMR_PROFILE
+                  0x8095d4                  _MCC_OPA_1
+                  0x8095f8                  _MCC_OPA_2
+                  0x80961c                  _MCC_OPA_3
+                  0x809640                  _initVersionInfo
+                  0x809658                  _HAL_ADC_StepIsrCallback
+                  0x80965c                  _HAL_Initialize
+                  0x809660                  _HAL_DMA_ErrorHandler
+                  0x80966c                  _compilationDate
+                  0x809680                  _where_was_i
+                  0x809694                  _X2C_Init
+                  0x8096a0                  _X2C_Update
+                  0x8096a8                  _main
+                  0x8096b8                  _ADC_Initialize
+                  0x8096cc                  _MCAF_PIN_MANAGER_Initialize
 
 External Symbols in Program Memory (by name):
 
-                  0x807bf0                  _ADC1_Initialize
-                  0x807cd4                  _ADC1_PWMTriggerSourceSet
-                  0x807e58                  _ADC2_Initialize
-                  0x807f0c                  _ADC2_PWMTriggerSourceSet
-                  0x809448                  _ADC_Initialize
-                  0x807514                  _CLOCK_Initialize
-                  0x8081a4                  _CMP3_Calibrate
-                  0x808170                  _CMP3_Deinitialize
-                  0x8081f4                  _CMP3_EventCallbackRegister
-                  0x808204                  _CMP3_Initialize
-                  0x80824c                  _CMP3_Tasks
-                  0x808abc                  _Common_GetAddress
-                  0x808a98                  _Common_Init
-                  0x808aa0                  _Common_Load
-                  0x808aa4                  _Common_Save
-                  0x808a9c                  _Common_Update
-                  0x809190                  _DMT_Calibrate
-                  0x809170                  _DMT_CalibratedCounterGet
-                  0x808e40                  _DMT_Clear
-                  0x808eac                  _DMT_CounterGet
-                  0x808e0c                  _DMT_Enable
-                  0x808dfc                  _DMT_Initialize
-                  0x808e6c                  _DMT_IsPreCleared
-                  0x808e60                  _DMT_IsWindowOpen
-                  0x808e74                  _DMT_PostEventClear
-                  0x808e28                  _DMT_PreClear
-                  0x808ea0                  _DMT_StatusGet
-                  0x808e90                  _DMT_TimeoutCounterGet
-                  0x808e98                  _DMT_WindowTimeoutCounterGet
-                  0x8093e8                  _HAL_ADC_StepIsrCallback
-                  0x8093f0                  _HAL_DMA_ErrorHandler
-                  0x8093ec                  _HAL_Initialize
-                  0x809300                  _INTERRUPT_Deinitialize
-                  0x8092ec                  _INTERRUPT_Initialize
-                  0x808fd4                  _MCAF_DiagnosticsInit
-                  0x808f7c                  _MCAF_DiagnosticsStepIsr
-                  0x808f74                  _MCAF_DiagnosticsStepMain
-                  0x80945c                  _MCAF_PIN_MANAGER_Initialize
-                  0x809284                  _MCC_CMP
-                  0x809364                  _MCC_OPA_1
-                  0x809388                  _MCC_OPA_2
-                  0x8093ac                  _MCC_OPA_3
-                  0x808b88                  _MCC_PWM
-                  0x8091bc                  _MCC_QEI
-                  0x80933c                  _MCC_TMR_PROFILE
-                  0x809314                  _MCC_TMR_TICK
-                  0x809054                  _MCC_UART
-                  0x803380                  _MCF_Init
-                  0x80322c                  _MCF_IsrStep
-                  0x8035ac                  _MCF_MainLoop
-                  0x808088                  _MCF_TestGuard
-                  0x80803c                  _MCF_TestInit
-                  0x808124                  _MCF_TestProfilingCounter
-                  0x80811c                  _MCF_TestProfilingStart
-                  0x807fe0                  _MCF_TestRestart
-                  0x8080b0                  _MCF_TestStepIsr
-                  0x8080d4                  _MCF_TestStepMain
-                  0x802ebc                  _MCF_TickStep
-                  0x80861c                  _OPA1_Deinitialize
-                  0x808604                  _OPA1_Initialize
-                  0x808748                  _OPA2_Deinitialize
-                  0x808730                  _OPA2_Initialize
-                  0x808874                  _OPA3_Deinitialize
-                  0x80885c                  _OPA3_Initialize
-                  0x808d38                  _PINS_Initialize
-                  0x8046a8                  _PWM_CommonEventCallbackRegister
-                  0x8048d8                  _PWM_CommonEventTasks
-                  0x804558                  _PWM_Deinitialize
-                  0x804694                  _PWM_GeneratorEOCEventCallbackRegister
-                  0x804838                  _PWM_GeneratorTasks
-                  0x8046b8                  _PWM_Initialize
-                  0x8084c8                  _QEI1_Deinitialize
-                  0x80847c                  _QEI1_Initialize
-                  0x808d30                  _RESET_CauseClearAll
-                  0x808cac                  _RESET_CauseGet
-                  0x808898                  _SCCP1_Timer_Deinitialize
-                  0x80892c                  _SCCP1_Timer_Initialize
-                  0x808900                  _SCCP1_Timer_InterruptPrioritySet
-                  0x8088e0                  _SCCP1_Timer_PeriodSet
-                  0x8088d0                  _SCCP1_Timer_Start
-                  0x8088d8                  _SCCP1_Timer_Stop
-                  0x80896c                  _SCCP1_Timer_Tasks
-                  0x80891c                  _SCCP1_Timer_TimeoutCallbackRegister
-                  0x809200                  _SYSTEM_Initialize
-                  0x805dd8                  _Scope_Main_GetAddress
-                  0x804e3c                  _Scope_Main_Init
-                  0x805458                  _Scope_Main_Load
-                  0x805544                  _Scope_Main_Save
-                  0x804edc                  _Scope_Main_Update
-                  0x808ed4                  _TMR1_Deinitialize
-                  0x808f20                  _TMR1_Initialize
-                  0x808ef8                  _TMR1_InterruptPrioritySet
-                  0x808ef0                  _TMR1_PeriodSet
-                  0x808ec4                  _TMR1_Start
-                  0x808ecc                  _TMR1_Stop
-                  0x808f10                  _TMR1_TimeoutCallbackRegister
-                  0x8092b8                  _TRAPS_halt_on_error
-                  0x8079b4                  _UART1_AutoBaudEventEnableGet
-                  0x8079a8                  _UART1_AutoBaudQuery
-                  0x807974                  _UART1_AutoBaudSet
-                  0x807a58                  _UART1_BRGCountGet
-                  0x807a50                  _UART1_BRGCountSet
-                  0x807ad8                  _UART1_BaudRateGet
-                  0x807a60                  _UART1_BaudRateSet
-                  0x8078a4                  _UART1_Deinitialize
-                  0x8079c0                  _UART1_ErrorGet
-                  0x807870                  _UART1_Initialize
-                  0x807914                  _UART1_IsRxReady
-                  0x807944                  _UART1_IsTxDone
-                  0x807924                  _UART1_IsTxReady
-                  0x8078c0                  _UART1_Read
-                  0x80796c                  _UART1_TransmitDisable
-                  0x807964                  _UART1_TransmitEnable
-                  0x8078f4                  _UART1_Write
-                  0x809424                  _X2C_Init
-                  0x809430                  _X2C_Update
-                  0x80837c                  _X2Cscope_Communicate
-                  0x80838c                  _X2Cscope_HookUARTFunctions
-                  0x808f84                  _X2Cscope_Init
-                  0x80829c                  _X2Cscope_Initialise
-                  0x808388                  _X2Cscope_Update
+                  0x807e44                  _ADC1_Initialize
+                  0x807f28                  _ADC1_PWMTriggerSourceSet
+                  0x8080ac                  _ADC2_Initialize
+                  0x808160                  _ADC2_PWMTriggerSourceSet
+                  0x8096b8                  _ADC_Initialize
+                  0x807768                  _CLOCK_Initialize
+                  0x808400                  _CMP3_Calibrate
+                  0x8083cc                  _CMP3_Deinitialize
+                  0x808450                  _CMP3_EventCallbackRegister
+                  0x808460                  _CMP3_Initialize
+                  0x8084a8                  _CMP3_Tasks
+                  0x808d2c                  _Common_GetAddress
+                  0x808d08                  _Common_Init
+                  0x808d10                  _Common_Load
+                  0x808d14                  _Common_Save
+                  0x808d0c                  _Common_Update
+                  0x809400                  _DMT_Calibrate
+                  0x8093e0                  _DMT_CalibratedCounterGet
+                  0x8090b0                  _DMT_Clear
+                  0x80911c                  _DMT_CounterGet
+                  0x80907c                  _DMT_Enable
+                  0x80906c                  _DMT_Initialize
+                  0x8090dc                  _DMT_IsPreCleared
+                  0x8090d0                  _DMT_IsWindowOpen
+                  0x8090e4                  _DMT_PostEventClear
+                  0x809098                  _DMT_PreClear
+                  0x809110                  _DMT_StatusGet
+                  0x809100                  _DMT_TimeoutCounterGet
+                  0x809108                  _DMT_WindowTimeoutCounterGet
+                  0x809658                  _HAL_ADC_StepIsrCallback
+                  0x809660                  _HAL_DMA_ErrorHandler
+                  0x80965c                  _HAL_Initialize
+                  0x809570                  _INTERRUPT_Deinitialize
+                  0x80955c                  _INTERRUPT_Initialize
+                  0x809244                  _MCAF_DiagnosticsInit
+                  0x8091ec                  _MCAF_DiagnosticsStepIsr
+                  0x8091e4                  _MCAF_DiagnosticsStepMain
+                  0x8096cc                  _MCAF_PIN_MANAGER_Initialize
+                  0x8094f4                  _MCC_CMP
+                  0x8095d4                  _MCC_OPA_1
+                  0x8095f8                  _MCC_OPA_2
+                  0x80961c                  _MCC_OPA_3
+                  0x808df8                  _MCC_PWM
+                  0x80942c                  _MCC_QEI
+                  0x8095ac                  _MCC_TMR_PROFILE
+                  0x809584                  _MCC_TMR_TICK
+                  0x8092c4                  _MCC_UART
+                  0x8035d0                  _MCF_Init
+                  0x80347c                  _MCF_IsrStep
+                  0x803800                  _MCF_MainLoop
+                  0x8082e4                  _MCF_TestGuard
+                  0x808298                  _MCF_TestInit
+                  0x808380                  _MCF_TestProfilingCounter
+                  0x808378                  _MCF_TestProfilingStart
+                  0x808234                  _MCF_TestRestart
+                  0x80830c                  _MCF_TestStepIsr
+                  0x808330                  _MCF_TestStepMain
+                  0x803134                  _MCF_TickStep
+                  0x808878                  _OPA1_Deinitialize
+                  0x808860                  _OPA1_Initialize
+                  0x8089a4                  _OPA2_Deinitialize
+                  0x80898c                  _OPA2_Initialize
+                  0x808ad0                  _OPA3_Deinitialize
+                  0x808ab8                  _OPA3_Initialize
+                  0x808fa8                  _PINS_Initialize
+                  0x8048fc                  _PWM_CommonEventCallbackRegister
+                  0x804b2c                  _PWM_CommonEventTasks
+                  0x8047ac                  _PWM_Deinitialize
+                  0x8048e8                  _PWM_GeneratorEOCEventCallbackRegister
+                  0x804a8c                  _PWM_GeneratorTasks
+                  0x80490c                  _PWM_Initialize
+                  0x808724                  _QEI1_Deinitialize
+                  0x8086d8                  _QEI1_Initialize
+                  0x808fa0                  _RESET_CauseClearAll
+                  0x808f1c                  _RESET_CauseGet
+                  0x808c08                  _SCCP1_Timer_Deinitialize
+                  0x808c9c                  _SCCP1_Timer_Initialize
+                  0x808c70                  _SCCP1_Timer_InterruptPrioritySet
+                  0x808c50                  _SCCP1_Timer_PeriodSet
+                  0x808c40                  _SCCP1_Timer_Start
+                  0x808c48                  _SCCP1_Timer_Stop
+                  0x808cdc                  _SCCP1_Timer_Tasks
+                  0x808c8c                  _SCCP1_Timer_TimeoutCallbackRegister
+                  0x809470                  _SYSTEM_Initialize
+                  0x80602c                  _Scope_Main_GetAddress
+                  0x805090                  _Scope_Main_Init
+                  0x8056ac                  _Scope_Main_Load
+                  0x805798                  _Scope_Main_Save
+                  0x805130                  _Scope_Main_Update
+                  0x809144                  _TMR1_Deinitialize
+                  0x809190                  _TMR1_Initialize
+                  0x809168                  _TMR1_InterruptPrioritySet
+                  0x809160                  _TMR1_PeriodSet
+                  0x809134                  _TMR1_Start
+                  0x80913c                  _TMR1_Stop
+                  0x809180                  _TMR1_TimeoutCallbackRegister
+                  0x809528                  _TRAPS_halt_on_error
+                  0x807c08                  _UART1_AutoBaudEventEnableGet
+                  0x807bfc                  _UART1_AutoBaudQuery
+                  0x807bc8                  _UART1_AutoBaudSet
+                  0x807cac                  _UART1_BRGCountGet
+                  0x807ca4                  _UART1_BRGCountSet
+                  0x807d2c                  _UART1_BaudRateGet
+                  0x807cb4                  _UART1_BaudRateSet
+                  0x807af8                  _UART1_Deinitialize
+                  0x807c14                  _UART1_ErrorGet
+                  0x807ac4                  _UART1_Initialize
+                  0x807b68                  _UART1_IsRxReady
+                  0x807b98                  _UART1_IsTxDone
+                  0x807b78                  _UART1_IsTxReady
+                  0x807b14                  _UART1_Read
+                  0x807bc0                  _UART1_TransmitDisable
+                  0x807bb8                  _UART1_TransmitEnable
+                  0x807b48                  _UART1_Write
+                  0x809694                  _X2C_Init
+                  0x8096a0                  _X2C_Update
+                  0x8085d8                  _X2Cscope_Communicate
+                  0x8085e8                  _X2Cscope_HookUARTFunctions
+                  0x8091f4                  _X2Cscope_Init
+                  0x8084f8                  _X2Cscope_Initialise
+                  0x8085e4                  _X2Cscope_Update
                   0x800afc                  __AD1CH2Interrupt
                   0x800ba8                  __DefaultInterrupt
                   0x800a9c                  __T1Interrupt
@@ -507,39 +509,39 @@ External Symbols in Program Memory (by name):
                   0x800c20                  __dtor
                   0x800004                  __ivt_0
                   0x800480                  __resetPRI
-                  0x8074e4                  _addBlockServices
-                  0x8066ec                  _addCoreServices
-                  0x807504                  _addExtendedBlockServices
-                  0x809020                  _addTableStructProtocol
-                  0x809254                  _blockFunctionTable
-                  0x8093fc                  _compilationDate
-                  0x808ae0                  _getAbsValI16
-                  0x808af8                  _getAbsValI32
-                  0x808b20                  _getAbsValI64
-                  0x808ac0                  _getAbsValI8
-                  0x808b58                  _getAbsValR32
-                  0x808b70                  _getAbsValR64
-                  0x807408                  _getBlockData
-                  0x8070f4                  _getRAMBlock
-                  0x806eac                  _initLNet
-                  0x8083a0                  _initSerial
-                  0x809130                  _initSerialGeneric
-                  0x8066c4                  _initServiceTable
-                  0x808fe0                  _initTableStruct
-                  0x8093d0                  _initVersionInfo
-                  0x80828c                  _isReceiveDataAvailableWrapper
-                  0x808294                  _isSendReadyWrapper
-                  0x809164                  _linkSerial
-                  0x809438                  _main
-                  0x809244                  _parameterIdTable
-                  0x807310                  _putBlockData
-                  0x806ed8                  _putRAMBlock
-                  0x808284                  _receiveSerialWrapper
-                  0x8066ac                  _sendError
-                  0x808278                  _sendSerialWrapper
-                  0x805ddc                  _sendSvNotAvailable
+                  0x807738                  _addBlockServices
+                  0x806940                  _addCoreServices
+                  0x807758                  _addExtendedBlockServices
+                  0x809290                  _addTableStructProtocol
+                  0x8094c4                  _blockFunctionTable
+                  0x80966c                  _compilationDate
+                  0x808d50                  _getAbsValI16
+                  0x808d68                  _getAbsValI32
+                  0x808d90                  _getAbsValI64
+                  0x808d30                  _getAbsValI8
+                  0x808dc8                  _getAbsValR32
+                  0x808de0                  _getAbsValR64
+                  0x80765c                  _getBlockData
+                  0x807348                  _getRAMBlock
+                  0x807100                  _initLNet
+                  0x8085fc                  _initSerial
+                  0x8093a0                  _initSerialGeneric
+                  0x806918                  _initServiceTable
+                  0x809250                  _initTableStruct
+                  0x809640                  _initVersionInfo
+                  0x8084e8                  _isReceiveDataAvailableWrapper
+                  0x8084f0                  _isSendReadyWrapper
+                  0x8093d4                  _linkSerial
+                  0x8096a8                  _main
+                  0x8094b4                  _parameterIdTable
+                  0x807564                  _putBlockData
+                  0x80712c                  _putRAMBlock
+                  0x8084e0                  _receiveSerialWrapper
+                  0x806900                  _sendError
+                  0x8084d4                  _sendSerialWrapper
+                  0x806030                  _sendSvNotAvailable
                   0x800c44                  _sqrtf
-                  0x809410                  _where_was_i
+                  0x809680                  _where_was_i
 
 
 #pragma config definitions maximum
@@ -1112,39 +1114,39 @@ __FWPUCB
  .comment           0x0d24         0x5c c:/program files/microchip/xc-dsc/v4.00/bin/bin/../../lib\libm-elf.a(sqrtf.AA_o)
  .comment           0x0d80         0x5c c:/program files/microchip/xc-dsc/v4.00/bin/bin/../../lib\libc99-elf.a(__errno_location.AA_o)
 
-.debug_info         0x0000      0x1dab4
+.debug_info         0x0000      0x1dfee
  *(.debug_info)
- .debug_info        0x0000       0x1837 build/default/production/mcc_generated_files/adc/src/adc1.o
- .debug_info        0x1837       0x18a0 build/default/production/mcc_generated_files/adc/src/adc2.o
- .debug_info        0x30d7        0x269 build/default/production/mcc_generated_files/adc/src/adc.o
- .debug_info        0x3340        0xdb8 build/default/production/mcc_generated_files/cmp/src/cmp3.o
- .debug_info        0x40f8        0x410 build/default/production/mcc_generated_files/motorBench/hal/hardware_access_functions.o
- .debug_info        0x4508        0x257 build/default/production/mcc_generated_files/motorBench/hal/mcaf_pin_manager.o
- .debug_info        0x475f        0x6a1 build/default/production/mcc_generated_files/motorBench/diagnostics.o
- .debug_info        0x4e00        0xcb2 build/default/production/mcc_generated_files/opa/src/opa1.o
- .debug_info        0x5ab2        0xcb2 build/default/production/mcc_generated_files/opa/src/opa2.o
- .debug_info        0x6764        0xcb2 build/default/production/mcc_generated_files/opa/src/opa3.o
- .debug_info        0x7416       0x3ba5 build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
- .debug_info        0xafbb        0xc9e build/default/production/mcc_generated_files/qei/src/qei1.o
- .debug_info        0xbc59        0x54b build/default/production/mcc_generated_files/system/src/dmt.o
- .debug_info        0xc1a4         0x26 build/default/production/mcc_generated_files/system/src/dmt_asm.o
- .debug_info        0xc1ca        0x56b build/default/production/mcc_generated_files/system/src/reset.o
- .debug_info        0xc735       0x12d5 build/default/production/mcc_generated_files/system/src/clock.o
- .debug_info        0xda0a        0x36e build/default/production/mcc_generated_files/system/src/interrupt.o
- .debug_info        0xdd78        0xa64 build/default/production/mcc_generated_files/system/src/traps.o
- .debug_info        0xe7dc         0x26 build/default/production/mcc_generated_files/system/src/where_was_i.o
- .debug_info        0xe802        0x3d6 build/default/production/mcc_generated_files/system/src/system.o
- .debug_info        0xebd8        0x60c build/default/production/mcc_generated_files/system/src/pins.o
- .debug_info        0xf1e4        0xda9 build/default/production/mcc_generated_files/timer/src/tmr1.o
- .debug_info        0xff8d        0xc86 build/default/production/mcc_generated_files/timer/src/sccp1.o
- .debug_info        0x10c13        0xfde build/default/production/mcc_generated_files/uart/src/uart1.o
- .debug_info        0x11bf1       0xa21d build/default/production/mcf/mcf.o
- .debug_info        0x1be0e        0xdb3 build/default/production/mcf/mcf_traps.o
- .debug_info        0x1cbc1        0xc82 build/default/production/mcf/mcf_test.o
- .debug_info        0x1d843        0x271 build/default/production/main.o
+ .debug_info        0x0000       0x183a build/default/production/mcc_generated_files/adc/src/adc1.o
+ .debug_info        0x183a       0x18a3 build/default/production/mcc_generated_files/adc/src/adc2.o
+ .debug_info        0x30dd        0x26c build/default/production/mcc_generated_files/adc/src/adc.o
+ .debug_info        0x3349        0xdbb build/default/production/mcc_generated_files/cmp/src/cmp3.o
+ .debug_info        0x4104        0x413 build/default/production/mcc_generated_files/motorBench/hal/hardware_access_functions.o
+ .debug_info        0x4517        0x25a build/default/production/mcc_generated_files/motorBench/hal/mcaf_pin_manager.o
+ .debug_info        0x4771        0x6a4 build/default/production/mcc_generated_files/motorBench/diagnostics.o
+ .debug_info        0x4e15        0xcb5 build/default/production/mcc_generated_files/opa/src/opa1.o
+ .debug_info        0x5aca        0xcb5 build/default/production/mcc_generated_files/opa/src/opa2.o
+ .debug_info        0x677f        0xcb5 build/default/production/mcc_generated_files/opa/src/opa3.o
+ .debug_info        0x7434       0x3ba8 build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
+ .debug_info        0xafdc        0xca1 build/default/production/mcc_generated_files/qei/src/qei1.o
+ .debug_info        0xbc7d        0x54e build/default/production/mcc_generated_files/system/src/dmt.o
+ .debug_info        0xc1cb         0x26 build/default/production/mcc_generated_files/system/src/dmt_asm.o
+ .debug_info        0xc1f1        0x56e build/default/production/mcc_generated_files/system/src/reset.o
+ .debug_info        0xc75f       0x12d8 build/default/production/mcc_generated_files/system/src/clock.o
+ .debug_info        0xda37        0x371 build/default/production/mcc_generated_files/system/src/interrupt.o
+ .debug_info        0xdda8        0xa67 build/default/production/mcc_generated_files/system/src/traps.o
+ .debug_info        0xe80f         0x26 build/default/production/mcc_generated_files/system/src/where_was_i.o
+ .debug_info        0xe835        0x3d9 build/default/production/mcc_generated_files/system/src/system.o
+ .debug_info        0xec0e        0x60f build/default/production/mcc_generated_files/system/src/pins.o
+ .debug_info        0xf21d        0xdac build/default/production/mcc_generated_files/timer/src/tmr1.o
+ .debug_info        0xffc9        0xc89 build/default/production/mcc_generated_files/timer/src/sccp1.o
+ .debug_info        0x10c52        0xfe1 build/default/production/mcc_generated_files/uart/src/uart1.o
+ .debug_info        0x11c33       0xa6d1 build/default/production/mcf/mcf.o
+ .debug_info        0x1c304        0xdb6 build/default/production/mcf/mcf_traps.o
+ .debug_info        0x1d0ba        0xcbe build/default/production/mcf/mcf_test.o
+ .debug_info        0x1dd78        0x276 build/default/production/main.o
  *(.gnu.linkonce.wi.*)
 
-.debug_abbrev       0x0000       0x2a73
+.debug_abbrev       0x0000       0x2a7f
  *(.debug_abbrev)
  .debug_abbrev      0x0000        0x18e build/default/production/mcc_generated_files/adc/src/adc1.o
  .debug_abbrev      0x018e        0x18e build/default/production/mcc_generated_files/adc/src/adc2.o
@@ -1170,44 +1172,44 @@ __FWPUCB
  .debug_abbrev      0x19f8        0x1d4 build/default/production/mcc_generated_files/timer/src/tmr1.o
  .debug_abbrev      0x1bcc        0x1c7 build/default/production/mcc_generated_files/timer/src/sccp1.o
  .debug_abbrev      0x1d93        0x25f build/default/production/mcc_generated_files/uart/src/uart1.o
- .debug_abbrev      0x1ff2        0x607 build/default/production/mcf/mcf.o
- .debug_abbrev      0x25f9        0x1ca build/default/production/mcf/mcf_traps.o
- .debug_abbrev      0x27c3        0x252 build/default/production/mcf/mcf_test.o
- .debug_abbrev      0x2a15         0x5e build/default/production/main.o
+ .debug_abbrev      0x1ff2        0x5ff build/default/production/mcf/mcf.o
+ .debug_abbrev      0x25f1        0x1ca build/default/production/mcf/mcf_traps.o
+ .debug_abbrev      0x27bb        0x252 build/default/production/mcf/mcf_test.o
+ .debug_abbrev      0x2a0d         0x72 build/default/production/main.o
 
-.debug_line         0x0000       0x7929
+.debug_line         0x0000       0x7bf3
  *(.debug_line)
- .debug_line        0x0000        0x3ae build/default/production/mcc_generated_files/adc/src/adc1.o
- .debug_line        0x03ae        0x33e build/default/production/mcc_generated_files/adc/src/adc2.o
- .debug_line        0x06ec         0x8e build/default/production/mcc_generated_files/adc/src/adc.o
- .debug_line        0x077a        0x2a2 build/default/production/mcc_generated_files/cmp/src/cmp3.o
- .debug_line        0x0a1c         0xec build/default/production/mcc_generated_files/motorBench/hal/hardware_access_functions.o
- .debug_line        0x0b08         0x68 build/default/production/mcc_generated_files/motorBench/hal/mcaf_pin_manager.o
- .debug_line        0x0b70        0x1e2 build/default/production/mcc_generated_files/motorBench/diagnostics.o
- .debug_line        0x0d52        0x25a build/default/production/mcc_generated_files/opa/src/opa1.o
- .debug_line        0x0fac        0x25a build/default/production/mcc_generated_files/opa/src/opa2.o
- .debug_line        0x1206        0x25a build/default/production/mcc_generated_files/opa/src/opa3.o
- .debug_line        0x1460       0x124c build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
- .debug_line        0x26ac        0x323 build/default/production/mcc_generated_files/qei/src/qei1.o
- .debug_line        0x29cf        0x20c build/default/production/mcc_generated_files/system/src/dmt.o
- .debug_line        0x2bdb         0x72 build/default/production/mcc_generated_files/system/src/dmt_asm.o
- .debug_line        0x2c4d        0x1e8 build/default/production/mcc_generated_files/system/src/reset.o
- .debug_line        0x2e35        0x498 build/default/production/mcc_generated_files/system/src/clock.o
- .debug_line        0x32cd          0x0 build/default/production/mcc_generated_files/system/src/config_bits.o
- .debug_line        0x32cd        0x130 build/default/production/mcc_generated_files/system/src/interrupt.o
- .debug_line        0x33fd        0x353 build/default/production/mcc_generated_files/system/src/traps.o
- .debug_line        0x3750         0x61 build/default/production/mcc_generated_files/system/src/where_was_i.o
- .debug_line        0x37b1        0x257 build/default/production/mcc_generated_files/system/src/system.o
- .debug_line        0x3a08        0x1f7 build/default/production/mcc_generated_files/system/src/pins.o
- .debug_line        0x3bff        0x277 build/default/production/mcc_generated_files/timer/src/tmr1.o
- .debug_line        0x3e76        0x2ef build/default/production/mcc_generated_files/timer/src/sccp1.o
- .debug_line        0x4165        0x3dd build/default/production/mcc_generated_files/uart/src/uart1.o
- .debug_line        0x4542       0x2cb8 build/default/production/mcf/mcf.o
- .debug_line        0x71fa        0x39d build/default/production/mcf/mcf_traps.o
- .debug_line        0x7597        0x31e build/default/production/mcf/mcf_test.o
- .debug_line        0x78b5         0x74 build/default/production/main.o
+ .debug_line        0x0000        0x3af build/default/production/mcc_generated_files/adc/src/adc1.o
+ .debug_line        0x03af        0x33f build/default/production/mcc_generated_files/adc/src/adc2.o
+ .debug_line        0x06ee         0x8e build/default/production/mcc_generated_files/adc/src/adc.o
+ .debug_line        0x077c        0x2a3 build/default/production/mcc_generated_files/cmp/src/cmp3.o
+ .debug_line        0x0a1f         0xec build/default/production/mcc_generated_files/motorBench/hal/hardware_access_functions.o
+ .debug_line        0x0b0b         0x68 build/default/production/mcc_generated_files/motorBench/hal/mcaf_pin_manager.o
+ .debug_line        0x0b73        0x1e2 build/default/production/mcc_generated_files/motorBench/diagnostics.o
+ .debug_line        0x0d55        0x25b build/default/production/mcc_generated_files/opa/src/opa1.o
+ .debug_line        0x0fb0        0x25b build/default/production/mcc_generated_files/opa/src/opa2.o
+ .debug_line        0x120b        0x25b build/default/production/mcc_generated_files/opa/src/opa3.o
+ .debug_line        0x1466       0x124d build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
+ .debug_line        0x26b3        0x324 build/default/production/mcc_generated_files/qei/src/qei1.o
+ .debug_line        0x29d7        0x20d build/default/production/mcc_generated_files/system/src/dmt.o
+ .debug_line        0x2be4         0x72 build/default/production/mcc_generated_files/system/src/dmt_asm.o
+ .debug_line        0x2c56        0x1e9 build/default/production/mcc_generated_files/system/src/reset.o
+ .debug_line        0x2e3f        0x499 build/default/production/mcc_generated_files/system/src/clock.o
+ .debug_line        0x32d8          0x0 build/default/production/mcc_generated_files/system/src/config_bits.o
+ .debug_line        0x32d8        0x131 build/default/production/mcc_generated_files/system/src/interrupt.o
+ .debug_line        0x3409        0x354 build/default/production/mcc_generated_files/system/src/traps.o
+ .debug_line        0x375d         0x61 build/default/production/mcc_generated_files/system/src/where_was_i.o
+ .debug_line        0x37be        0x257 build/default/production/mcc_generated_files/system/src/system.o
+ .debug_line        0x3a15        0x1f8 build/default/production/mcc_generated_files/system/src/pins.o
+ .debug_line        0x3c0d        0x278 build/default/production/mcc_generated_files/timer/src/tmr1.o
+ .debug_line        0x3e85        0x2f0 build/default/production/mcc_generated_files/timer/src/sccp1.o
+ .debug_line        0x4175        0x3de build/default/production/mcc_generated_files/uart/src/uart1.o
+ .debug_line        0x4553       0x2f5f build/default/production/mcf/mcf.o
+ .debug_line        0x74b2        0x39e build/default/production/mcf/mcf_traps.o
+ .debug_line        0x7850        0x32f build/default/production/mcf/mcf_test.o
+ .debug_line        0x7b7f         0x74 build/default/production/main.o
 
-.debug_frame        0x0000       0x1430
+.debug_frame        0x0000       0x1460
  *(.debug_frame)
  .debug_frame       0x0000         0xd4 build/default/production/mcc_generated_files/adc/src/adc1.o
  .debug_frame       0x00d4         0xac build/default/production/mcc_generated_files/adc/src/adc2.o
@@ -1231,12 +1233,12 @@ __FWPUCB
  .debug_frame       0x0cf8         0xec build/default/production/mcc_generated_files/timer/src/tmr1.o
  .debug_frame       0x0de4         0xc4 build/default/production/mcc_generated_files/timer/src/sccp1.o
  .debug_frame       0x0ea8        0x124 build/default/production/mcc_generated_files/uart/src/uart1.o
- .debug_frame       0x0fcc        0x350 build/default/production/mcf/mcf.o
- .debug_frame       0x131c         0x34 build/default/production/mcf/mcf_traps.o
- .debug_frame       0x1350         0xbc build/default/production/mcf/mcf_test.o
- .debug_frame       0x140c         0x24 build/default/production/main.o
+ .debug_frame       0x0fcc        0x380 build/default/production/mcf/mcf.o
+ .debug_frame       0x134c         0x34 build/default/production/mcf/mcf_traps.o
+ .debug_frame       0x1380         0xbc build/default/production/mcf/mcf_test.o
+ .debug_frame       0x143c         0x24 build/default/production/main.o
 
-.debug_str          0x0000        0x888
+.debug_str          0x0000        0x88c
  *(.debug_str)
  .debug_str         0x0000         0x75 build/default/production/mcc_generated_files/adc/src/adc1.o
  .debug_str         0x0075         0x61 build/default/production/mcc_generated_files/adc/src/adc2.o
@@ -1251,24 +1253,24 @@ __FWPUCB
  .debug_str         0x01b6        0x151 build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
  .debug_str         0x0307          0x0 build/default/production/mcc_generated_files/qei/src/qei1.o
  .debug_str         0x0307          0xe build/default/production/mcc_generated_files/system/src/dmt.o
- .debug_str         0x0315         0x57 build/default/production/mcc_generated_files/system/src/dmt_asm.o
- .debug_str         0x036c         0x17 build/default/production/mcc_generated_files/system/src/reset.o
- .debug_str         0x0383         0x4a build/default/production/mcc_generated_files/system/src/clock.o
- .debug_str         0x03cd          0x0 build/default/production/mcc_generated_files/system/src/config_bits.o
- .debug_str         0x03cd          0x0 build/default/production/mcc_generated_files/system/src/interrupt.o
- .debug_str         0x03cd          0x0 build/default/production/mcc_generated_files/system/src/traps.o
- .debug_str         0x03cd         0x5b build/default/production/mcc_generated_files/system/src/where_was_i.o
- .debug_str         0x0428         0xfc build/default/production/mcc_generated_files/system/src/system.o
- .debug_str         0x0524          0x0 build/default/production/mcc_generated_files/system/src/pins.o
- .debug_str         0x0524          0x0 build/default/production/mcc_generated_files/timer/src/tmr1.o
- .debug_str         0x0524          0x0 build/default/production/mcc_generated_files/timer/src/sccp1.o
- .debug_str         0x0524         0x12 build/default/production/mcc_generated_files/uart/src/uart1.o
- .debug_str         0x0536        0x2e5 build/default/production/mcf/mcf.o
- .debug_str         0x081b         0x33 build/default/production/mcf/mcf_traps.o
- .debug_str         0x084e         0x12 build/default/production/mcf/mcf_test.o
- .debug_str         0x0860         0x28 build/default/production/main.o
+ .debug_str         0x0315         0x59 build/default/production/mcc_generated_files/system/src/dmt_asm.o
+ .debug_str         0x036e         0x17 build/default/production/mcc_generated_files/system/src/reset.o
+ .debug_str         0x0385         0x4a build/default/production/mcc_generated_files/system/src/clock.o
+ .debug_str         0x03cf          0x0 build/default/production/mcc_generated_files/system/src/config_bits.o
+ .debug_str         0x03cf          0x0 build/default/production/mcc_generated_files/system/src/interrupt.o
+ .debug_str         0x03cf          0x0 build/default/production/mcc_generated_files/system/src/traps.o
+ .debug_str         0x03cf         0x5d build/default/production/mcc_generated_files/system/src/where_was_i.o
+ .debug_str         0x042c         0xfc build/default/production/mcc_generated_files/system/src/system.o
+ .debug_str         0x0528          0x0 build/default/production/mcc_generated_files/system/src/pins.o
+ .debug_str         0x0528          0x0 build/default/production/mcc_generated_files/timer/src/tmr1.o
+ .debug_str         0x0528          0x0 build/default/production/mcc_generated_files/timer/src/sccp1.o
+ .debug_str         0x0528         0x12 build/default/production/mcc_generated_files/uart/src/uart1.o
+ .debug_str         0x053a        0x2e5 build/default/production/mcf/mcf.o
+ .debug_str         0x081f         0x33 build/default/production/mcf/mcf_traps.o
+ .debug_str         0x0852         0x12 build/default/production/mcf/mcf_test.o
+ .debug_str         0x0864         0x28 build/default/production/main.o
 
-.debug_loc          0x0000       0x512a
+.debug_loc          0x0000       0x54a7
  *(.debug_loc)
  .debug_loc         0x0000        0x145 build/default/production/mcc_generated_files/adc/src/adc1.o
  .debug_loc         0x0145        0x12f build/default/production/mcc_generated_files/adc/src/adc2.o
@@ -1284,9 +1286,9 @@ __FWPUCB
  .debug_loc         0x16db         0x21 build/default/production/mcc_generated_files/timer/src/tmr1.o
  .debug_loc         0x16fc         0x21 build/default/production/mcc_generated_files/timer/src/sccp1.o
  .debug_loc         0x171d         0xe0 build/default/production/mcc_generated_files/uart/src/uart1.o
- .debug_loc         0x17fd       0x34ff build/default/production/mcf/mcf.o
- .debug_loc         0x4cfc        0x202 build/default/production/mcf/mcf_traps.o
- .debug_loc         0x4efe        0x22c build/default/production/mcf/mcf_test.o
+ .debug_loc         0x17fd       0x387c build/default/production/mcf/mcf.o
+ .debug_loc         0x5079        0x202 build/default/production/mcf/mcf_traps.o
+ .debug_loc         0x527b        0x22c build/default/production/mcf/mcf_test.o
 
 .debug_macinfo
  *(.debug_macinfo)
@@ -1294,7 +1296,7 @@ __FWPUCB
 .debug_pubnames
  *(.debug_pubnames)
 
-.debug_ranges       0x0000       0x1100
+.debug_ranges       0x0000       0x1230
  *(.debug_ranges)
  .debug_ranges      0x0000         0x58 build/default/production/mcc_generated_files/adc/src/adc1.o
  .debug_ranges      0x0058         0x48 build/default/production/mcc_generated_files/adc/src/adc2.o
@@ -1318,12 +1320,12 @@ __FWPUCB
  .debug_ranges      0x05c0         0x60 build/default/production/mcc_generated_files/timer/src/tmr1.o
  .debug_ranges      0x0620         0x60 build/default/production/mcc_generated_files/timer/src/sccp1.o
  .debug_ranges      0x0680         0x90 build/default/production/mcc_generated_files/uart/src/uart1.o
- .debug_ranges      0x0710        0x890 build/default/production/mcf/mcf.o
- .debug_ranges      0x0fa0         0xb8 build/default/production/mcf/mcf_traps.o
- .debug_ranges      0x1058         0x98 build/default/production/mcf/mcf_test.o
- .debug_ranges      0x10f0         0x10 build/default/production/main.o
+ .debug_ranges      0x0710        0x9c0 build/default/production/mcf/mcf.o
+ .debug_ranges      0x10d0         0xb8 build/default/production/mcf/mcf_traps.o
+ .debug_ranges      0x1188         0x98 build/default/production/mcf/mcf_test.o
+ .debug_ranges      0x1220         0x10 build/default/production/main.o
 
-.debug_aranges      0x0000        0xa88
+.debug_aranges      0x0000        0xa98
  *(.debug_aranges)
  .debug_aranges
                     0x0000         0x68 build/default/production/mcc_generated_files/adc/src/adc1.o
@@ -1374,13 +1376,13 @@ __FWPUCB
  .debug_aranges
                     0x0810         0xa0 build/default/production/mcc_generated_files/uart/src/uart1.o
  .debug_aranges
-                    0x08b0        0x130 build/default/production/mcf/mcf.o
+                    0x08b0        0x140 build/default/production/mcf/mcf.o
  .debug_aranges
-                    0x09e0         0x28 build/default/production/mcf/mcf_traps.o
+                    0x09f0         0x28 build/default/production/mcf/mcf_traps.o
  .debug_aranges
-                    0x0a08         0x60 build/default/production/mcf/mcf_test.o
+                    0x0a18         0x60 build/default/production/mcf/mcf_test.o
  .debug_aranges
-                    0x0a68         0x20 build/default/production/main.o
+                    0x0a78         0x20 build/default/production/main.o
                     0x0000                  PC = 0x0
                     0x0000                  _PC = 0x0
                     0x0000                  _PCbits = 0x0
@@ -4296,7 +4298,7 @@ __c30_signature
  __c30_signature
                     0x00f0          0x6 c:/program files/microchip/xc-dsc/v4.00/bin/bin/../../lib\libc99-elf.a(__errno_location.AA_o)
 
-.nbss               0x4000        0x2ac
+.nbss               0x4000        0x2a8
  .nbss              0x4000        0x188 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akX2CScopeWrapper.o)
                     0x4154                  _TheTableStruct
  .nbss              0x4188         0x7c mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akX2C.o)
@@ -4309,40 +4311,45 @@ __c30_signature
  .nbss              0x4298          0x8 build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
  .nbss              0x42a0          0x8 build/default/production/mcc_generated_files/system/src/dmt.o
                     0x42a0                  _calibOffset
- .nbss              0x42a8          0x4 build/default/production/mcc_generated_files/cmp/src/cmp3.o
 
-6fe46afb1ef7_0      0x42ac          0x4
- 6fe46afb1ef7_0
-                    0x42ac          0x4 build/default/production/mcc_generated_files/system/src/where_was_i.o
-                    0x42ac                  _trapSrcAddr
+.ndata              0x42a8          0x8
+ .ndata             0x42a8          0x8 build/default/production/mcf/mcf.o
 
-.nbss               0x42b0          0xc
- .nbss              0x42b0          0x4 build/default/production/mcc_generated_files/timer/src/tmr1.o
- .nbss              0x42b4          0x4 build/default/production/mcc_generated_files/timer/src/sccp1.o
- .nbss              0x42b8          0x4 build/default/production/mcc_generated_files/uart/src/uart1.o
+.nbss               0x42b0          0x4
+ .nbss              0x42b0          0x4 build/default/production/mcc_generated_files/cmp/src/cmp3.o
 
-.ndata              0x42bc          0x6
- .ndata             0x42bc          0x4 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akX2CScopeWrapper.o)
-                    0x42bc                  _TableStruct
- .ndata             0x42c0          0x2 build/default/production/mcf/mcf_traps.o
+50046afd5ce4_0      0x42b4          0x4
+ 50046afd5ce4_0
+                    0x42b4          0x4 build/default/production/mcc_generated_files/system/src/where_was_i.o
+                    0x42b4                  _trapSrcAddr
+
+.nbss               0x42b8          0xc
+ .nbss              0x42b8          0x4 build/default/production/mcc_generated_files/timer/src/tmr1.o
+ .nbss              0x42bc          0x4 build/default/production/mcc_generated_files/timer/src/sccp1.o
+ .nbss              0x42c0          0x4 build/default/production/mcc_generated_files/uart/src/uart1.o
+
+.ndata              0x42c4          0x6
+ .ndata             0x42c4          0x4 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akX2CScopeWrapper.o)
+                    0x42c4                  _TableStruct
+ .ndata             0x42c8          0x2 build/default/production/mcf/mcf_traps.o
 
 x2cscope_data_buf
-                    0x42c2       0x1324
+                    0x42ca       0x1324
  x2cscope_data_buf
-                    0x42c2       0x1324 build/default/production/mcc_generated_files/motorBench/diagnostics.o
+                    0x42ca       0x1324 build/default/production/mcc_generated_files/motorBench/diagnostics.o
 
-.bss                0x55e8        0x3d4
- .bss               0x55e8        0x3b4 build/default/production/mcf/mcf.o
-                    0x5650                  _mcf
- .bss               0x599c         0x20 build/default/production/mcc_generated_files/system/src/traps.o
+.bss                0x55f0        0x43c
+ .bss               0x55f0        0x41c build/default/production/mcf/mcf.o
+                    0x5658                  _mcf
+ .bss               0x5a0c         0x20 build/default/production/mcc_generated_files/system/src/traps.o
 
-.data               0x59bc          0x4
- .data              0x59bc          0x4 c:/program files/microchip/xc-dsc/v4.00/bin/bin/../../lib\libc99-pic30-elf.a(crt_ctor.aa.AAMeo)
-                    0x59bc                  ___dso_handle
+.data               0x5a2c          0x4
+ .data              0x5a2c          0x4 c:/program files/microchip/xc-dsc/v4.00/bin/bin/../../lib\libc99-pic30-elf.a(crt_ctor.aa.AAMeo)
+                    0x5a2c                  ___dso_handle
 
-.bss                0x59c0          0x4
- .bss               0x59c0          0x4 c:/program files/microchip/xc-dsc/v4.00/bin/bin/../../lib\libc99-elf.a(__errno_location.AA_o)
-                    0x59c0                  ___errno_val
+.bss                0x5a30          0x4
+ .bss               0x5a30          0x4 c:/program files/microchip/xc-dsc/v4.00/bin/bin/../../lib\libc99-elf.a(__errno_location.AA_o)
+                    0x5a30                  ___errno_val
 
 __ivt_0           0x800004        0x47c
  __ivt_0          0x800004        0x47c __ivt_0
@@ -4668,267 +4675,265 @@ __ivt_0           0x800004        0x47c
  .config_BKUP_WPUCA
                   0x7f3800          0x4 build/default/production/mcc_generated_files/system/src/config_bits.o
 
-.text             0x800c64       0x7d34
- .text            0x800c64       0x2970 build/default/production/mcf/mcf.o
-                  0x802ebc                  _MCF_TickStep
-                  0x80322c                  _MCF_IsrStep
-                  0x803380                  _MCF_Init
-                  0x8035ac                  _MCF_MainLoop
- .text            0x8035d4       0x1444 build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
-                  0x804558                  _PWM_Deinitialize
-                  0x804694                  _PWM_GeneratorEOCEventCallbackRegister
-                  0x8046a4                  _PWM_GeneratorEOCEventCallback
-                  0x8046a8                  _PWM_CommonEventCallbackRegister
-                  0x8046b8                  _PWM_Initialize
-                  0x804834                  _PWM_CommonEventCallback
-                  0x804838                  _PWM_GeneratorTasks
-                  0x8048d8                  _PWM_CommonEventTasks
- .text            0x804a18       0x13c4 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akScope_Main.o)
-                  0x804e3c                  _Scope_Main_Init
-                  0x804edc                  _Scope_Main_Update
-                  0x805458                  _Scope_Main_Load
-                  0x805544                  _Scope_Main_Save
-                  0x805dd8                  _Scope_Main_GetAddress
- .text            0x805ddc        0x940 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akServices.o)
-                  0x805ddc                  _sendSvNotAvailable
-                  0x8066ac                  _sendError
-                  0x8066c4                  _initServiceTable
-                  0x8066ec                  _addCoreServices
- .text            0x80671c        0x7bc mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akLNet.o)
-                  0x806eac                  _initLNet
- .text            0x806ed8        0x63c mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akBlockServicesX2C.o)
-                  0x806ed8                  _putRAMBlock
-                  0x8070f4                  _getRAMBlock
-                  0x807310                  _putBlockData
-                  0x807408                  _getBlockData
-                  0x8074e4                  _addBlockServices
-                  0x807504                  _addExtendedBlockServices
- .text            0x807514        0x35c build/default/production/mcc_generated_files/system/src/clock.o
-                  0x807514                  _CLOCK_Initialize
- .text            0x807870        0x2dc build/default/production/mcc_generated_files/uart/src/uart1.o
-                  0x807870                  _UART1_Initialize
-                  0x8078a4                  _UART1_Deinitialize
-                  0x8078c0                  _UART1_Read
-                  0x8078f4                  _UART1_Write
-                  0x807914                  _UART1_IsRxReady
-                  0x807924                  _UART1_IsTxReady
-                  0x807944                  _UART1_IsTxDone
-                  0x807964                  _UART1_TransmitEnable
-                  0x80796c                  _UART1_TransmitDisable
-                  0x807974                  _UART1_AutoBaudSet
-                  0x8079a8                  _UART1_AutoBaudQuery
-                  0x8079b4                  _UART1_AutoBaudEventEnableGet
-                  0x8079c0                  _UART1_ErrorGet
-                  0x807a50                  _UART1_BRGCountSet
-                  0x807a58                  _UART1_BRGCountGet
-                  0x807a60                  _UART1_BaudRateSet
-                  0x807ad8                  _UART1_BaudRateGet
- .text            0x807b4c        0x268 build/default/production/mcc_generated_files/adc/src/adc1.o
-                  0x807bf0                  _ADC1_Initialize
-                  0x807cd4                  _ADC1_PWMTriggerSourceSet
- .text            0x807db4        0x208 build/default/production/mcc_generated_files/adc/src/adc2.o
-                  0x807e58                  _ADC2_Initialize
-                  0x807f0c                  _ADC2_PWMTriggerSourceSet
- .text            0x807fbc        0x170 build/default/production/mcf/mcf_test.o
-                  0x807fe0                  _MCF_TestRestart
-                  0x80803c                  _MCF_TestInit
-                  0x808088                  _MCF_TestGuard
-                  0x8080b0                  _MCF_TestStepIsr
-                  0x8080d4                  _MCF_TestStepMain
-                  0x80811c                  _MCF_TestProfilingStart
-                  0x808124                  _MCF_TestProfilingCounter
- .text            0x80812c        0x14c build/default/production/mcc_generated_files/cmp/src/cmp3.o
-                  0x808170                  _CMP3_Deinitialize
-                  0x8081a4                  _CMP3_Calibrate
-                  0x8081f4                  _CMP3_EventCallbackRegister
-                  0x808204                  _CMP3_Initialize
-                  0x808248                  _CMP3_EventCallback
-                  0x80824c                  _CMP3_Tasks
- .text            0x808278        0x14c mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akX2CScopeWrapper.o)
-                  0x808278                  _sendSerialWrapper
-                  0x808284                  _receiveSerialWrapper
-                  0x80828c                  _isReceiveDataAvailableWrapper
-                  0x808294                  _isSendReadyWrapper
-                  0x80829c                  _X2Cscope_Initialise
-                  0x80837c                  _X2Cscope_Communicate
-                  0x808388                  _X2Cscope_Update
-                  0x80838c                  _X2Cscope_HookUARTFunctions
-                  0x8083a0                  _initSerial
- .text            0x8083c4        0x140 build/default/production/mcc_generated_files/qei/src/qei1.o
-                  0x80847c                  _QEI1_Initialize
-                  0x8084c8                  _QEI1_Deinitialize
- .text            0x808504        0x12c build/default/production/mcc_generated_files/opa/src/opa1.o
-                  0x808604                  _OPA1_Initialize
-                  0x80861c                  _OPA1_Deinitialize
- .text            0x808630        0x12c build/default/production/mcc_generated_files/opa/src/opa2.o
-                  0x808730                  _OPA2_Initialize
-                  0x808748                  _OPA2_Deinitialize
- .text            0x80875c        0x12c build/default/production/mcc_generated_files/opa/src/opa3.o
-                  0x80885c                  _OPA3_Initialize
-                  0x808874                  _OPA3_Deinitialize
- .text            0x808888        0x110 build/default/production/mcc_generated_files/timer/src/sccp1.o
-                  0x808898                  _SCCP1_Timer_Deinitialize
-                  0x8088d0                  _SCCP1_Timer_Start
-                  0x8088d8                  _SCCP1_Timer_Stop
-                  0x8088e0                  _SCCP1_Timer_PeriodSet
-                  0x808900                  _SCCP1_Timer_InterruptPrioritySet
-                  0x80891c                  _SCCP1_Timer_TimeoutCallbackRegister
-                  0x80892c                  _SCCP1_Timer_Initialize
-                  0x808968                  _SCCP1_TimeoutCallback
-                  0x80896c                  _SCCP1_Timer_Tasks
+.text             0x800c64       0x7e80
+ .text            0x800c64       0x2bc4 build/default/production/mcf/mcf.o
+                  0x803134                  _MCF_TickStep
+                  0x80347c                  _MCF_IsrStep
+                  0x8035d0                  _MCF_Init
+                  0x803800                  _MCF_MainLoop
+ .text            0x803828       0x1444 build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
+                  0x8047ac                  _PWM_Deinitialize
+                  0x8048e8                  _PWM_GeneratorEOCEventCallbackRegister
+                  0x8048f8                  _PWM_GeneratorEOCEventCallback
+                  0x8048fc                  _PWM_CommonEventCallbackRegister
+                  0x80490c                  _PWM_Initialize
+                  0x804a88                  _PWM_CommonEventCallback
+                  0x804a8c                  _PWM_GeneratorTasks
+                  0x804b2c                  _PWM_CommonEventTasks
+ .text            0x804c6c       0x13c4 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akScope_Main.o)
+                  0x805090                  _Scope_Main_Init
+                  0x805130                  _Scope_Main_Update
+                  0x8056ac                  _Scope_Main_Load
+                  0x805798                  _Scope_Main_Save
+                  0x80602c                  _Scope_Main_GetAddress
+ .text            0x806030        0x940 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akServices.o)
+                  0x806030                  _sendSvNotAvailable
+                  0x806900                  _sendError
+                  0x806918                  _initServiceTable
+                  0x806940                  _addCoreServices
+ .text            0x806970        0x7bc mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akLNet.o)
+                  0x807100                  _initLNet
+ .text            0x80712c        0x63c mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akBlockServicesX2C.o)
+                  0x80712c                  _putRAMBlock
+                  0x807348                  _getRAMBlock
+                  0x807564                  _putBlockData
+                  0x80765c                  _getBlockData
+                  0x807738                  _addBlockServices
+                  0x807758                  _addExtendedBlockServices
+ .text            0x807768        0x35c build/default/production/mcc_generated_files/system/src/clock.o
+                  0x807768                  _CLOCK_Initialize
+ .text            0x807ac4        0x2dc build/default/production/mcc_generated_files/uart/src/uart1.o
+                  0x807ac4                  _UART1_Initialize
+                  0x807af8                  _UART1_Deinitialize
+                  0x807b14                  _UART1_Read
+                  0x807b48                  _UART1_Write
+                  0x807b68                  _UART1_IsRxReady
+                  0x807b78                  _UART1_IsTxReady
+                  0x807b98                  _UART1_IsTxDone
+                  0x807bb8                  _UART1_TransmitEnable
+                  0x807bc0                  _UART1_TransmitDisable
+                  0x807bc8                  _UART1_AutoBaudSet
+                  0x807bfc                  _UART1_AutoBaudQuery
+                  0x807c08                  _UART1_AutoBaudEventEnableGet
+                  0x807c14                  _UART1_ErrorGet
+                  0x807ca4                  _UART1_BRGCountSet
+                  0x807cac                  _UART1_BRGCountGet
+                  0x807cb4                  _UART1_BaudRateSet
+                  0x807d2c                  _UART1_BaudRateGet
+ .text            0x807da0        0x268 build/default/production/mcc_generated_files/adc/src/adc1.o
+                  0x807e44                  _ADC1_Initialize
+                  0x807f28                  _ADC1_PWMTriggerSourceSet
+ .text            0x808008        0x208 build/default/production/mcc_generated_files/adc/src/adc2.o
+                  0x8080ac                  _ADC2_Initialize
+                  0x808160                  _ADC2_PWMTriggerSourceSet
+ .text            0x808210        0x178 build/default/production/mcf/mcf_test.o
+                  0x808234                  _MCF_TestRestart
+                  0x808298                  _MCF_TestInit
+                  0x8082e4                  _MCF_TestGuard
+                  0x80830c                  _MCF_TestStepIsr
+                  0x808330                  _MCF_TestStepMain
+                  0x808378                  _MCF_TestProfilingStart
+                  0x808380                  _MCF_TestProfilingCounter
+ .text            0x808388        0x14c build/default/production/mcc_generated_files/cmp/src/cmp3.o
+                  0x8083cc                  _CMP3_Deinitialize
+                  0x808400                  _CMP3_Calibrate
+                  0x808450                  _CMP3_EventCallbackRegister
+                  0x808460                  _CMP3_Initialize
+                  0x8084a4                  _CMP3_EventCallback
+                  0x8084a8                  _CMP3_Tasks
+ .text            0x8084d4        0x14c mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akX2CScopeWrapper.o)
+                  0x8084d4                  _sendSerialWrapper
+                  0x8084e0                  _receiveSerialWrapper
+                  0x8084e8                  _isReceiveDataAvailableWrapper
+                  0x8084f0                  _isSendReadyWrapper
+                  0x8084f8                  _X2Cscope_Initialise
+                  0x8085d8                  _X2Cscope_Communicate
+                  0x8085e4                  _X2Cscope_Update
+                  0x8085e8                  _X2Cscope_HookUARTFunctions
+                  0x8085fc                  _initSerial
+ .text            0x808620        0x140 build/default/production/mcc_generated_files/qei/src/qei1.o
+                  0x8086d8                  _QEI1_Initialize
+                  0x808724                  _QEI1_Deinitialize
+ .text            0x808760        0x12c build/default/production/mcc_generated_files/opa/src/opa1.o
+                  0x808860                  _OPA1_Initialize
+                  0x808878                  _OPA1_Deinitialize
+ .text            0x80888c        0x12c build/default/production/mcc_generated_files/opa/src/opa2.o
+                  0x80898c                  _OPA2_Initialize
+                  0x8089a4                  _OPA2_Deinitialize
+ .text            0x8089b8        0x12c build/default/production/mcc_generated_files/opa/src/opa3.o
+                  0x808ab8                  _OPA3_Initialize
+                  0x808ad0                  _OPA3_Deinitialize
 
-.dinit            0x808998        0x100
- .dinit           0x808998        0x100 data_init
+.dinit            0x808ae4        0x114
+ .dinit           0x808ae4        0x114 data_init
 
-.text             0x808a98         0xf0
- .text            0x808a98         0xf0 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akCommonFcts.o)
-                  0x808a98                  _Common_Init
-                  0x808a9c                  _Common_Update
-                  0x808aa0                  _Common_Load
-                  0x808aa4                  _Common_Save
-                  0x808abc                  _Common_GetAddress
-                  0x808ac0                  _getAbsValI8
-                  0x808ae0                  _getAbsValI16
-                  0x808af8                  _getAbsValI32
-                  0x808b20                  _getAbsValI64
-                  0x808b58                  _getAbsValR32
-                  0x808b70                  _getAbsValR64
+.text             0x808bf8        0x200
+ .text            0x808bf8        0x110 build/default/production/mcc_generated_files/timer/src/sccp1.o
+                  0x808c08                  _SCCP1_Timer_Deinitialize
+                  0x808c40                  _SCCP1_Timer_Start
+                  0x808c48                  _SCCP1_Timer_Stop
+                  0x808c50                  _SCCP1_Timer_PeriodSet
+                  0x808c70                  _SCCP1_Timer_InterruptPrioritySet
+                  0x808c8c                  _SCCP1_Timer_TimeoutCallbackRegister
+                  0x808c9c                  _SCCP1_Timer_Initialize
+                  0x808cd8                  _SCCP1_TimeoutCallback
+                  0x808cdc                  _SCCP1_Timer_Tasks
+ .text            0x808d08         0xf0 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akCommonFcts.o)
+                  0x808d08                  _Common_Init
+                  0x808d0c                  _Common_Update
+                  0x808d10                  _Common_Load
+                  0x808d14                  _Common_Save
+                  0x808d2c                  _Common_GetAddress
+                  0x808d30                  _getAbsValI8
+                  0x808d50                  _getAbsValI16
+                  0x808d68                  _getAbsValI32
+                  0x808d90                  _getAbsValI64
+                  0x808dc8                  _getAbsValR32
+                  0x808de0                  _getAbsValR64
 
-bddc6afb1ef7_0    0x808b88         0xe0
- bddc6afb1ef7_0
-                  0x808b88         0xe0 build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
-                  0x808b88                  _MCC_PWM
+5a646afd5ce4_0    0x808df8         0xe0
+ 5a646afd5ce4_0
+                  0x808df8         0xe0 build/default/production/mcc_generated_files/pwm_hs/src/pwm.o
+                  0x808df8                  _MCC_PWM
 
-.text             0x808c68        0x3ec
- .text            0x808c68         0xd0 build/default/production/mcc_generated_files/system/src/reset.o
-                  0x808cac                  _RESET_CauseGet
-                  0x808cb4                  _RESET_CauseHandler
-                  0x808d30                  _RESET_CauseClearAll
- .text            0x808d38         0xc4 build/default/production/mcc_generated_files/system/src/pins.o
-                  0x808d38                  _PINS_Initialize
- .text            0x808dfc         0xb8 build/default/production/mcc_generated_files/system/src/dmt.o
-                  0x808dfc                  _DMT_Initialize
-                  0x808e0c                  _DMT_Enable
-                  0x808e28                  _DMT_PreClear
-                  0x808e40                  _DMT_Clear
-                  0x808e60                  _DMT_IsWindowOpen
-                  0x808e6c                  _DMT_IsPreCleared
-                  0x808e74                  _DMT_PostEventClear
-                  0x808e90                  _DMT_TimeoutCounterGet
-                  0x808e98                  _DMT_WindowTimeoutCounterGet
-                  0x808ea0                  _DMT_StatusGet
-                  0x808eac                  _DMT_CounterGet
- .text            0x808eb4         0xa0 build/default/production/mcc_generated_files/timer/src/tmr1.o
-                  0x808ec4                  _TMR1_Start
-                  0x808ecc                  _TMR1_Stop
-                  0x808ed4                  _TMR1_Deinitialize
-                  0x808ef0                  _TMR1_PeriodSet
-                  0x808ef8                  _TMR1_InterruptPrioritySet
-                  0x808f10                  _TMR1_TimeoutCallbackRegister
-                  0x808f20                  _TMR1_Initialize
-                  0x808f50                  _TMR1_TimeoutCallback
- .text            0x808f54         0x8c build/default/production/mcc_generated_files/motorBench/diagnostics.o
-                  0x808f74                  _MCAF_DiagnosticsStepMain
-                  0x808f7c                  _MCAF_DiagnosticsStepIsr
-                  0x808f84                  _X2Cscope_Init
-                  0x808fd4                  _MCAF_DiagnosticsInit
- .text            0x808fe0         0x74 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akTableStruct.o)
-                  0x808fe0                  _initTableStruct
-                  0x809020                  _addTableStructProtocol
+.text             0x808ed8        0x3ec
+ .text            0x808ed8         0xd0 build/default/production/mcc_generated_files/system/src/reset.o
+                  0x808f1c                  _RESET_CauseGet
+                  0x808f24                  _RESET_CauseHandler
+                  0x808fa0                  _RESET_CauseClearAll
+ .text            0x808fa8         0xc4 build/default/production/mcc_generated_files/system/src/pins.o
+                  0x808fa8                  _PINS_Initialize
+ .text            0x80906c         0xb8 build/default/production/mcc_generated_files/system/src/dmt.o
+                  0x80906c                  _DMT_Initialize
+                  0x80907c                  _DMT_Enable
+                  0x809098                  _DMT_PreClear
+                  0x8090b0                  _DMT_Clear
+                  0x8090d0                  _DMT_IsWindowOpen
+                  0x8090dc                  _DMT_IsPreCleared
+                  0x8090e4                  _DMT_PostEventClear
+                  0x809100                  _DMT_TimeoutCounterGet
+                  0x809108                  _DMT_WindowTimeoutCounterGet
+                  0x809110                  _DMT_StatusGet
+                  0x80911c                  _DMT_CounterGet
+ .text            0x809124         0xa0 build/default/production/mcc_generated_files/timer/src/tmr1.o
+                  0x809134                  _TMR1_Start
+                  0x80913c                  _TMR1_Stop
+                  0x809144                  _TMR1_Deinitialize
+                  0x809160                  _TMR1_PeriodSet
+                  0x809168                  _TMR1_InterruptPrioritySet
+                  0x809180                  _TMR1_TimeoutCallbackRegister
+                  0x809190                  _TMR1_Initialize
+                  0x8091c0                  _TMR1_TimeoutCallback
+ .text            0x8091c4         0x8c build/default/production/mcc_generated_files/motorBench/diagnostics.o
+                  0x8091e4                  _MCAF_DiagnosticsStepMain
+                  0x8091ec                  _MCAF_DiagnosticsStepIsr
+                  0x8091f4                  _X2Cscope_Init
+                  0x809244                  _MCAF_DiagnosticsInit
+ .text            0x809250         0x74 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akTableStruct.o)
+                  0x809250                  _initTableStruct
+                  0x809290                  _addTableStructProtocol
 
-b9e86afb1ef7_0    0x809054         0x64
- b9e86afb1ef7_0
-                  0x809054         0x64 build/default/production/mcc_generated_files/uart/src/uart1.o
-                  0x809054                  _MCC_UART
+9d686afd5ce5_0    0x8092c4         0x64
+ 9d686afd5ce5_0
+                  0x8092c4         0x64 build/default/production/mcc_generated_files/uart/src/uart1.o
+                  0x8092c4                  _MCC_UART
 
-9e386afc7cbb_0    0x8090b8         0x60
- 9e386afc7cbb_0
-                  0x8090b8         0x60 build/default/production/mcf/mcf.o
+52346afd985a_0    0x809328         0x60
+ 52346afd985a_0
+                  0x809328         0x60 build/default/production/mcf/mcf.o
 
-.text             0x809118         0xa4
- .text            0x809118         0x54 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akSerialGeneric.o)
-                  0x809130                  _initSerialGeneric
-                  0x809164                  _linkSerial
- .text            0x80916c         0x50 build/default/production/mcc_generated_files/system/src/dmt_asm.o
-                  0x809170                  _DMT_CalibratedCounterGet
-                  0x809190                  _DMT_Calibrate
+.text             0x809388         0xa4
+ .text            0x809388         0x54 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akSerialGeneric.o)
+                  0x8093a0                  _initSerialGeneric
+                  0x8093d4                  _linkSerial
+ .text            0x8093dc         0x50 build/default/production/mcc_generated_files/system/src/dmt_asm.o
+                  0x8093e0                  _DMT_CalibratedCounterGet
+                  0x809400                  _DMT_Calibrate
 
-9c446afb1ef7_0    0x8091bc         0x44
- 9c446afb1ef7_0
-                  0x8091bc         0x44 build/default/production/mcc_generated_files/qei/src/qei1.o
-                  0x8091bc                  _MCC_QEI
+42946afd5ce4_0    0x80942c         0x44
+ 42946afd5ce4_0
+                  0x80942c         0x44 build/default/production/mcc_generated_files/qei/src/qei1.o
+                  0x80942c                  _MCC_QEI
 
-.text             0x809200         0x44
- .text            0x809200         0x44 build/default/production/mcc_generated_files/system/src/system.o
-                  0x809200                  _SYSTEM_Initialize
+.text             0x809470         0x44
+ .text            0x809470         0x44 build/default/production/mcc_generated_files/system/src/system.o
+                  0x809470                  _SYSTEM_Initialize
 
 C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1
-                  0x809244         0x40
+                  0x8094b4         0x40
  C:\Users\M18034\AppData\Local\Temp\cc1dEwcG.s.scn1
-                  0x809244         0x40 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akX2C.o)
-                  0x809244                  _parameterIdTable
-                  0x809254                  _blockFunctionTable
+                  0x8094b4         0x40 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akX2C.o)
+                  0x8094b4                  _parameterIdTable
+                  0x8094c4                  _blockFunctionTable
 
-b07c6afc3f28_0    0x809284         0x34
- b07c6afc3f28_0
-                  0x809284         0x34 build/default/production/mcc_generated_files/cmp/src/cmp3.o
-                  0x809284                  _MCC_CMP
+b506afd5ce4_0     0x8094f4         0x34
+ b506afd5ce4_0    0x8094f4         0x34 build/default/production/mcc_generated_files/cmp/src/cmp3.o
+                  0x8094f4                  _MCC_CMP
 
-.text             0x8092b8         0x5c
- .text            0x8092b8         0x34 build/default/production/mcf/mcf_traps.o
-                  0x8092b8                  _TRAPS_halt_on_error
- .text            0x8092ec         0x28 build/default/production/mcc_generated_files/system/src/interrupt.o
-                  0x8092ec                  _INTERRUPT_Initialize
-                  0x809300                  _INTERRUPT_Deinitialize
+.text             0x809528         0x5c
+ .text            0x809528         0x34 build/default/production/mcf/mcf_traps.o
+                  0x809528                  _TRAPS_halt_on_error
+ .text            0x80955c         0x28 build/default/production/mcc_generated_files/system/src/interrupt.o
+                  0x80955c                  _INTERRUPT_Initialize
+                  0x809570                  _INTERRUPT_Deinitialize
 
-7db06afb1ef7_0    0x809314         0x28
- 7db06afb1ef7_0
-                  0x809314         0x28 build/default/production/mcc_generated_files/timer/src/tmr1.o
-                  0x809314                  _MCC_TMR_TICK
+40506afd5ce5_0    0x809584         0x28
+ 40506afd5ce5_0
+                  0x809584         0x28 build/default/production/mcc_generated_files/timer/src/tmr1.o
+                  0x809584                  _MCC_TMR_TICK
 
-17e86afb1ef7_0    0x80933c         0x28
- 17e86afb1ef7_0
-                  0x80933c         0x28 build/default/production/mcc_generated_files/timer/src/sccp1.o
-                  0x80933c                  _MCC_TMR_PROFILE
+a83c6afd5ce5_0    0x8095ac         0x28
+ a83c6afd5ce5_0
+                  0x8095ac         0x28 build/default/production/mcc_generated_files/timer/src/sccp1.o
+                  0x8095ac                  _MCC_TMR_PROFILE
 
-11cc6afb1ef6_0    0x809364         0x24
- 11cc6afb1ef6_0
-                  0x809364         0x24 build/default/production/mcc_generated_files/opa/src/opa1.o
-                  0x809364                  _MCC_OPA_1
+59986afd5ce4_0    0x8095d4         0x24
+ 59986afd5ce4_0
+                  0x8095d4         0x24 build/default/production/mcc_generated_files/opa/src/opa1.o
+                  0x8095d4                  _MCC_OPA_1
 
-3b106afb1ef7_0    0x809388         0x24
- 3b106afb1ef7_0
-                  0x809388         0x24 build/default/production/mcc_generated_files/opa/src/opa2.o
-                  0x809388                  _MCC_OPA_2
+90446afd5ce4_0    0x8095f8         0x24
+ 90446afd5ce4_0
+                  0x8095f8         0x24 build/default/production/mcc_generated_files/opa/src/opa2.o
+                  0x8095f8                  _MCC_OPA_2
 
-9ffc6afb1ef7_0    0x8093ac         0x24
- 9ffc6afb1ef7_0
-                  0x8093ac         0x24 build/default/production/mcc_generated_files/opa/src/opa3.o
-                  0x8093ac                  _MCC_OPA_3
+3e3c6afd5ce4_0    0x80961c         0x24
+ 3e3c6afd5ce4_0
+                  0x80961c         0x24 build/default/production/mcc_generated_files/opa/src/opa3.o
+                  0x80961c                  _MCC_OPA_3
 
-.text             0x8093d0         0x2c
- .text            0x8093d0         0x18 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akVersionInfo.o)
-                  0x8093d0                  _initVersionInfo
- .text            0x8093e8         0x14 build/default/production/mcc_generated_files/motorBench/hal/hardware_access_functions.o
-                  0x8093e8                  _HAL_ADC_StepIsrCallback
-                  0x8093ec                  _HAL_Initialize
-                  0x8093f0                  _HAL_DMA_ErrorHandler
+.text             0x809640         0x2c
+ .text            0x809640         0x18 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akVersionInfo.o)
+                  0x809640                  _initVersionInfo
+ .text            0x809658         0x14 build/default/production/mcc_generated_files/motorBench/hal/hardware_access_functions.o
+                  0x809658                  _HAL_ADC_StepIsrCallback
+                  0x80965c                  _HAL_Initialize
+                  0x809660                  _HAL_DMA_ErrorHandler
 
-1c706afb1ef6_0    0x8093fc         0x14
- 1c706afb1ef6_0
-                  0x8093fc         0x14 build/default/production/mcc_generated_files/motorBench/diagnostics.o
-                  0x8093fc                  _compilationDate
+cf86afd5ce4_0     0x80966c         0x14
+ cf86afd5ce4_0    0x80966c         0x14 build/default/production/mcc_generated_files/motorBench/diagnostics.o
+                  0x80966c                  _compilationDate
 
-.text             0x809410         0x50
- .text            0x809410         0x14 build/default/production/mcc_generated_files/system/src/where_was_i.o
-                  0x809410                  _where_was_i
- .text            0x809424         0x14 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akX2C.o)
-                  0x809424                  _X2C_Init
-                  0x809430                  _X2C_Update
- .text            0x809438         0x10 build/default/production/main.o
-                  0x809438                  _main
- .text            0x809448          0xc build/default/production/mcc_generated_files/adc/src/adc.o
-                  0x809448                  _ADC_Initialize
- .text            0x809454          0x8 build/default/production/mcc_generated_files/system/src/traps.o
- .text            0x80945c          0x4 build/default/production/mcc_generated_files/motorBench/hal/mcaf_pin_manager.o
-                  0x80945c                  _MCAF_PIN_MANAGER_Initialize
+.text             0x809680         0x50
+ .text            0x809680         0x14 build/default/production/mcc_generated_files/system/src/where_was_i.o
+                  0x809680                  _where_was_i
+ .text            0x809694         0x14 mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a(generic-32dsp-akX2C.o)
+                  0x809694                  _X2C_Init
+                  0x8096a0                  _X2C_Update
+ .text            0x8096a8         0x10 build/default/production/main.o
+                  0x8096a8                  _main
+ .text            0x8096b8          0xc build/default/production/mcc_generated_files/adc/src/adc.o
+                  0x8096b8                  _ADC_Initialize
+ .text            0x8096c4          0x8 build/default/production/mcc_generated_files/system/src/traps.o
+ .text            0x8096cc          0x4 build/default/production/mcc_generated_files/motorBench/hal/mcaf_pin_manager.o
+                  0x8096cc                  _MCAF_PIN_MANAGER_Initialize

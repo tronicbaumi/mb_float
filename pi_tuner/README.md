@@ -3,7 +3,11 @@
 A desktop tool (PyQt5 + pyX2Cscope) that measures the motor and tunes the **floating-point MCAF firmware**
 (`mb_float.X`, dsPIC33AK128MC106 on the **MCLV-48V-300W** board, ACT57BLF02 motor at 24 V) over the X2Cscope UART:
 
-* **motor parameters** - phase resistance, Ld / Lq, BEMF constant, inertia, friction and damping
+* **motor parameters** - phase resistance, Ld / Lq, BEMF constant, inertia, friction and damping - of **any** motor the
+  board can drive: nothing but pole pairs and rated current has to be known, the firmware does not have to be built
+  for the motor (on the board: a 3110 900 kV drone motor with 60 mohm / 5 ... 10 uH / 0.88 mV*s and an industrial
+  outrunner with 0.1 ohm / 110 ... 160 uH / 6 mV*s; in the simulator up to a servo with 9 mH and 60 mV*s, see
+  [wide parameter range](#motor-identification-over-a-wide-parameter-range))
 * **current controllers** (Id, Iq PI)
 * **speed controller** (speed PI)
 * **sensorless estimator** (flux linkage, PLL filter poles, Rs / L0 model)
@@ -42,7 +46,7 @@ The tuned values are written to the controller RAM and can be transferred into t
 3. Port `COM3` (the PKoB4 virtual COM port) and the ELF are preset; leave *Simulation* unchecked and press **Connect**.
    The status line turns green: `state STOPPED   Vdc 24.0 V`.
 4. Check the **Motor data** (rated voltage, rated peak current, rated speed, pole pairs).
-5. On the **Turnkey** tab press **Run turnkey tuning** and wait about 5-6 minutes.
+5. On the **Turnkey** tab press **Run turnkey tuning** and wait about 3 minutes.
 6. Look at the before / after table. To keep the values after a reset: **Write results into the firmware source...**,
    then **Build firmware** and program the new hex.
 
@@ -92,9 +96,13 @@ The strip at the top of the window is the same on every tab.
 | **Connect / Disconnect** | Connects, checks the firmware, reads all gains and estimator parameters into the GUI. Disconnect (and closing the window) applies the safe state first |
 | **Status line** | Firmware state, DC bus voltage and the active faults in plain text (overcurrent, overvoltage, undervoltage, hardware fault, calibration, stall, overspeed), refreshed every second; red on a fault |
 
-**Motor data (nameplate)** - rated DC voltage, rated *peak* current, rated speed and pole pairs. They size the test
-signals (perturbation amplitude, d-axis holding current, test speeds), the current abort limit
+**Motor data (nameplate)** - rated DC voltage, rated *peak* current, rated speed, pole pairs and (optional) Kv. They size the test
+signals (perturbation amplitude, d-axis holding current, drag current), the current abort limit
 (`min(9 A, 1.2 x rated + 0.5 A)`) and a first nameplate guess of R, L and safe gains shown in grey below the fields.
+The **rated speed is the highest speed** the measurement and the tuning run the motor at (further limited by the bus
+voltage - back-EMF at most 75 % of the voltage limit - and by 1 kHz electrical). **Pole pairs** cannot be measured
+electrically; they only convert electrical to mechanical speed (rpm, inertia, torque constant). **Kv** is only used for a
+plausibility check: the log shows which pole-pair number the measured back-EMF constant corresponds to.
 
 Settings (motor data, targets, port, ELF) are saved to `pi_tuner_settings.json` when you connect and when you close the window.
 
@@ -161,7 +169,7 @@ STOP, the run ends, the motor is stopped and **all controller and estimator valu
 the run**. The measured motor data stays on the screen. Stages 2 and 5 are *skipped* (not failed) on firmware without
 run-time estimator parameters.
 
-Duration: about 5-6 minutes on the board (the measurement alone about 3 minutes), about 70 s in the simulator.
+Duration: about 2.5-4 minutes on the board (the measurement alone about 1.5-2 minutes), about 70 s in the simulator.
 Speeds and repeats of the measurement are taken from the *Motor identification* tab, the test speed and step size of
 the speed tuning from the *Speed loop* tab.
 
@@ -169,21 +177,27 @@ the speed tuning from the *Speed loop* tab.
 
 ![Motor identification tab](docs/img/tab_1.png)
 
-Measures the motor with the board itself (wye winding assumed: phase-to-phase = 2 x line-to-neutral).
+Measures the motor with the board itself (wye winding assumed: phase-to-phase = 2 x line-to-neutral). Nothing but pole
+pairs and rated current has to be known, and the firmware may be configured for a completely different motor: the
+current loops start with gains that are stable for any winding, the back-EMF is measured without the sensorless
+estimator, and before anything runs sensorless the firmware is set up for the measured motor (estimator model,
+I-f startup, speed range, estimator thresholds, first speed PI - see
+[wide parameter range](#motor-identification-over-a-wide-parameter-range)). Afterwards the current PI, speed PI and
+estimator in the target are set up for the measured motor (the other tabs show the values).
 
 | Control | Meaning |
 |---|---|
 | **Repeats per measurement** | Captures per item (mean and spread are reported). Default 3 |
-| **Speeds [rpm]** | 3-5 speeds between 120 (3 % of nominal) and 2000 rpm; the first three are used for the BEMF constant, all for friction |
-| **R and L (rotor locked)** | d-axis current steps with the rotor held by a d current; R and Ld from the d axis, Lq from q-axis pulses |
-| **BEMF constant** | back-EMF amplitude divided by its independently measured rotation rate at three speeds |
+| **Speeds [rpm]** | `auto` (default): chosen from the measured motor - back-EMF at 25 / 40 / 55 % of the voltage limit, friction at 20 ... 80 % of the speed range. Or a list of at least three speeds; the first three are used for the BEMF constant, all for friction |
+| **R and L (rotor locked)** | DC current ramp for R (dead-time drop modelled), then d-axis current steps with the rotor held by a d current; Ld from the d axis, Lq from q-axis pulses |
+| **BEMF constant** | rotor dragged by a rotating current (I-f), then zero current: the coasting voltage *is* the back-EMF; its rotation rate is the true speed |
 | **Friction and damping** | steady unloaded iq at each speed: `Kt*iq = Tf + B*w` (outlier speeds are rejected) |
 | **Inertia** | torque gain from speed steps: `J = 1.5 p^2 flux / a` |
-| **Cogging test speed / averaging time** | speed (default 300 rpm) and averaging time (8 s) of the cogging measurement |
+| **Cogging test speed / averaging time** | speed (`auto`: 1.5 x the minimum speed, at least 8 % of the speed range) and averaging time (8 s) of the cogging measurement |
 | **Cogging torque (about 1 minute)** | speed-synchronous torque ripple (cogging, current-offset ripple) as 12 harmonics of the electrical angle, plus the compensation table (see below) |
 | **Compensation: ON / OFF** | live switch of the cogging compensation on the running target (`mcf.cog.gain` = 1 / 0) |
 | **Compare with / without compensation** | runs the motor at the cogging speed and measures the speed ripple with the table off and on (the identified table, or the one in the target) |
-| **Measure all (about 3 minutes)** | all of the above |
+| **Measure all (about 2 minutes)** | R / L, BEMF constant, inertia, friction (in this order; cogging separately) |
 | **Apply to the other tabs** | copies R, Ld, Lq to the current-loop plant model and Rs, L0, flux to the estimator fields (*not* written to the board) |
 | **Save report...** | CSV table plus a JSON file with the raw SI values |
 | **Clear results** | empties the table |
@@ -269,7 +283,9 @@ All values are written to RAM. To make them permanent:
 
 1. **Update firmware source...** (top strip) or **Write results into the firmware source...** (turnkey tab).
    The GUI reads the current values back from the board and shows a table of all macros (current PI d/q, speed PI,
-   estimator Rs / L0 / Ke / filter poles, Ld / Lq) with the old value in `mcf_config.h`, the new value and a diff preview.
+   estimator Rs / L0 / Ke / filter poles, Ld / Lq, and the motor setup of a measured motor: pole pairs, speed range,
+   I-f startup, estimator thresholds - see [wide parameter range](#motor-identification-over-a-wide-parameter-range))
+   with the old value in `mcf_config.h`, the new value and a diff preview.
    Tick the ones you want and apply. Only the value of the existing `#define` changes; a timestamped backup goes to
    `pi_tuner/backups/`, every change is logged in `pi_tuner/firmware_updates.log`.
 2. **Build firmware** runs the MPLAB X `make` for `mb_float.X` (log line *build OK* or the first errors).
@@ -295,17 +311,21 @@ test: `python test_gui_export_sim.py`.
 
 The tool enforces its own limits (`SafetyLimits` in `pi_tuner_core.py`), independent of the firmware protection:
 
-* **Write allow-list with ranges** - e.g. perturbation <= 2 A, d bias <= 3 A, current Kp <= 2 V/A, Ki <= 20000 V/A/s,
-  speed Kp <= 0.5, test speeds 1000-1500 rpm (friction map up to 2000 rpm). Anything else is refused.
+* **Write allow-list with ranges** - e.g. perturbation <= 3 A, d bias <= 4 A, DC resistance ramp <= 8 A, current
+  Kp <= 100 V/A, Ki <= 5e5 V/A/s, speed Kp <= 5, forced commutation <= 12000 rad/s el; the ranges cover drone motors as
+  well as small high-voltage motors. Anything else is refused.
+* **Speed limits follow the motor**: tests stay below the rated speed of the motor data, 75 % back-EMF of the voltage limit
+  (from the measured flux), 1 kHz electrical and 30000 rpm; the abort limit is 1.25 x that (firmware without run-time motor
+  parameters: test speeds 1000-1500 rpm, abort 2400 rpm as before).
 * **Watch during every test** - abort and safe state on: firmware fault, |I| > min(9 A, 1.2 x rated + 0.5 A),
-  DC bus outside 8-55 V, |speed| > 2400 rpm, or STOP.
+  DC bus outside 8-55 V, speed above the abort limit, or STOP.
 * The test-harness key is set only during a test and cleared afterwards.
 * Auto-tune and turnkey restore the previous values on any error.
 * Disconnecting and closing the window apply the safe state.
 
 These checks run over the UART and react within tens of milliseconds - they catch a wrong direction, not a hardware
 short circuit. Keep the board's own protection active and use a current-limited 24 V supply. The motor turns during
-the speed, estimator, BEMF, friction and inertia steps (up to 2000 rpm): keep the shaft free and clear.
+the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of the motor data): keep the shaft free and clear.
 
 ## 12. Troubleshooting
 
@@ -317,7 +337,10 @@ the speed, estimator, BEMF, friction and inertia steps (up to 2000 rpm): keep th
 | *ABORTED: \|I\|=... above the abort limit* | rated current in the motor data too low, or gains too aggressive; lower the bandwidth |
 | *DC bus ... outside [8.0, 55.0] V* | supply voltage; the firmware accepts a 9-52 V supply (undervoltage 8 V, overvoltage 56 V) |
 | *identification failed* | perturbation too small for the noise (untick *auto* and increase the amplitude) or a loose motor connection |
-| R too high / L scattered on a low-inductance motor | the dead-time voltage drop is smoothed over several amperes by the large PWM ripple and looks like extra resistance, and the stock gains make the current loop answer within 1-2 samples. *Measure motor* therefore fits R from a DC current ramp first (log line `DC resistance ramp ...`), temporarily lowers the current-loop gains so the step is resolved (`loop too fast for L ...`), and restores the original gains afterwards |
+| R too high / L scattered on a low-inductance motor | the dead-time voltage drop is linear in the phase current up to a knee of up to several amperes (PWM ripple) and looks like extra resistance. *R and L* fits R and the drop from a DC current ramp (log line `DC resistance ramp ... linear below ... A`) and subtracts the drop in every step fit. `the dead-time drop is not yet constant at the top of the ramp` means the ramp could not reach the knee: a larger rated current in the motor data allows a wider ramp |
+| *rotor not in sync / capture not usable* (BEMF constant) | the rotor did not follow the rotating drag current, or it stopped within the short zero-current window (heavy, high-friction rotor at low speed). The measurement retries with a slower ramp, goes to a higher speed, and falls back to the back-EMF while dragging (corrected for R, L and the dead time) if no zero-current capture works |
+| *back-EMF measurement failed: the rotor did not follow* | shaft blocked or loaded, or the rated current in the motor data is too low (drag current = 30 % of it) |
+| Speed values / inertia look wrong by a fixed factor | pole pairs in the motor data: they cannot be measured. With Kv entered the log says which pole-pair number the measured back-EMF constant corresponds to |
 | Estimator buttons greyed out / "measure only" | the firmware has no run-time estimator parameters - build and flash the current firmware |
 | Values gone after a reset | they were only in RAM - see [section 10](#10-keeping-the-results-firmware-source-and-build) |
 | The exe shows nothing / closes | look into `pi_tuner_gui.log` next to the exe |
@@ -332,7 +355,7 @@ the speed, estimator, BEMF, friction and inertia steps (up to 2000 rpm): keep th
 | `pi_tuner_core.py` | engine: backends (hardware / simulator), safety limits, identification, design, auto-tune, turnkey |
 | `fw_source.py` | reading and updating `mcf_config.h` |
 | `pi_tuner_settings.json` | saved GUI settings |
-| `hw_check.py` | command-line checks on the board (`guard`, `capture d`, `autotune dq 400`) |
+| `hw_check.py` | command-line checks on the board (`guard`, `capture d`, `autotune dq 400`, `ident rl,bemf,inertia,friction port=COM3 i=8 n=6000 pp=7`) |
 | `make_doc_screenshots.py` | regenerates the screenshots in `docs/img/` from a simulator run |
 | `test_*.py`, `check_visibility.py` | tests (simulator, headless) |
 
@@ -341,11 +364,13 @@ python test_core_sim.py                          # current-loop algorithm agains
 python test_speed_sim.py / test_gui_speed_sim.py # speed loop
 python test_est_sim.py / test_gui_est_sim.py     # estimator tab, firmware source dialog
 python test_ident_sim.py / test_gui_ident_sim.py # motor identification
+python test_wide_sim.py                          # motor identification of six very different simulated motors (drone ... servo)
 python test_gui_turnkey_sim.py                   # turnkey: full run, then a run stopped mid-way (values must be restored)
 python test_gui_sim.py                           # current-loop GUI smoke test
 python test_fw_source.py                         # mcf_config.h updater
 python check_visibility.py 1480 900              # every control visible and not truncated on every tab
-python test_gui_hw.py / test_gui_hw_speed.py / test_gui_hw_ident.py   # the same on the board (motor runs!)
+python test_gui_hw.py / test_gui_hw_speed.py   # the same on the board (motor runs!)
+python test_gui_hw_ident.py COM3 all i=8 n=6000 pp=7 v=24   # complete motor identification on the board from the GUI
 ```
 
 ---
@@ -374,9 +399,9 @@ python test_gui_hw.py / test_gui_hw_speed.py / test_gui_hw_ident.py   # the same
 ## Turnkey sequence (implementation)
 
 `MotorIdTuner.turnkey()` in `pi_tuner_core.py` chains the existing routines - each stage keeps its own safety handling:
-`measure_all` -> `_apply_model` (Rs, L0, flux to `mcf.estPar`; values outside the write limits are skipped) ->
+`measure_all` -> `_apply_model` (Rs, L0, flux to `mcf.estPar`, motor setup to `mcf.mot`; values outside the write limits are skipped) ->
 `autotune(["d", "q"])` (rotor locked) -> `autotune_speed` -> `calibrate_flux` + `tune_pll`.
-A snapshot of all gains and estimator parameters is taken first; on any exception (including STOP) the motor is stopped
+A snapshot of all gains, estimator and motor-setup parameters is taken first; on any exception (including STOP) the motor is stopped
 and the snapshot is written back, ignoring the STOP flag for those writes. A stage that cannot run on the target raises
 `TurnkeySkip` and is reported as *skipped*. Progress is reported through `on_stage(key, status, seconds, text)`.
 ## Motor identification - method and results
@@ -385,13 +410,119 @@ Measures the motor with the board itself (wye winding assumed: phase-to-phase = 
 
 | Result | Method |
 |---|---|
-| phase-to-phase resistance [ohm] | d-axis current steps, rotor locked; closed-loop fit; repeated 3x |
-| phase-to-phase inductance [mH] (d, q, mean) | same, q with R fixed from the d axis |
-| BEMF constant [V/kRPM] (line-to-line peak and RMS) | back-EMF amplitude / its measured rotation rate at three speeds |
-| inertia [kg*m^2] | torque gain `a` from speed steps, `J = 1.5 p^2 flux / a` |
-| friction (Coulomb) [mNm] and damping (viscous) [uNm*s/rad] | steady unloaded iq against speed (1000-2000 rpm): `Kt*iq = Tf + B*w`, median of 3, outlier rejection |
+| phase-to-phase resistance [ohm] | DC current ramp on the locked d axis, dead-time drop per phase modelled (see below) |
+| phase-to-phase inductance [mH] (d, q, mean) | d-axis current steps, rotor locked; closed-loop fit with R and the dead-time drop fixed; q from pulses on the q axis |
+| BEMF constant [V/kRPM] (line-to-line peak and RMS) | I-f drag, then zero current: amplitude / rotation rate of the coasting back-EMF at 3-4 speeds |
+| inertia [kg*m^2] | torque gain `a` from speed steps (sensorless), `J = 1.5 p^2 flux / a` |
+| friction (Coulomb) [mNm] and damping (viscous) [uNm*s/rad] | steady unloaded iq against speed (20 ... 80 % of the speed range): `Kt*iq = Tf + B*w`, median of 3, outlier rejection |
 
-Buttons measure each item separately or all (about 3 minutes); results can be copied to the other tabs and saved as CSV/JSON.
+Buttons measure each item separately or all (about 2 minutes); results can be copied to the other tabs and saved as CSV/JSON.
+How each step works for an unknown motor is described in the next section.
+
+### Motor identification over a wide parameter range
+
+The measurement needs no prior knowledge of the motor and no firmware built for it. Every step only uses what the
+previous steps measured:
+
+1. **Current loops from scratch.** The current PIs start with *bootstrap gains* (`KP_BOOT` = 5.7 mV/A, crossover
+   2*pi*300 Hz for a 3 uH winding): stable for every winding above 3 uH, only slow for large ones. Each step capture
+   either identifies R and L (closed-loop fit) - then the gains are designed for 300 Hz on the identified plant - or
+   shows a response too slow for the step, then the gains are raised by up to 4x as long as the crossover estimated from
+   the measured rise time stays below 2*pi*300 Hz (a slow response means a large winding, so raising never destabilises).
+   At the gain limit the half period of the steps is lengthened instead.
+2. **R from a DC current ramp with a dead-time model.** The dead-time / semiconductor drop acts per phase as
+   `Vph*clip(i_phase/k)` - linear while the PWM ripple still crosses zero, constant above the knee k (a triangular ripple
+   gives a clipped line; a tanh tail biased R low by 10-15 % on the board). With the current along phase A:
+   `v_d = R*i + 2/3*Vph*[clip(i/k) + clip(i/(2k))]`; R, Vph, k are fitted continuously. The ramp goes to
+   `min(50 % of the rated current, 8 A, 0.4 x voltage limit / R)`.
+3. **Ld, Lq with the dead time known.** The drop computed from the measured currents (per-phase model) is subtracted in
+   every step fit, and the holding d current is raised (up to the tool limit) so that no phase current enters the linear
+   part of the drop during the steps. On the drone motor of the simulator this changed the Ld error from +26 % to -1 %.
+4. **Back-EMF without the estimator.** The rotor is dragged by a rotating d current (I-f; 30 % of the rated current,
+   firmware slew `mcf.test.overrideOmegaRate`), then the current is commanded to zero for about one electrical revolution:
+   the current loop holds i = 0 while the rotor coasts, so the captured voltage *is* the back-EMF, independent of R and L.
+   Its rotation rate is the true electrical speed (and the proof that the rotor followed the field), amplitude over rate
+   is the flux linkage (quadratic phase fit, the rotor slows down). The analysis starts where the measured current has
+   actually decayed (on a 5 uH winding that takes a few ms), and the dead-time drop of the residual current is
+   subtracted. The flux is the *slope* of amplitude over speed, so a constant voltage error (dead time near zero current)
+   drops out - on the drone motor the single points read 0.99 / 0.93 / 0.92 mV*s, the slope 0.875 mV*s. The first speed
+   is low (5 % of the rated speed, or from Kv); the next ones put the back-EMF at 25 / 40 / 55 % of the voltage limit, at
+   most twice the highest speed that worked, and the ladder stops once three points span 2.5x. Each point is a separate
+   ramp from standstill (no re-synchronisation after coasting). A rotor that does not follow is retried with a slower ramp
+   and then at an intermediate speed; if it slips with a current spike (low-impedance winding: the safety watch or the
+   firmware switches off) the ladder ends and the points measured so far are used. If the rotor stops within the window at
+   all reachable speeds (heavy, high-friction rotor), the back-EMF while dragging is used, corrected for R, Ld - L0 and the
+   dead time. During this step the speed limits do not use a flux parameter left in the target (it may belong to another
+   motor), and the firmware overspeed limit is raised to the range of the measurement.
+5. **Torque gain seed.** During the ramps the extra torque-producing current (component of i along the back-EMF,
+   dead-time corrected) against the steady one gives `a = alpha / delta_iq`; the ramp rate is raised 4x per point
+   until the extra current is readable (a lost rotor is detected and the point repeated slower). Friction rises with
+   speed, so the seed reads high (+35 % on the board) - good enough for a first speed PI.
+6. **Firmware set up for the measured motor** (`mcf.mot.*`, new run-time block, `MotorIdTuner.sensorless_config`):
+   estimator model (Rs, L0, flux), pole pairs, speed range (min: back-EMF 4 % of the voltage limit; max: rated speed,
+   75 % back-EMF, 1 kHz electrical), I-f startup (current = drag current, acceleration = half the steepest ramp that kept
+   the rotor in sync, handover where the back-EMF is 20 % of the voltage limit and >= 3x the R and dead-time drop),
+   estimator thresholds (decimated di/dt below 1750 rad/s el, sign selection at 36 % of the handover speed, di/dt clamp
+   from voltage limit / L, PLL filter poles back to the firmware defaults), speed-reference slew from the torque gain,
+   speed PI for 8 Hz from the seed. The current PIs are designed for 300 Hz, raised up to 1 kHz when the winding corner
+   R/L lies above that: with the pole-zero design Ki = wc*R, and on a 60 mohm winding a 300 Hz loop moved id by +-4 A at
+   3600 rpm (+-0.8 A with 1 kHz).
+7. **Sensorless steps** at speeds from the motor's range: inertia (speed steps, closed-loop fit), then the speed PI is
+   redesigned for 10 Hz from the measured inertia, friction (20 ... 80 % of the speed range, no higher speeds once the
+   steady current exceeds 45 % of the current limit), cogging (low speed). The load fit `Kt*iq = Tf + B*w (+ C*w^2)` has
+   non-negative coefficients; the quadratic fan / propeller term is used when the straight line fits clearly worse.
+
+Firmware changes behind this (`mb_float.X/mcf`): run-time motor block `mcf.mot` (magic 0x307A, initialised from
+`mcf_config.h`, at the end of `MCF_DATA`) used instead of the compile-time pole pairs, speed limits, startup and estimator
+constants; slew-limited commutation override (`overrideOmegaRate` / `overrideOmegaNow`) with an overspeed check during
+forced commutation; the estimator's flux fallback only for flux < 1 uV*s (it was 1 mV*s, which replaced the flux of
+low-flux motors such as drone motors by the default). **Update firmware source...** writes the measured setup into the
+same `mcf_config.h` macros (`MCF_POLE_PAIRS`, `MCF_ST_*`, `MCF_PLL_LS_THRESHOLD`, `MCF_SPEED_*`, ...), so the setup also
+survives a reset and goes into the exported production project.
+
+**Simulator** (`python test_wide_sim.py`): six motors, each starting with the firmware configured for the ACT57BLF02;
+only pole pairs, rated current, voltage and speed are given. Error of the measured values against the true ones:
+
+| motor | R | L | flux | J | R | Ld | Lq | flux | J | Tf | B |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| drone 3110 (7 pp) | 45 mohm | 11/12 uH | 0.875 mV*s | 6e-6 | +0.6 % | -1.7 % | -2.3 % | -0.4 % | -0.4 % | +0.8 % | -9 % |
+| ACT57BLF02 (4 pp) | 0.241 ohm | 102/133 uH | 9.8 mV*s | 3e-5 | +0.3 % | -1.0 % | -0.9 % | -0.2 % | -0.1 % | 0.0 % | -1 % |
+| Leadshine 200 W (5 pp) | 0.155 ohm | 166/193 uH | 6.7 mV*s | 1.4e-5 | +0.1 % | -1.6 % | -1.5 % | -0.2 % | +0.1 % | -0.5 % | +2 % |
+| Hurst075 (5 pp) | 2.83 ohm | 2.4 mH | 8.3 mV*s | 5.5e-6 | -0.3 % | -0.3 % | -0.5 % | +0.3 % | +0.6 % | -0.5 % | +1 % |
+| gimbal (7 pp) | 6 ohm | 1.2 mH | 3.5 mV*s | 2e-6 | +0.1 % | -1.1 % | -3.3 % | 0.0 % | +0.3 % | -1.0 % | +3 % |
+| servo, high L / flux (4 pp) | 1.5 ohm | 8/9 mH | 60 mV*s | 4e-4 | +0.2 % | -0.1 % | -0.1 % | +0.3 % | +0.3 % | +0.8 % | -6 % |
+
+The simulator models the dead-time drop per phase (knee growing for small L), I-f pull-out (torque and voltage limit),
+coasting with friction, the estimator back-EMF without dead-time model and the speed loop on a free rotor; it is a test
+of the procedure (sizing, iterations, fallbacks), not of the analog front end.
+
+**Board** (MCLV-48V-300W, 13.8 V supply, firmware configured for the ACT57BLF02, motor data: rated current 8 A, rated
+speed 10000 rpm, 7 pole pairs, Kv 900). Two motors were measured from scratch.
+
+*3110 900 kV drone motor* (a load that rises with the speed squared is on the shaft - fan / propeller): the complete
+measurement runs in about 2 minutes; the motor then runs sensorless with the generated setup from 1600 to 6400 rpm.
+Five runs (command line and GUI):
+
+| R (line-neutral) | Ld | Lq | flux linkage | Ke | J (7 pp) | load |
+|---|---|---|---|---|---|---|
+| 0.060 ... 0.064 ohm | 5.1 ... 5.8 uH | 9.4 ... 10.7 uH | 0.875 ... 0.877 mV*s | 1.110 ... 1.122 V/kRPM = 891 ... 901 rpm/V | 2.95 ... 3.12e-5 kg*m^2 | 3.2 ... 3.5 mNm + 1.1 mNm at 1000 rpm (fan term) |
+
+The Kv check in the log reads "Kv 900 rpm/V corresponds to 6.98 ... 7.00 pole pairs". The I-f drag holds this light rotor
+up to about 2500 rpm; above it slips (with a current spike up to the 9 A abort limit), so the back-EMF comes from three
+speeds below that and the ladder no longer goes higher once three points are there. The inertia includes whatever sits on
+the shaft.
+
+*Industrial outrunner* measured before (R 0.101 ... 0.110 ohm, Ld / Lq 110 ... 116 / 156 ... 163 uH, flux 5.988 ...
+6.001 mV*s, J 7.4 ... 7.5e-5 kg*m^2, friction 13 ... 15 mNm in six runs): it runs sensorless from 118 to 1000 rpm, and
+written into `mcf_config.h` and flashed it also starts and runs from the compiled-in defaults.
+
+Limits: pole pairs cannot be measured electrically. R of a winding whose dead-time knee lies above the possible ramp
+current is uncertain (the log says so). The back-EMF needs a free shaft (a fan or propeller is fine). On very low
+inductance windings the 6th harmonic of the dead-time voltage remains as current ripple (+-0.8 A at 3600 rpm on the
+drone motor) - the firmware has no dead-time compensation. The I-f torque-gain seed can be off by 2x on a fan load; the
+speed steps that follow measure the inertia properly. The Iq auto-tune with the rotor locked can stay
+above the overshoot target on low-resistance motors (the pulses move the rotor); it then keeps the gains designed from
+the measured Lq.
 
 ### Cogging torque: identification and compensation
 
@@ -480,11 +611,14 @@ hex is still done with MPLAB X. `fw_source.py` can also be used from scripts. Th
 
 ## Safety (enforced by the tool, `SafetyLimits` in `pi_tuner_core.py`)
 
-* writes only to an allow-list with ranges, e.g. perturbation <= 2 A, d bias <= 3 A, test speed 1000-1500 rpm (friction map up to 2000 rpm, abort above 2400 rpm),
-  Kp <= 2 V/A, Ki <= 20000 V/A/s (current loop), speed step <= 100 rad/s el, speed Kp <= 0.5, Ki <= 100, estimator Rs 0.05-2 ohm, L0 20-1000 uH, flux 2-30 mV*s, filter poles 100-3000 / 50-2000 rad/s (written only when the firmware reports the run-time parameter struct); anything else raises an error
+* writes only to an allow-list with ranges, e.g. perturbation <= 3 A, d bias <= 4 A, DC ramp <= 8 A, Kp <= 100 V/A,
+  Ki <= 5e5 V/A/s (current loop), speed step <= 3000 rad/s el, speed Kp <= 5, Ki <= 2000, estimator Rs 0.002-100 ohm,
+  L0 1 uH-0.2 H, flux 0.05-1000 mV*s, filter poles 100-5000 / 50-4000 rad/s (written only when the firmware reports the
+  run-time parameter struct), motor setup `mcf.mot.*` within its own ranges; anything else raises an error
+* test speeds follow the motor (rated speed, 75 % back-EMF, 1 kHz electrical, 30000 rpm), abort at 1.25 x that
 * the harness guard key (`0xD1A6`) is set only during a test and cleared afterwards
 * the test aborts and applies the safe state on: firmware fault, |I| > min(9 A, 1.2 x rated + 0.5 A), Vdc outside
-  8-55 V, |speed| > 2400 rpm, or the STOP button
+  8-55 V, speed above the abort limit, or the STOP button
 * safe state = perturbation off, run off, overrides off, normal mode, remote off, guard cleared
 * closing the window / disconnecting applies the safe state
 

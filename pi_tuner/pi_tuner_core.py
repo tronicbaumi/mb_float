@@ -94,6 +94,15 @@ class FW:
     COG_N = "mcf.cog.accN"                   # samples accumulated
     COG_FF = "mcf.cog.ff"                    # feedforward torque current [A]
 
+    OVR_RATE = "mcf.test.overrideOmegaRate"  # slew of the forced commutation speed [rad/s^2 el], 0 = immediate
+    OVR_NOW = "mcf.test.overrideOmegaNow"    # forced commutation speed applied now [rad/s el]
+    VAB_A = "mcf.ctl.vabApplied.alpha"       # voltage produced by the duties [V]
+    VAB_B = "mcf.ctl.vabApplied.beta"
+    MOT_MAGIC = "mcf.mot.magic"              # 0x307A when the firmware has run-time motor parameters
+
+    @staticmethod
+    def mot(name: str) -> str: return f"mcf.mot.{name}"
+
     @staticmethod
     def cog_a(h: int) -> str: return f"mcf.cog.a{h}"
     @staticmethod
@@ -139,6 +148,31 @@ GUARD_KEY = 0xD1A6
 COAST_TIMEOUT_S = 40.0       # firmware coasts (never brakes) up to 30 s + 0.7 s before STOPPED
 OM_NORMAL, OM_FORCE_CURRENT = 3, 2
 OVR_COMMUTATION = 2
+MOT_PAR_MAGIC = 0x307A
+PLL_KESDQ_DEFAULT, PLL_KVEL_DEFAULT = 731.8115, 456.543   # mcf_config.h MCF_PLL_KFILT_ESDQ / _VEL [rad/s]
+VLIM_PER_VDC = 0.95 * (4666.0 - 129.0) / 5000.0 / math.sqrt(3.0)   # firmware MCF_VLIM_PER_VDC: phase-voltage limit / Vdc
+SCOPE_BYTES = 4900           # X2Cscope sample buffer of the firmware
+
+# run-time motor parameters of the firmware (mcf.mot.*) and the range the tool may write
+MOT_FIELDS = {
+    "polePairs": (1.0, 50.0), "iqMax": (0.05, 20.0), "speedMinRpm": (0.0, 60000.0), "speedMaxRpm": (10.0, 60000.0),
+    "overspeedRpm": (10.0, 80000.0), "accelMech": (1.0, 1e6), "decelMech": (1.0, 1e6), "stCurrent": (0.0, 12.0),
+    "stRamp": (0.1, 1e4), "stAccel0": (1.0, 1e6), "stAccel1": (1.0, 1e6), "stOmega0": (1.0, 2e4), "stOmega1": (1.0, 2e4),
+    "stDampThresh": (0.0, 2e4), "stDampGain": (0.0, 1.0), "stDampIqMax": (0.0, 5.0), "stRampdownEndI": (0.0, 5.0),
+    "lsThreshold": (0.0, 1e5), "baseSpeed": (0.0, 2e4), "diLimit": (10.0, 1e8), "stopTrackMinRpm": (0.0, 60000.0),
+    "cogRpmFull": (0.0, 60000.0), "cogRpmZero": (0.0, 60000.0),
+}
+
+# bootstrap current-loop gains for a motor nothing is known about: stable for every winding with L >= L_BOOT_MIN
+# (crossover Kp/L <= 2*pi*300 Hz), only slow for large inductances - the measurement raises them step by step.
+L_BOOT_MIN = 3e-6
+KP_BOOT = 2.0 * math.pi * 300.0 * L_BOOT_MIN          # 5.7 mV/A
+KI_BOOT = KP_BOOT * 600.0                             # integrator zero at 600 rad/s
+
+
+def scope_samples(n_channels: int, trigger: bool = True) -> int:
+    """samples per channel the scope buffer holds (4 bytes per float channel)"""
+    return SCOPE_BYTES // (4 * n_channels + (2 if trigger else 0))
 
 
 # ---------------------------------------------------------------------------
@@ -151,46 +185,54 @@ class SafetyLimits:
         FW.GUARD: (0, GUARD_KEY),
         FW.OP_MODE: (0, 3),
         FW.OVERRIDES: (0, 255),
-        FW.OVR_OMEGA: (-200.0, 200.0),
+        FW.OVR_OMEGA: (-12000.0, 12000.0),                   # rad/s el (1.9 kHz electrical)
+        FW.OVR_RATE: (0.0, 2e5),                             # rad/s^2 el
         FW.SQ_VALUE: (-1, 1),
-        FW.SQ_HALF: (0, 200_000),
+        FW.SQ_HALF: (0, 400_000),
         FW.SQ_COUNT: (0, 0),                  # only ever reset to 0
-        FW.SQ_ID: (-2.0, 2.0),
-        FW.SQ_IQ: (-2.0, 2.0),
-        FW.IREF_D: (-3.0, 3.0),
-        FW.IREF_Q: (-2.0, 2.0),
+        FW.SQ_ID: (-3.0, 3.0),
+        FW.SQ_IQ: (-3.0, 3.0),
+        FW.IREF_D: (-8.0, 8.0),
+        FW.IREF_Q: (-3.0, 3.0),
         FW.REMOTE: (0, 1),
         FW.RUN: (0, 1),
-        FW.SPEED: (-2000.0, 2000.0),
+        FW.SPEED: (-40000.0, 40000.0),                        # rpm mech; the motor-dependent limit is checked by the tuner
         FW.CLEAR: (0, 1),
-        FW.SQ_VEL: (-100.0, 100.0),                          # rad/s electrical
-        FW.KP_W: (0.0, 0.5), FW.KI_W: (0.0, 100.0),           # speed PI
-        FW.EP_RS: (0.05, 2.0), FW.EP_L0: (2e-5, 1e-3), FW.EP_FLUX: (0.002, 0.03),   # estimator model
-        FW.EP_KESDQ: (100.0, 3000.0), FW.EP_KVEL: (50.0, 2000.0),                  # estimator filters [rad/s]
-        FW.KP_D: (0.0, 2.0), FW.KP_Q: (0.0, 2.0),            # V/A
-        FW.KI_D: (0.0, 20000.0), FW.KI_Q: (0.0, 20000.0),    # V/A/s
+        FW.SQ_VEL: (-3000.0, 3000.0),                         # rad/s electrical
+        FW.KP_W: (0.0, 5.0), FW.KI_W: (0.0, 2000.0),          # speed PI
+        # estimator model: from a drone motor (some mohm, a few uH, < 1 mV*s) to small high-voltage motors
+        FW.EP_RS: (0.002, 100.0), FW.EP_L0: (1e-6, 0.2), FW.EP_FLUX: (5e-5, 1.0),
+        FW.EP_KESDQ: (100.0, 5000.0), FW.EP_KVEL: (50.0, 4000.0),                  # estimator filters [rad/s]
+        FW.KP_D: (0.0, 100.0), FW.KP_Q: (0.0, 100.0),          # V/A
+        FW.KI_D: (0.0, 5e5), FW.KI_Q: (0.0, 5e5),              # V/A/s
     })
     imag_abort_a: float = 9.0          # |idq| above this aborts the test
     vdc_min: float = 8.0           # firmware: supply 9 ... 52 V, undervoltage 8 V
     vdc_max: float = 55.0          # firmware: regen limit <= 54 V, overvoltage 56 V
-    rpm_abort: float = 2400.0
-    max_perturb_a: float = 2.0
-    max_bias_a: float = 3.0
+    rpm_abort: float = 2400.0      # used when the firmware has no run-time motor parameters; else rated speed * rpm_abort_ratio
+    rpm_abort_ratio: float = 1.25
+    rpm_abs_max: float = 30000.0   # never test above this mechanical speed
+    f_el_max_hz: float = 1000.0    # never test above this electrical frequency (>= 20 samples per period)
+    max_perturb_a: float = 3.0
+    max_bias_a: float = 4.0        # rotor-holding d current
+    max_ramp_a: float = 8.0        # top of the DC resistance ramp (low-resistance motors need current to beat the dead time)
     max_test_rpm: float = 1500.0
     cog_coef_max_a: float = 1.0        # |a_h + j b_h| written to the cogging table [A]
 
     def __post_init__(self):
         c = self.write
+        for k, rng in MOT_FIELDS.items():
+            c.setdefault(FW.mot(k), rng)
         c.setdefault(FW.COG_ACC, (0, 1))
         c.setdefault(FW.COG_GAIN, (0.0, 1.5))
-        c.setdefault(FW.COG_MINRPM, (50.0, 2000.0))
+        c.setdefault(FW.COG_MINRPM, (1.0, 60000.0))
         for h in range(1, 13):
             for nm in (FW.cog_a(h), FW.cog_b(h)):
                 c.setdefault(nm, (-self.cog_coef_max_a, self.cog_coef_max_a))
             for nm in (FW.cog_rc(h), FW.cog_rs(h)):
                 c.setdefault(nm, (0, 0))              # only ever reset to 0
         c.setdefault(FW.COG_N, (0, 0))
-    max_speed_perturb_el: float = 100.0   # rad/s electrical (= 240 rpm mechanical at 4 pole pairs)
+    max_speed_perturb_el: float = 3000.0  # rad/s electrical; the step is also kept below 45 % of the test speed
     min_test_rpm: float = 120.0        # firmware minimum speed command (3 % of the nominal 4000 rpm)
 
 
@@ -205,8 +247,9 @@ class TunerAbort(Exception):
 class MotorParams:
     rated_voltage: float = 24.0     # V   DC supply / nameplate voltage
     rated_current: float = 9.01     # A   (peak amplitude, as used by MCAF)
-    rated_speed_rpm: float = 4000.0
+    rated_speed_rpm: float = 4000.0 # also the highest speed the measurement runs the motor at
     pole_pairs: int = 4
+    kv_rpm_per_v: float = 0.0       # optional nameplate Kv [rpm/V] (0 = unknown): only used for a plausibility check
 
 
 @dataclass
@@ -228,6 +271,14 @@ def nameplate_estimate(m: MotorParams) -> Tuple[float, float]:
     return r, r * 0.5e-3
 
 
+def run_bandwidth(r: float, l: float) -> float:
+    """Current-loop bandwidth [Hz] for running a measured motor: 300 Hz, raised up to 1 kHz when the winding corner R/L
+    lies above it.  With the pole-zero design Ki = wc*R; on a low-resistance winding (drone motor, tens of mohm) a
+    300 Hz loop then has so little low-frequency gain that a small estimator angle error moves the current by amperes."""
+    corner = r / max(l, 1e-9) / (2.0 * math.pi)
+    return float(np.clip(corner, 300.0, 1000.0))
+
+
 def design_pi(r: float, l: float, bw_hz: float) -> Tuple[float, float]:
     """Pole-zero cancellation design for a first-order RL plant: Kp = wc*L, Ki = wc*R."""
     wc = 2.0 * math.pi * bw_hz
@@ -238,8 +289,9 @@ def suggest_perturbation(m: MotorParams, lim: SafetyLimits, axis: str, q_mode: s
     """Perturbation sizing that follows the motor data (all limited by SafetyLimits)."""
     locked_q = axis == "q" and q_mode == "locked"
     frac = 0.12 if axis == "d" else (0.06 if locked_q else 0.10)
-    amp = min(max(frac * m.rated_current, 0.2 if locked_q else 0.3), lim.max_perturb_a)
-    bias = min(max(0.25 * m.rated_current, 0.5), lim.max_bias_a)
+    floor = min(0.2 if locked_q else 0.3, 0.15 * m.rated_current)      # small motors: stay relative to the rating
+    amp = min(max(frac * m.rated_current, floor), lim.max_perturb_a)
+    bias = min(max(0.25 * m.rated_current, min(0.5, 0.4 * m.rated_current)), lim.max_bias_a)
     rpm = min(max(0.25 * m.rated_speed_rpm, lim.min_test_rpm), lim.max_test_rpm)
     return dict(amp_a=amp, bias_a=bias, test_rpm=rpm, halfperiod_s=2.5e-3 if locked_q else 4e-3)
 
@@ -370,40 +422,78 @@ class IdentResult:
     kb: float = float("nan")       # speed-induced back-EMF per integrated current [V/(A*s)] (q axis)
     rms_error: float = float("nan")
     r_fixed: bool = False
+    refined: bool = False          # the closed-loop fit was accepted
     message: str = ""
 
 
-def fit_r_dc(i: np.ndarray, v: np.ndarray) -> Tuple[float, float, float]:
-    """Winding resistance from steady-state (current, voltage) pairs of a DC current ramp.
+def _clip1(x):
+    return np.clip(x, -1.0, 1.0)
 
-        v = R*i + Vdt*tanh(i/s)
 
-    The dead-time / semiconductor drop Vdt is nearly constant at large current, so the slope over a wide current
-    range gives R.  With a low-inductance motor the PWM ripple is large and the drop only saturates at several
-    amperes, a plain slope would read too high: the width s is searched like in identify_rl.
-    Returns (R, rms residual [V], s) ; R is nan if the fit is not usable.
+def dead_ab(ia, ib, vph: float, k: float):
+    """Dead-time / semiconductor voltage drop in alpha/beta for the alpha/beta currents (arrays or scalars).
+
+    Per phase the drop is vph * clip(i_phase / k): it grows while the PWM current ripple still crosses zero and is
+    constant above that.  Returns (dv_alpha, dv_beta); the voltage at the motor is v_command - dv."""
+    ia = np.asarray(ia, float)
+    ib = np.asarray(ib, float)
+    i_a = ia
+    i_b = -0.5 * ia + 0.8660254037844386 * ib
+    i_c = -0.5 * ia - 0.8660254037844386 * ib
+    da, db, dc = vph * _clip1(i_a / k), vph * _clip1(i_b / k), vph * _clip1(i_c / k)
+    return (2.0 * da - db - dc) / 3.0, (db - dc) / math.sqrt(3.0)
+
+
+def dead_d_curve(i, vph: float, k: float):
+    """drop on the d axis of the locked-rotor test (current vector along phase A)"""
+    i = np.asarray(i, float)
+    return (2.0 / 3.0) * vph * (_clip1(i / k) + _clip1(i / (2.0 * k)))
+
+
+def fit_r_dc(i: np.ndarray, v: np.ndarray) -> Tuple[float, float, float, float]:
+    """Winding resistance from steady-state (current, voltage) pairs of a DC current ramp on the d axis.
+
+        v = R*i + 2/3*Vph*[clip(i/k) + clip(i/(2k))] + c
+
+    The dead-time / semiconductor drop acts per phase: Vph*clip(i_phase/k), linear while the PWM ripple still
+    crosses zero, constant above (triangular ripple: a clipped line - a tanh tail biases R low).  With the current
+    along phase A the other two phases carry half of it, hence the two knees k and 2k.  k depends on the ripple and
+    is fitted (continuous least squares); above 2k the slope is R.
+    Returns (R, rms residual [V], k [A], Vph [V]); R is nan if the fit is not usable.  k above about a quarter of the
+    top current means the ramp did not reach the constant part of the drop (R uncertain).
     """
+    from scipy.optimize import least_squares
     i = np.asarray(i, float)
     v = np.asarray(v, float)
-    if len(i) < 4 or np.ptp(i) < 0.2:
-        return float("nan"), float("nan"), float("nan")
+    if len(i) < 4 or np.ptp(i) < 1e-3:
+        return float("nan"), float("nan"), float("nan"), float("nan")
+    top = float(np.max(np.abs(i)))
+    lin = np.polyfit(i, v, 1)
+    err_lin = float(np.sqrt(np.mean((np.polyval(lin, i) - v) ** 2)))
+    up = np.abs(i) >= 0.45 * top
+    r_up = float(np.polyfit(i[up], v[up], 1)[0]) if up.sum() >= 2 else float(lin[0])
+    vs = max(float(np.max(np.abs(v))), 1e-6)
     best = None
-    for sc in (None, *np.geomspace(0.05, 8.0, 18)):
-        cols = [i] + ([np.tanh(i / sc)] if sc else [])
-        X = np.vstack(cols).T
-        coef, *_ = np.linalg.lstsq(X, v, rcond=None)
-        err = float(np.sqrt(np.mean((v - X @ coef) ** 2)))
-        if sc and coef[1] < 0:                    # a dead-time drop always opposes the current
+    for k0 in np.geomspace(0.01 * top, 0.6 * top, 10):
+        try:
+            sol = least_squares(lambda th: th[0] * i + dead_d_curve(i, th[1], th[2]) + th[3] - v,
+                                [max(r_up, 1e-4), 0.3 * vs, k0, 0.0],
+                                bounds=([0.0, 0.0, 5e-4 * top, -0.2 * vs], [1e4, 10.0 * vs, 2.0 * top, 0.2 * vs]))
+        except Exception:                                    # noqa: BLE001
             continue
-        if best is None or err < best[0] * 0.7:    # simpler model unless the extra term clearly helps
-            best = (err, sc, float(coef[0]))
-    err, sc, r = best
-    return r, err, (sc or 0.0)
+        if best is None or sol.cost < best.cost:
+            best = sol
+    if best is None:
+        return float(lin[0]), err_lin, 0.0, 0.0
+    err = float(np.sqrt(2.0 * best.cost / len(i)))
+    if err < 0.8 * err_lin and best.x[1] > 0:                  # the dead-time term clearly helps
+        return float(best.x[0]), err, float(best.x[2]), float(best.x[1])
+    return float(lin[0]), err_lin, 0.0, 0.0
 
 
 def identify_rl(dt: float, i: np.ndarray, v: np.ndarray, omega: Optional[np.ndarray] = None,
                 r_fixed: Optional[float] = None, delay_s: float = 1.5 * TS,
-                zero_band_a: float = 0.3) -> IdentResult:
+                zero_band_a: float = 0.3, v_dead: Optional[np.ndarray] = None) -> IdentResult:
     """Point-wise least-squares fit of the winding model
 
         v(t - Td) = R*i + L*di/dt + c [+ lam*omega] [+ Vdt*sign(i)]
@@ -414,7 +504,8 @@ def identify_rl(dt: float, i: np.ndarray, v: np.ndarray, omega: Optional[np.ndar
     * Vdt  : dead-time / semiconductor voltage, only fitted when the current changes sign;
              samples with |i| < zero_band_a are excluded then (where the sign is undefined)
 
-    With r_fixed (R known from the other axis) only L is fitted.
+    With r_fixed (R known from the other axis) only L is fitted.  v_dead: dead-time voltage on this axis at every
+    sample (known from the DC ramp) - it is subtracted and not fitted.
     """
     res = IdentResult(r_fixed=r_fixed is not None)
     i = np.asarray(i, float)
@@ -446,6 +537,9 @@ def identify_rl(dt: float, i: np.ndarray, v: np.ndarray, omega: Optional[np.ndar
         cols.append(omm)
         names.append("lam")
     y = vm - (r_fixed * im if r_fixed is not None else 0.0)
+    if v_dead is not None:
+        y = y - np.asarray(v_dead, float)
+        crosses = False
     if mask.sum() < 20:
         res.message = "too few samples for identification"
         return res
@@ -456,7 +550,7 @@ def identify_rl(dt: float, i: np.ndarray, v: np.ndarray, omega: Optional[np.ndar
     for sc in ((0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4) if crosses else (None,)):
         cc, nn = list(cols), list(names)
         if sc is not None:
-            cc.append(np.tanh(im / sc))
+            cc.append(_clip1(im / sc))
             nn.append("dead")
         X = np.vstack(cc).T[mask]
         coef, *_ = np.linalg.lstsq(X, y[mask], rcond=None)
@@ -471,7 +565,7 @@ def identify_rl(dt: float, i: np.ndarray, v: np.ndarray, omega: Optional[np.ndar
     res.dead_v = float(c.get("dead", float("nan")))
     res.dead_scale = float(sc) if sc is not None else 0.2
     res.rms_error = err
-    res.ok = 0.002 <= res.r <= 50.0 and 1e-6 <= res.l <= 0.05
+    res.ok = 0.001 <= res.r <= 200.0 and 5e-7 <= res.l <= 0.5
     if not res.ok:
         res.message = f"implausible result R={res.r:.3f} ohm, L={res.l * 1e6:.1f} uH"
     return res
@@ -479,7 +573,8 @@ def identify_rl(dt: float, i: np.ndarray, v: np.ndarray, omega: Optional[np.ndar
 
 def _simulate_loop(sp: np.ndarray, factor: int, kp: float, ki: float, r: float, l: float, m_delay: float,
                    v0: float, i0: float, c_v: float, dead_v: float, vlim: float,
-                   eb: Optional[np.ndarray] = None, dead_scale: float = 0.2) -> np.ndarray:
+                   eb: Optional[np.ndarray] = None, dead_scale: float = 0.2,
+                   dead_fn: Optional[Callable[[float], float]] = None) -> np.ndarray:
     """Discrete closed loop at the control rate: PI (firmware form) -> delayed voltage -> RL plant.
 
     sp     : setpoint per captured sample (zero-order held between samples when factor > 1)
@@ -509,16 +604,20 @@ def _simulate_loop(sp: np.ndarray, factor: int, kp: float, ki: float, r: float, 
         out[k] = x
         hist[k + nd + 1] = v
         v_eff = (1.0 - fr) * hist[k + 1] + fr * hist[k]
-        sgn = math.tanh(x / dead_scale)           # dead-time voltage is smoothed by the PWM current ripple
+        if dead_fn is not None:
+            dv = dead_fn(x)
+        else:                                     # dead-time voltage, linear while the PWM ripple crosses zero
+            dv = dead_v * min(max(x / dead_scale, -1.0), 1.0)
         dist = 0.0 if eb is None else eb[k // factor]
-        x = a * x + b * (v_eff - c_v - dead_v * sgn - dist)
+        x = a * x + b * (v_eff - c_v - dv - dist)
     return out[::factor]
 
 
 def refine_closed_loop(dt: float, pre: int, sp: np.ndarray, ms: np.ndarray, vd: np.ndarray,
                        kp: float, ki: float, first: IdentResult, vlim: float,
                        fit_r: bool, fit_kb: bool = False, l_bounds_uh: Optional[Tuple[float, float]] = None,
-                       weight_window_s: Optional[float] = None) -> IdentResult:
+                       weight_window_s: Optional[float] = None,
+                       dead_fn: Optional[Callable[[float], float]] = None) -> IdentResult:
     """Refine L, delay (and R) by fitting a simulated closed loop to the captured current.
 
     The controller gains are known, so the shape of the step response fixes L and the delay
@@ -541,10 +640,10 @@ def refine_closed_loop(dt: float, pre: int, sp: np.ndarray, ms: np.ndarray, vd: 
     def model(theta):
         l, m_delay = theta[0] * 1e-6, theta[1]
         r = theta[2] if fit_r else first.r
-        sgn0 = math.tanh(i0 / first.dead_scale)
-        c_v = v0 - r * i0 - dead * sgn0                     # initial equilibrium
+        d0 = dead_fn(i0) if dead_fn is not None else dead * min(max(i0 / first.dead_scale, -1.0), 1.0)
+        c_v = v0 - r * i0 - d0                              # initial equilibrium
         eb = theta[3] * cum_i if fit_kb else None
-        return _simulate_loop(sp, factor, kp, ki, r, l, m_delay, v0, i0, c_v, dead, vlim, eb, first.dead_scale)
+        return _simulate_loop(sp, factor, kp, ki, r, l, m_delay, v0, i0, c_v, dead, vlim, eb, first.dead_scale, dead_fn)
 
     wts = np.ones(len(ms))
     if weight_window_s:
@@ -556,9 +655,9 @@ def refine_closed_loop(dt: float, pre: int, sp: np.ndarray, ms: np.ndarray, vd: 
     def resid(theta):
         return ((model(theta) - ms) * wts)[lo:hi]
 
-    x0 = [min(max(first.l * 1e6, 3.0), 2000.0), 0.5, first.r]
-    lb = [1.0, 0.0, 0.5 * first.r]
-    ub = [3000.0, 3.0, 2.0 * first.r]
+    x0 = [min(max(first.l * 1e6, 1.0), 2.0e5), 0.5, first.r]
+    lb = [0.5, 0.0, 0.5 * first.r]
+    ub = [5.0e5, 3.0, 2.0 * first.r]
     xs = [max(0.3 * x0[0], 2.0), 0.5, max(0.1 * first.r, 1e-3)]
     if l_bounds_uh:
         lb[0], ub[0] = l_bounds_uh
@@ -577,12 +676,12 @@ def refine_closed_loop(dt: float, pre: int, sp: np.ndarray, ms: np.ndarray, vd: 
     span = float(np.ptp(ms))
     out = IdentResult(ok=True, dead_scale=first.dead_scale, r=float(sol.x[2]) if fit_r else first.r, l=float(sol.x[0] * 1e-6),
                       lam=first.lam, delay_s=(float(sol.x[1]) + 1.0) * TS, dead_v=first.dead_v,
-                      kb=float(sol.x[3]) if fit_kb else float("nan"), rms_error=rms, r_fixed=not fit_r)
+                      kb=float(sol.x[3]) if fit_kb else float("nan"), rms_error=rms, r_fixed=not fit_r, refined=True)
     out.message = f"closed-loop fit rms {rms * 1e3:.0f} mA ({rms / max(span, 1e-9) * 100:.1f} % of span)"
     at_bound = ((not l_bounds_uh) and (sol.x[0] <= lb[0] * 1.01 or sol.x[0] >= ub[0] * 0.99)) or sol.x[1] >= ub[1] - 0.01
     if l_bounds_uh and (sol.x[0] <= lb[0] * 1.01 or sol.x[0] >= ub[0] * 0.99):
         out.message += "  (Lq at the Ld-based plausibility bound)"
-    if at_bound or rms > 0.15 * span or not (1e-6 <= out.l <= 0.05):
+    if at_bound or rms > 0.15 * span or not (5e-7 <= out.l <= 0.5):
         first.message = (first.message + " | " if first.message else "") + "closed-loop refinement rejected: " + out.message
         return first
     return out
@@ -689,6 +788,10 @@ class HardwareBackend(Backend):
         x.set_sample_time(factor)
         x.request_scope_data()
         if start_cb:
+            if trigger:
+                # the scope arms its trigger only after the pre-trigger samples are in the buffer: an edge made
+                # earlier (e.g. a single current step) would be missed
+                time.sleep(1.5 * pre * factor * TS + 0.08)
             start_cb()
         t0 = time.time()
         while not x.is_scope_data_ready():
@@ -710,14 +813,26 @@ class HardwareBackend(Backend):
 # simulator (offline GUI / algorithm test): RL plant + firmware-like PI loop
 # ---------------------------------------------------------------------------
 class SimBackend(Backend):
-    """Behaves like the harness firmware closely enough to exercise the whole tuner."""
+    """Behaves like the harness firmware closely enough to exercise the whole tuner.
 
-    def __init__(self, r=0.241, ld=102e-6, lq=132.5e-6, lam=0.00928, pole_pairs=4, vdc=24.0, seed=1):
+    The motor is fully parameterised (R, Ld, Lq, flux, pole pairs, inertia, friction, dead time), while the firmware
+    starts with the ACT57BLF02 values of mcf_config.h - like a board flashed for another motor.  Modelled: the current
+    loops with the gains in the target (locked-rotor tests), the dead-time drop (clipped line in the current, knee
+    growing for low-inductance windings), I-f drag with pull-out (torque and voltage limit), the zero-current coasting
+    capture, the estimator back-EMF without dead-time model, the speed loop on a free rotor, friction and cogging."""
+
+    def __init__(self, r=0.241, ld=102e-6, lq=132.5e-6, lam=0.00928, pole_pairs=4, vdc=24.0, seed=1,
+                 lam_true: Optional[float] = None, J: float = 3.0081e-5, B: float = 4.5887e-5, TF: float = 0.012851,
+                 dead_v: Optional[float] = None, dead_knee: Optional[float] = None, noise_a: float = 0.012):
         self.R, self.Ld, self.Lq, self.lam, self.p = r, ld, lq, lam, pole_pairs
         self.vdc = vdc
-        self.dead_v, self.dead_scale = 0.10, 0.05      # dead-time drop [V] and its current width [A]
-        self.lam_true = lam * 1.06            # the back-EMF constant is 6 % above the firmware parameter
-        self.J, self.B, self.TF = 3.0081e-5, 4.5887e-5, 0.012851     # kg*m^2, N*m*s/rad, N*m
+        # dead-time drop per phase: proportional to the bus voltage, linear below a phase current that grows for small
+        # L (PWM ripple); board values: 0.13 V at 13.8 V, knee 0.75 A with 134 uH
+        self.dead_v = 0.0094 * vdc if dead_v is None else dead_v
+        self.dead_scale = float(np.clip(0.1e-3 / (0.5 * (ld + lq)), 0.02, 3.0)) if dead_knee is None else dead_knee
+        self.lam_true = lam * 1.06 if lam_true is None else lam_true    # default: 6 % above the firmware parameter
+        self.J, self.B, self.TF = J, B, TF                               # kg*m^2, N*m*s/rad, N*m
+        self.noise_a = noise_a
         self.rng = np.random.default_rng(seed)
         self.v: Dict[str, float] = {
             FW.GUARD: 0, FW.OP_MODE: 3, FW.OVERRIDES: 0, FW.OVR_OMEGA: 0, FW.SQ_VALUE: 0, FW.SQ_HALF: 100,
@@ -726,12 +841,24 @@ class SimBackend(Backend):
             FW.EP_MAGIC: 0xE57A, FW.EP_RS: 0.241, FW.EP_L0: 1.1725e-4, FW.EP_FLUX: 0.0092823, FW.EP_KESDQ: 731.8,
             FW.EP_KVEL: 456.5, FW.OMEGA_CMD: 0.0, FW.KP_W: 0.0141, FW.KI_W: 0.235, FW.SQ_VEL: 0.0,
             FW.STATE: State.STOPPED, FW.FAULTS: 0, FW.VDC: vdc, FW.IMAG: 0.0, FW.RPM: 0.0, FW.OMEGA: 0.0,
+            FW.OVR_RATE: 0.0, FW.OVR_NOW: 0.0, FW.MOT_MAGIC: MOT_PAR_MAGIC,
         }
+        # firmware defaults of the run-time motor parameters (ACT57BLF02, mcf_config.h)
+        self.v.update({FW.mot(k): val for k, val in dict(
+            polePairs=4.0, iqMax=9.01, speedMinRpm=120.0, speedMaxRpm=3000.0, overspeedRpm=4500.0, accelMech=2000.0,
+            decelMech=2000.0, stCurrent=6.757, stRamp=565.0, stAccel0=1437.3, stAccel1=3780.1, stOmega0=357.95,
+            stOmega1=459.73, stDampThresh=183.9, stDampGain=0.030008, stDampIqMax=0.8986, stRampdownEndI=0.3376,
+            lsThreshold=1675.5, baseSpeed=167.59, diLimit=2.351e4, stopTrackMinRpm=500.0, cogRpmFull=1000.0,
+            cogRpmZero=2000.0).items()})
         self.state = self.v
         self._cog_init()
 
     def connect(self): pass
     def disconnect(self): pass
+
+    @property
+    def fw_pp(self) -> float:
+        return float(self.v[FW.mot("polePairs")])
 
     # ---- cogging block of the harness firmware (analytic: the accumulators of the real firmware are linear in the table) ----
     COG_TRUE = [(6, 0.006, 0.7), (12, 0.002, -0.4), (2, 0.001, 0.0)]       # (harmonic, N*m, phase of the torque)
@@ -763,7 +890,7 @@ class SimBackend(Backend):
     def _cog_finish(self):
         elapsed = max(time.time() - self._cog_t0, 1e-3)
         n = 2.0e4 * elapsed
-        rpm = float(self.v[FW.SPEED])
+        rpm = float(self.v[FW.SPEED]) * self.fw_pp / self.p
         rho0, gstar = self._cog_model(rpm)
         c = np.array([self.v[FW.cog_a(h)] + 1j * self.v[FW.cog_b(h)] for h in range(1, 13)]) * float(self.v[FW.COG_GAIN])
         rho = rho0 + gstar * c
@@ -771,6 +898,36 @@ class SimBackend(Backend):
         rho = rho + sigma * (self.rng.normal(size=12) + 1j * self.rng.normal(size=12))
         self._cog_acc = (n, rho)
 
+    # ---- helpers ---------------------------------------------------------
+    def _dead(self, i: float) -> float:
+        """dead-time drop [V] on the d axis of the locked test at d current i (per phase: clipped line)"""
+        return float(dead_d_curve(i, self.dead_v, self.dead_scale))
+
+    def _dead_dq(self, i_d: float, i_q: float, c: float = 1.0, s_: float = 0.0):
+        """dead-time drop in dq at the rotor angle (cos c, sin s_)"""
+        ia = i_d * c - i_q * s_
+        ib = i_d * s_ + i_q * c
+        da, db = dead_ab(ia, ib, self.dead_v, self.dead_scale)
+        da, db = float(da), float(db)
+        return da * c + db * s_, -da * s_ + db * c
+
+    def _forced(self) -> bool:
+        return self.v[FW.STATE] == State.TEST_ENABLE and (int(self.v[FW.OVERRIDES]) & OVR_COMMUTATION) != 0
+
+    def _vmax(self) -> float:
+        return VLIM_PER_VDC * self.vdc
+
+    def _if_load(self, w_el: float, alpha_el: float, i_drag: float):
+        """I-f drag: (in sync, torque current [A]) - the rotor follows while the torque it needs is below 90 % of
+        Kt*I and the voltage fits the modulator"""
+        kt = 1.5 * self.p * self.lam_true
+        w_m = abs(w_el) / self.p
+        t_need = self.J * alpha_el / self.p + (self.TF + self.B * w_m if w_m > 0 else 0.0)
+        v_need = abs(w_el) * (self.lam_true + self.Ld * i_drag) + self.R * i_drag
+        sync = t_need <= 0.9 * kt * i_drag and v_need <= 0.95 * self._vmax()
+        return sync, (t_need / kt if sync else 0.0)
+
+    # ---- variables -------------------------------------------------------
     def read(self, name):
         if name in (FW.COG_N,) or name.startswith("mcf.cog.rc") or name.startswith("mcf.cog.rs"):
             if self._cog_acc is None:
@@ -781,10 +938,17 @@ class SimBackend(Backend):
             h = int(name[len("mcf.cog.rc"):])
             return 0.5 * n * (rho[h - 1].real if name.startswith("mcf.cog.rc") else rho[h - 1].imag)
         if name in (FW.I_D, FW.V_D) and name not in self.v:          # steady state of the d-axis current reference
-            i = float(self.v[FW.IREF_D]) + self.rng.normal(0, 0.012)
+            ref = float(self.v[FW.IREF_D])
+            vlim = 0.5 * self.vdc
+            i = ref if self.R * abs(ref) + self.dead_v < vlim else math.copysign((vlim - self.dead_v) / self.R, ref)
+            i += self.rng.normal(0, self.noise_a)
             if name == FW.I_D:
                 return i
-            return self.R * i + self.dead_v * math.tanh(i / self.dead_scale) + self.rng.normal(0, 0.003)
+            return self.R * i + self._dead(i) + self.rng.normal(0, 0.003)
+        if name == FW.RPM:
+            if self._forced():
+                return float(self.v[FW.OVR_NOW]) * 60.0 / (2 * math.pi * self.fw_pp)
+            return float(self.v[FW.SPEED]) if self.v[FW.STATE] == State.RUNNING else 0.0
         return self.v[name]
 
     def write(self, name, value):
@@ -796,14 +960,17 @@ class SimBackend(Backend):
                 self._cog_finish()
             return
         guard = self.v[FW.GUARD] == GUARD_KEY
+        if name == FW.OVR_OMEGA:
+            self.v[FW.OVR_NOW] = float(value)          # the slew is instantaneous in the simulator
         if name == FW.OP_MODE and guard and value in (1, 2):
             self.v[FW.STATE] = State.TEST_ENABLE
         elif name == FW.OP_MODE and value == 3 and self.v[FW.STATE] in (State.TEST_ENABLE, State.TEST_DISABLE):
             self.v[FW.STATE] = State.STOPPED
             self.v[FW.IREF_D] = 0.0
+            self.v[FW.OVR_NOW] = 0.0
         elif name == FW.RUN:
             self.v[FW.STATE] = State.RUNNING if value else State.STOPPED
-            w = self.v[FW.SPEED] * 2 * math.pi / 60 * self.p if value else 0.0
+            w = self.v[FW.SPEED] * 2 * math.pi / 60 * self.fw_pp if value else 0.0
             self.v[FW.OMEGA] = w
             self.v[FW.RPM] = self.v[FW.SPEED] if value else 0.0
 
@@ -811,6 +978,81 @@ class SimBackend(Backend):
         if self.v[FW.STATE] == State.RUNNING:
             return self.v[FW.OMEGA]
         return 0.0
+
+    def _w_running(self) -> float:
+        """electrical speed of the rotor while RUNNING (speed command through the firmware pole pairs)"""
+        return float(self.v[FW.SPEED]) * 2 * math.pi / 60 * self.fw_pp
+
+    @staticmethod
+    def _align_trigger(data: dict, trigger: Optional[str], level: float, rising: bool, pre: int) -> dict:
+        if not trigger:
+            return data
+        trg = data[trigger]
+        if rising:
+            idx = np.nonzero((trg[1:] > level) & (trg[:-1] <= level))[0]
+        else:
+            idx = np.nonzero((trg[1:] < level) & (trg[:-1] >= level))[0]
+        if len(idx):
+            start = max(int(idx[0]) + 1 - pre, 0)
+            for c in data:
+                data[c] = np.concatenate([data[c][start:], np.full(start, data[c][-1])])
+        return data
+
+    # ---- captures --------------------------------------------------------
+    def _capture_if(self, channels, trigger, level, rising, factor, pre, timeout, start_cb=None, poll_cb=None):
+        """Forced commutation (I-f drag): the estimator back-EMF of the firmware (no dead-time model, its own R / L) and
+        the alpha/beta currents.  Trigger IREF_D falling = zero-current coasting capture, trigger OVR_NOW = during the
+        ramp up, no trigger = steady drag."""
+        i_drag = float(self.v[FW.IREF_D])
+        if start_cb:
+            start_cb()
+        dt = factor * TS
+        names = list(dict.fromkeys(channels + ([trigger] if trigger else [])))
+        n = scope_samples(len(names), bool(trigger))
+        w_f = float(self.v[FW.OVR_NOW])
+        alpha = float(self.v[FW.OVR_RATE]) if trigger == FW.OVR_NOW else 0.0
+        coast = trigger == FW.IREF_D
+        tt = np.arange(n) * dt
+        rs_fw, l0_fw = float(self.v[FW.EP_RS]), float(self.v[FW.EP_L0])
+        sync, iq_t = self._if_load(w_f, alpha, i_drag)
+        if trigger == FW.OVR_NOW:
+            w0 = level
+            w = np.minimum(w0 + alpha * (tt - pre * dt), w_f)
+            w = np.maximum(w, 0.0)
+        else:
+            w = np.full(n, w_f)
+        kt = 1.5 * self.p * self.lam_true
+        if coast and sync:
+            # coasting from the trigger on: the rotor slows down by friction
+            k0 = pre
+            dec = (self.TF + self.B * w_f / self.p) / self.J * self.p
+            w = np.where(np.arange(n) < k0, w_f, np.maximum(w_f - dec * (tt - k0 * dt), 0.0))
+        th_r = np.cumsum(w) * dt + self.rng.uniform(0, 2 * math.pi)            # rotor d axis
+        if not sync:
+            w = np.zeros(n)
+            th_r = np.full(n, self.rng.uniform(0, 2 * math.pi))
+        delta = math.asin(min(iq_t / max(i_drag, 1e-9), 1.0)) if sync else 0.0
+        th_f = th_r + delta if sync else np.cumsum(np.full(n, w_f)) * dt     # forced current angle
+        i_amp = np.full(n, i_drag)
+        if coast:
+            i_amp = np.where(np.arange(n) < pre, i_drag, 0.0)
+        ia = i_amp * np.cos(th_f) + self.rng.normal(0, max(self.noise_a, 0.04 * i_drag), n) * (i_amp == 0)
+        ib = i_amp * np.sin(th_f) + self.rng.normal(0, max(self.noise_a, 0.04 * i_drag), n) * (i_amp == 0)
+        ia += self.rng.normal(0, self.noise_a, n)
+        ib += self.rng.normal(0, self.noise_a, n)
+        e_a = -self.lam_true * w * np.sin(th_r)
+        e_b = self.lam_true * w * np.cos(th_r)
+        dva, dvb = dead_ab(ia, ib, self.dead_v, self.dead_scale)
+        # firmware: e = v - rs*i - l0*di/dt with the applied voltage lacking the dead-time drop
+        es_a = e_a + dva + (self.R - rs_fw) * ia - (l0_fw - 0.5 * (self.Ld + self.Lq)) * (-w_f * ib)
+        es_b = e_b + dvb + (self.R - rs_fw) * ib - (l0_fw - 0.5 * (self.Ld + self.Lq)) * (w_f * ia)
+        sig = 0.004 * self.vdc
+        es_a = es_a + self.rng.normal(0, sig, n)
+        es_b = es_b + self.rng.normal(0, sig, n)
+        get = {FW.ES_A: es_a, FW.ES_B: es_b, FW.IAB_A: ia, FW.IAB_B: ib, FW.IREF_D: i_amp,
+               FW.OVR_NOW: w if trigger == FW.OVR_NOW else np.full(n, w_f), FW.VAB_A: es_a, FW.VAB_B: es_b}
+        data = {c: np.asarray(get[c], float) for c in names}
+        return Capture(t=(np.arange(n) - pre) * dt, data=data, dt=dt, factor=factor, pre_samples=pre)
 
     def _capture_speed(self, channels, trigger, level, rising, factor, pre, timeout, start_cb=None, poll_cb=None):
         """Velocity loop (1 kHz PI + slew limit) on a free-running rotor: J*dw/dt = Kt*iq - B*w - Tf."""
@@ -822,7 +1064,7 @@ class SimBackend(Backend):
         b_true = self.B / self.J
         dt = factor * TS
         n_buf = int(4900 // (4 * len(set(channels)) + 2))
-        base = self.v[FW.SPEED] * 2 * math.pi / 60 * p
+        base = self._w_running()
         amp = float(self.v[FW.SQ_VEL])
         kp, ki = self.v[FW.KP_W], self.v[FW.KI_W]
         half = max(int(self.v[FW.SQ_HALF]) // factor, 1)
@@ -834,9 +1076,11 @@ class SimBackend(Backend):
         u0 = (c_fric + b_true * base) / a_true        # equilibrium iq
         integ = u0
         u_prev = u0
-        slew = 8000.0 * dt
+        slew = float(self.v[FW.mot("accelMech")]) * self.fw_pp * dt
+        ulim = float(self.v[FW.mot("iqMax")])
         rows = []
         total = n_buf + 400
+        w_noise = 0.002 * max(abs(base), 100.0)
         for k in range(total):
             if sq != 0:
                 cnt += 1
@@ -846,35 +1090,30 @@ class SimBackend(Backend):
             cmd += max(-slew, min(slew, target - cmd))
             e = cmd - x
             integ += ki * dt * e
-            u = max(-9.0, min(9.0, kp * e + integ))
-            integ = max(-9.0, min(9.0, integ))
+            u = max(-ulim, min(ulim, kp * e + integ))
+            integ = max(-ulim, min(ulim, integ))
             if k >= total - n_buf:
-                rows.append((cmd, x + self.rng.normal(0, 2.0), u, sq))
+                rows.append((cmd, x + self.rng.normal(0, w_noise), u, sq))
             x += dt * (a_true * u_prev - b_true * x - c_fric)       # one-sample current-loop delay
             u_prev = u
         arr = np.array(rows)
         get = {FW.OMEGA_CMD: arr[:, 0], FW.OMEGA: arr[:, 1], FW.IREF_Q: arr[:, 2], FW.SQ_VALUE: arr[:, 3]}
         data = {c: np.asarray(get[c], float) for c in set(channels + [trigger])}
-        trg = data[trigger]
-        idx = np.nonzero((trg[1:] > level) & (trg[:-1] <= level))[0]
-        if len(idx):
-            start = max(int(idx[0]) + 1 - pre, 0)
-            for c in data:
-                data[c] = np.concatenate([data[c][start:], np.full(start, data[c][-1])])
-        tt = (np.arange(len(trg)) - pre) * dt
+        data = self._align_trigger(data, trigger, level, True, pre)
+        tt = (np.arange(len(data[trigger])) - pre) * dt
         return Capture(t=tt, data=data, dt=dt, factor=factor, pre_samples=pre)
 
     def _capture_est(self, channels, trigger, level, rising, factor, pre, timeout, start_cb=None, poll_cb=None):
-        """Synthetic estimator signals: back-EMF vector of a rotor whose flux is 6 % above the parameter,
-        PLL angle error that grows with the filter bandwidth (noise) and with 1/bandwidth (lag)."""
+        """Synthetic estimator signals while RUNNING: back-EMF vector of the true flux, PLL angle error that grows with the
+        filter bandwidth (noise), with 1/bandwidth (lag) and with the flux parameter error."""
         if start_cb:
             start_cb()
         p = self.p
         dt = factor * TS
-        lam_true = 0.0092823 * 1.06
+        lam_true = self.lam_true
         flux = self.v[FW.EP_FLUX]
         s = 0.5 * (self.v[FW.EP_KESDQ] / 731.8 + self.v[FW.EP_KVEL] / 456.5)
-        w_est0 = self.v[FW.SPEED] * 2 * math.pi / 60 * p
+        w_est0 = self._w_running()
         amp = float(self.v[FW.SQ_VEL])
         n = int(4900 // (4 * len(set(channels)) + (2 if trigger else 0)))
         half = max(int(self.v[FW.SQ_HALF]) // factor, 1)
@@ -883,6 +1122,7 @@ class SimBackend(Backend):
         w_est = w_est0
         theta = 0.0
         rows = []
+        e_noise = 0.006 * self.vdc
         for k in range(n + 400):
             if sq != 0:
                 cnt += 1
@@ -898,22 +1138,16 @@ class SimBackend(Backend):
             lag_deg = math.degrees(0.9 * (dw / dt) / (731.8 * s) / max(w_est, 1.0) * 3.0)
             delta = math.radians(noise_deg) * self.rng.normal() * 0.6 + math.radians(lag_deg) + (flux / lam_true - 1.0)
             esd = -a_e * math.sin(delta)
-            ripple = 15 * 2 * math.pi / 60 * p * math.sin(theta) * 0.4 * s
-            rows.append((-a_e * math.sin(theta) + self.rng.normal(0, 0.15), a_e * math.cos(theta) + self.rng.normal(0, 0.15),
-                         esd, w_est + ripple + self.rng.normal(0, 2.0 * s), w_est, sq,
+            ripple = 0.005 * w_est0 * math.sin(theta) * s
+            rows.append((-a_e * math.sin(theta) + self.rng.normal(0, e_noise), a_e * math.cos(theta) + self.rng.normal(0, e_noise),
+                         esd, w_est + ripple + self.rng.normal(0, 0.002 * w_est0 * s), w_est, sq,
                          0.05 + 0.6 * math.cos(theta) + self.rng.normal(0, 0.01), -0.03 + 0.6 * math.sin(theta) + self.rng.normal(0, 0.01)))
         arr = np.array(rows)[-n:]
         get = {FW.ES_A: arr[:, 0], FW.ES_B: arr[:, 1], FW.ESF_D: arr[:, 2], FW.OMEGA: arr[:, 3],
                FW.OMEGA_CMD: arr[:, 4], FW.SQ_VALUE: arr[:, 5], FW.ESF_Q: arr[:, 1] * 0,
                FW.IAB_A: arr[:, 6], FW.IAB_B: arr[:, 7]}
         data = {c: np.asarray(get[c], float) for c in set(channels + ([trigger] if trigger else []))}
-        if trigger:
-            trg = data[trigger]
-            idx = np.nonzero((trg[1:] > level) & (trg[:-1] <= level))[0]
-            if len(idx):
-                start = max(int(idx[0]) + 1 - pre, 0)
-                for c in data:
-                    data[c] = np.concatenate([data[c][start:], np.full(start, data[c][-1])])
+        data = self._align_trigger(data, trigger, level, True, pre)
         tt = (np.arange(n) - pre) * dt
         return Capture(t=tt, data=data, dt=dt, factor=factor, pre_samples=pre)
 
@@ -921,18 +1155,20 @@ class SimBackend(Backend):
         """Steady unloaded running: iq = (Tf + B*w_mech) / Kt."""
         p = self.p
         kt = 1.5 * p * self.lam_true
-        w_el = self.v[FW.SPEED] * 2 * math.pi / 60 * p
+        w_el = self._w_running()
         iq = (self.TF + self.B * w_el / p) / kt
         n = int(4900 // (4 * len(set(channels))))
         k = np.arange(n)
-        ripple = 0.03 * np.sin(2 * math.pi * 80.0 * k * factor * TS)
-        data = {FW.I_Q: iq + ripple + self.rng.normal(0, 0.02, n), FW.OMEGA: w_el + self.rng.normal(0, 2.0, n),
-                FW.V_Q: kt * 0 + self.lam_true * w_el + 0.24 * iq + self.rng.normal(0, 0.05, n)}
+        ripple = 0.03 * iq * np.sin(2 * math.pi * 80.0 * k * factor * TS)
+        data = {FW.I_Q: iq + ripple + self.rng.normal(0, self.noise_a * 1.5, n), FW.OMEGA: w_el + self.rng.normal(0, 0.002 * w_el, n),
+                FW.V_Q: self.lam_true * w_el + self.R * iq + self.rng.normal(0, 0.05, n)}
         data = {c: np.asarray(data.get(c, np.zeros(n)), float) for c in channels}
         dt = factor * TS
         return Capture(t=np.arange(n) * dt, data=data, dt=dt, factor=factor, pre_samples=0)
 
     def capture(self, channels, trigger, level, rising, factor, pre, timeout, start_cb=None, poll_cb=None):
+        if FW.ES_A in channels and self._forced():
+            return self._capture_if(channels, trigger, level, rising, factor, pre, timeout, start_cb, poll_cb)
         if trigger is None and FW.I_Q in channels and FW.ES_A not in channels:
             return self._capture_friction(channels, trigger, level, rising, factor, pre, timeout, start_cb, poll_cb)
         if FW.ES_A in channels or FW.ESF_D in channels:
@@ -950,15 +1186,24 @@ class SimBackend(Backend):
         id_, iq_ = float(self.v[FW.IREF_D]), float(self.v[FW.IREF_Q])
         pid = [self.v[FW.KP_D], self.v[FW.KI_D], 0.0]
         piq = [self.v[FW.KP_Q], self.v[FW.KI_Q], 0.0]
-        vd_prev = vq_prev = 0.0
+        vlim = 0.5 * self.vdc
+        # start from the steady state of the d bias (integrators hold R*i + dead-time drop)
+        dd0, dq0 = self._dead_dq(id_, iq_)
+        pid[2] = min(max(self.R * id_ + dd0, -vlim), vlim)
+        piq[2] = min(max(self.R * iq_ + dq0, -vlim), vlim)
+        vd_prev, vq_prev = pid[2], piq[2]
         sq = int(self.v[FW.SQ_VALUE])
         cnt = int(self.v[FW.SQ_COUNT])
         half = max(int(self.v[FW.SQ_HALF]), 1)
         # settle to the reference before the captured window
         extra = (2 * half + 8) * factor              # lead-in: the trigger edge is found inside the record
         total = n + extra + 4000
-        vlim = 0.5 * self.vdc
         out = []
+        sub = 10
+        h = ts / sub
+        kt = 1.5 * self.p * self.lam_true
+        iq0 = float(self.v[FW.IREF_Q])
+        th_sim = 0.0
         for k in range(total):
             if sq != 0:
                 cnt += 1
@@ -968,8 +1213,8 @@ class SimBackend(Backend):
             ref_d = self.v[FW.IREF_D] + sq * self.v[FW.SQ_ID]
             ref_q = self.v[FW.IREF_Q] + sq * self.v[FW.SQ_IQ]
             # measurement with 1-sample latency & noise
-            md = id_ + self.rng.normal(0, 0.012)
-            mq = iq_ + self.rng.normal(0, 0.012)
+            md = id_ + self.rng.normal(0, self.noise_a)
+            mq = iq_ + self.rng.normal(0, self.noise_a)
             # PI (firmware form)
             ed, eq = ref_d - md, ref_q - mq
             pid[2] += pid[1] * ts * ed
@@ -978,22 +1223,21 @@ class SimBackend(Backend):
             vq = max(-vlim, min(vlim, piq[0] * eq + piq[2]))
             pid[2] = max(-vlim, min(vlim, pid[2]))
             piq[2] = max(-vlim, min(vlim, piq[2]))
-            # voltage is applied one sample later; dead-time like offset
+            # voltage is applied one sample later; dead-time drop
             va_d, va_q = vd_prev, vq_prev
             vd_prev, vq_prev = vd, vq
-            va_d_eff = va_d - self.dead_v * math.tanh(id_ / self.dead_scale)
-            va_q_eff = va_q - self.dead_v * math.tanh(iq_ / self.dead_scale)
-            sub = 10
-            h = ts / sub
+            th_sim += w * ts
+            ddv, dqv = self._dead_dq(id_, iq_, math.cos(th_sim), math.sin(th_sim)) if w else self._dead_dq(id_, iq_)
+            va_d_eff = va_d - ddv
+            va_q_eff = va_q - dqv
             for _ in range(sub):
                 did = (va_d_eff - self.R * id_ + w * self.Lq * iq_) / self.Ld
-                diq = (va_q_eff - self.R * iq_ - w * (self.Ld * id_ + self.lam)) / self.Lq
+                diq = (va_q_eff - self.R * iq_ - w * (self.Ld * id_ + self.lam_true)) / self.Lq
                 id_ += did * h
                 iq_ += diq * h
             if self.v[FW.STATE] == State.RUNNING:             # rotor mechanics: speed-induced back-EMF
-                kt = 1.5 * self.p * self.lam
                 w_m = w / self.p
-                w_m += ((kt * (iq_ - 0.2) - 4.6e-5 * (w_m - w0_m)) / 3.0e-5) * ts
+                w_m += ((kt * (iq_ - iq0) - self.B * (w_m - w0_m)) / self.J) * ts   # around the operating point
                 w = w_m * self.p
             if k >= total - n - extra:
                 out.append((k, vd, vq, ref_d, ref_q, md, mq, sq, w))
@@ -1016,6 +1260,29 @@ class SimBackend(Backend):
         dt = factor * ts
         t = (np.arange(len(trg)) - pre) * dt
         return Capture(t=t, data=data, dt=dt, factor=factor, pre_samples=pre)
+
+
+# motors for the simulator (true values; the simulated firmware starts with the ACT57BLF02 parameters)
+SIM_MOTORS = {
+    # name: (SimBackend kwargs, MotorParams kwargs)
+    "act57": (dict(r=0.241, ld=102e-6, lq=132.5e-6, lam_true=0.0092823 * 1.06, pole_pairs=4, J=3.0081e-5, B=4.5887e-5,
+                   TF=0.012851), dict(rated_voltage=24.0, rated_current=9.01, rated_speed_rpm=4000.0, pole_pairs=4)),
+    "drone3110": (dict(r=0.045, ld=11e-6, lq=12e-6, lam_true=0.000875, pole_pairs=7, J=6e-6, B=2e-7, TF=0.0008),
+                  dict(rated_voltage=24.0, rated_current=15.0, rated_speed_rpm=12000.0, pole_pairs=7)),
+    "hurst075": (dict(r=2.832, ld=2.4235e-3, lq=2.3278e-3, lam_true=0.0417238 / 5, pole_pairs=5, J=5.538e-6, B=1.53e-5,
+                      TF=0.0016927, noise_a=0.004), dict(rated_voltage=24.0, rated_current=1.16, rated_speed_rpm=6000.0, pole_pairs=5)),
+    "leadshine200": (dict(r=0.155, ld=165.5e-6, lq=193.4e-6, lam_true=0.00672, pole_pairs=5, J=1.404e-5, B=2e-5, TF=0.01),
+                     dict(rated_voltage=24.0, rated_current=10.0, rated_speed_rpm=4000.0, pole_pairs=5)),
+    "servo_hl": (dict(r=1.5, ld=8e-3, lq=9e-3, lam_true=0.06, pole_pairs=4, J=4e-4, B=1e-4, TF=0.03, noise_a=0.006),
+                 dict(rated_voltage=24.0, rated_current=3.0, rated_speed_rpm=1500.0, pole_pairs=4)),
+    "gimbal": (dict(r=6.0, ld=1.2e-3, lq=1.2e-3, lam_true=0.0035, pole_pairs=7, J=2e-6, B=1e-6, TF=0.0006, noise_a=0.003),
+               dict(rated_voltage=24.0, rated_current=0.6, rated_speed_rpm=3000.0, pole_pairs=7)),
+}
+
+
+def sim_motor(name: str, seed: int = 1) -> Tuple["SimBackend", MotorParams]:
+    sk, mk = SIM_MOTORS[name]
+    return SimBackend(seed=seed, **sk), MotorParams(**mk)
 
 
 # ---------------------------------------------------------------------------
@@ -1047,9 +1314,17 @@ class Tuner:
         self.r_known: Optional[float] = None     # winding resistance from the d-axis test
         self.l_known: Optional[float] = None     # d-axis inductance [H] from the d-axis test
         self.r_lock: Optional[float] = None      # R from the DC current ramp: fixed in every R/L fit when set
+        self.lq_known: Optional[float] = None    # q-axis inductance [H] from the locked q test
+        self.r_dc: Optional[float] = None        # R from the last DC ramp (goes with dead_v / dead_knee)
+        self.dead_v: float = 0.0                 # dead-time voltage drop per phase [V] (DC ramp) ...
+        self.dead_knee: float = 0.0              # ... linear below this phase current [A]
+        self.bemf: Optional["BemfResult"] = None # last I-f back-EMF measurement
         self.loop_delay_s: float = 75e-6
         self.q_mode = "locked"
         self.refine = True                        # closed-loop refinement of the identification
+        self._mot_par: Optional[bool] = None      # firmware has mcf.mot (checked once)
+        self.flux_known: Optional[float] = None   # measured flux linkage [V*s/rad el]: caps the test speeds
+        self._flux_measuring = False              # back-EMF measurement running: no flux parameter for the limits
 
     # ---- low level -------------------------------------------------
     def _stationary(self, axis: str) -> bool:
@@ -1072,13 +1347,81 @@ class Tuner:
         if st == State.FAULT:
             raise TunerAbort(f"firmware fault: {fault_text(int(self.be.read(FW.FAULTS)))}")
         imag = float(self.be.read(FW.IMAG))
-        if imag > min(self.lim.imag_abort_a, 1.2 * self.motor.rated_current + 0.5):
+        if imag > self.i_abort():
             raise TunerAbort(f"|I|={imag:.2f} A above the abort limit")
         vdc = float(self.be.read(FW.VDC))
         if not (self.lim.vdc_min <= vdc <= self.lim.vdc_max):
             raise TunerAbort(f"DC bus {vdc:.1f} V outside [{self.lim.vdc_min}, {self.lim.vdc_max}] V")
-        if abs(float(self.be.read(FW.RPM))) > self.lim.rpm_abort:
-            raise TunerAbort("speed above the abort limit")
+        rpm = abs(float(self.be.read(FW.RPM)))
+        if rpm > self.rpm_abort_limit():
+            raise TunerAbort(f"speed {rpm:.0f} rpm above the abort limit {self.rpm_abort_limit():.0f} rpm")
+
+    # ---- motor-relative limits ----------------------------------------
+    def has_mot_par(self) -> bool:
+        """firmware with run-time motor parameters (mcf.mot): pole pairs, speed range and startup set by the tool"""
+        if self._mot_par is None:
+            try:
+                self._mot_par = int(self.be.read(FW.MOT_MAGIC)) == MOT_PAR_MAGIC
+            except Exception:                                      # noqa: BLE001
+                self._mot_par = False
+        return self._mot_par
+
+    def rpm_test_max(self, use_param: bool = True) -> float:
+        """highest mechanical speed a test may command: rated speed, electrical-frequency and absolute caps, and 75 %
+        back-EMF of the voltage limit with the measured flux (or, with use_param, the estimator flux parameter)"""
+        m = self.motor
+        f_cap = self.lim.f_el_max_hz * 60.0 / max(m.pole_pairs, 1)
+        if not self.has_mot_par():
+            return self.lim.max_test_rpm
+        cap = min(max(m.rated_speed_rpm, 1.0), self.lim.rpm_abs_max, f_cap)
+        flux = self.flux_known
+        if not flux and use_param:                             # not measured: the estimator parameter
+            try:
+                if int(self.be.read(FW.EP_MAGIC)) == 0xE57A:
+                    flux = float(self.be.read(FW.EP_FLUX))
+            except Exception:                                  # noqa: BLE001
+                flux = None
+        if flux and flux > 0:                                  # back-EMF at most 75 % of the voltage limit
+            cap = min(cap, 0.75 * self.vmax() / flux / (MCF_RPM_TO_RADS * max(m.pole_pairs, 1)))
+        return float(cap)
+
+    def rpm_abort_limit(self) -> float:
+        if not self.has_mot_par():
+            return self.lim.rpm_abort
+        hi = self.rpm_test_max(use_param=not self._flux_measuring)
+        return float(min(self.lim.rpm_abort_ratio * hi, self.lim.rpm_abs_max * 1.1))
+
+    def rpm_test_min(self) -> float:
+        """lowest speed a sensorless test may use: 1.5 x the firmware minimum speed"""
+        if not self.has_mot_par():
+            return self.lim.min_test_rpm
+        return float(min(1.5 * float(self.be.read(FW.mot("speedMinRpm"))), 0.5 * self.rpm_test_max()))
+
+    def startup_time(self) -> float:
+        """duration of the I-f startup of the firmware [s] (from its run-time parameters)"""
+        if not self.has_mot_par():
+            return 0.0
+        try:
+            w0, w1 = float(self.be.read(FW.mot("stOmega0"))), float(self.be.read(FW.mot("stOmega1")))
+            a0, a1 = float(self.be.read(FW.mot("stAccel0"))), float(self.be.read(FW.mot("stAccel1")))
+            return w0 / max(a0, 1.0) + max(w1 - w0, 0.0) / max(a1, 1.0) + 1.0
+        except Exception:                                     # noqa: BLE001
+            return 0.0
+
+    def sync_pole_pairs(self):
+        """the firmware converts rpm with its run-time pole pairs: make them the ones of the motor data"""
+        if self.has_mot_par():
+            pp = float(self.motor.pole_pairs)
+            if abs(float(self.be.read(FW.mot("polePairs"))) - pp) > 1e-3:
+                self.be.write(FW.mot("polePairs"), pp)
+                self.log(f"firmware pole pairs set to {pp:.0f}")
+
+    def vmax(self) -> float:
+        """largest phase-voltage amplitude the modulator makes at the present bus voltage [V]"""
+        return VLIM_PER_VDC * float(self.be.read(FW.VDC))
+
+    def i_abort(self) -> float:
+        return min(self.lim.imag_abort_a, 1.2 * self.motor.rated_current + 0.5)
 
     def _wait_state(self, wanted, timeout: float, what: str):
         wanted = wanted if isinstance(wanted, (list, tuple, set)) else [wanted]
@@ -1136,6 +1479,7 @@ class Tuner:
     def _enter_test(self, axis: str, prm: dict):
         self.log(f"entering {axis.upper()}-axis test ({'rotor locked on d axis' if self._stationary(axis) else 'spinning'})")
         self._wait_coasted(also=[State.RUNNING])
+        self.sync_pole_pairs()
         be = self.be
         if self._stationary(axis):
             if int(be.read(FW.STATE)) == State.RUNNING:
@@ -1205,21 +1549,43 @@ class Tuner:
         prm = dict(
             amp_a=min(tp.amp_a if tp.amp_a else s["amp_a"], self.lim.max_perturb_a),
             bias_a=min(tp.bias_a if tp.bias_a else s["bias_a"], self.lim.max_bias_a),
-            test_rpm=min(max(tp.test_rpm if tp.test_rpm else s["test_rpm"], self.lim.min_test_rpm), self.lim.max_test_rpm),
+            test_rpm=min(max(tp.test_rpm if tp.test_rpm else s["test_rpm"], self.rpm_test_min()),
+                         0.6 * self.rpm_test_max() if self.has_mot_par() else self.lim.max_test_rpm),
             halfperiod_s=tp.halfperiod_s if tp.halfperiod_s else s["halfperiod_s"],
         )
         # keep the PI output voltage step well inside the bus voltage
         g = self.read_gains()
         kp = g["kp_d"] if axis == "d" else g["kp_q"]
-        r_guess, _ = nameplate_estimate(self.motor)
+        r_guess = self.r_lock or self.r_known or nameplate_estimate(self.motor)[0]
         vstep = 2 * prm["amp_a"] * (kp + r_guess)
         vmax = 0.25 * float(self.be.read(FW.VDC))
         if vstep > vmax:
-            prm["amp_a"] = max(0.2, prm["amp_a"] * vmax / vstep)
+            prm["amp_a"] = max(min(0.2, 0.05 * self.motor.rated_current), prm["amp_a"] * vmax / vstep)
             self.log(f"perturbation reduced to {prm['amp_a']:.2f} A to keep the voltage step inside the bus")
+        self._dead_bias(axis, prm)
+        # the bias (R * I) must leave room for the perturbation inside the voltage limit
+        vb = r_guess * (prm["bias_a"] + prm["amp_a"])
+        if vb > 0.5 * VLIM_PER_VDC * float(self.be.read(FW.VDC)):
+            prm["bias_a"] = max(0.05, 0.5 * VLIM_PER_VDC * float(self.be.read(FW.VDC)) / r_guess - prm["amp_a"])
+            self.log(f"d bias reduced to {prm['bias_a']:.2f} A (winding resistance {r_guess:.3g} ohm)")
         if prm["bias_a"] + prm["amp_a"] > self.lim.max_bias_a + self.lim.max_perturb_a:
             prm["bias_a"] = self.lim.max_bias_a
         return prm
+
+    def _dead_bias(self, axis: str, prm: dict):
+        """With the dead-time knee k known (DC ramp): hold the rotor with enough d current that no phase current enters
+        the linear part of the dead-time drop during the steps (phases B, C carry half the bias) - otherwise it acts as
+        an extra, current-dependent resistance and the loop shows a slow tail.  Limited by the tool limit."""
+        if not (self.dead_knee > 0 and self._stationary(axis)):
+            return
+        amp = prm["amp_a"]
+        need = 1.15 * (2.0 * self.dead_knee + amp if axis == "d" else 2.0 * (self.dead_knee + 0.87 * amp))
+        lim = min(self.lim.max_bias_a, 0.6 * self.motor.rated_current + 0.5)
+        if need > prm["bias_a"]:
+            new = min(need, lim)
+            if new > prm["bias_a"] * 1.02:
+                self.log(f"d bias raised to {new:.2f} A: phase currents above the dead-time knee {self.dead_knee:.2f} A")
+                prm["bias_a"] = new
 
     def _evaluate(self, axis: str, cap: Capture) -> AxisResult:
         d = axis == "d"
@@ -1228,7 +1594,26 @@ class Tuner:
         res.metrics = analyze_step(cap.t, cap.data[setp], cap.data[meas])
         omega = None if self._stationary(axis) else cap.data.get(FW.OMEGA)
         r_fix = self.r_lock if self.r_lock else (None if d else self.r_known)
-        res.ident = identify_rl(cap.dt, cap.data[meas], cap.data[volt], omega, r_fixed=r_fix, delay_s=self.loop_delay_s)
+        if not self.r_lock and self.r_dc and self._stationary(axis) and self.dead_v > 0:
+            r_fix = self.r_dc          # DC-ramp R belongs to the dead-time model: use the pair (autotune after a measurement)
+        v_dead, dead_fn = None, None
+        if self._stationary(axis) and self.dead_v > 0 and self.dead_knee > 0 and r_fix:
+            # dead-time drop known from the DC ramp: subtract it (rotor locked, current vector along phase A)
+            vph, kk = self.dead_v, self.dead_knee
+            if d:
+                v_dead = dead_d_curve(cap.data[meas], vph, kk)
+
+                def dead_fn(x, vph=vph, kk=kk):
+                    return (2.0 / 3.0) * vph * (min(max(x / kk, -1.0), 1.0) + min(max(x / (2 * kk), -1.0), 1.0))
+            else:
+                bias = float(self.be.read(FW.IREF_D))
+                v_dead = dead_ab(np.full(len(cap.data[meas]), bias), cap.data[meas], vph, kk)[1]
+
+                def dead_fn(x, vph=vph, kk=kk, bias=bias):
+                    ib, ic = -0.5 * bias + 0.8660254 * x, -0.5 * bias - 0.8660254 * x
+                    return vph * (min(max(ib / kk, -1.0), 1.0) - min(max(ic / kk, -1.0), 1.0)) / 1.7320508
+        res.ident = identify_rl(cap.dt, cap.data[meas], cap.data[volt], omega, r_fixed=r_fix, delay_s=self.loop_delay_s,
+                                v_dead=v_dead)
         g = self.read_gains()
         res.kp, res.ki = (g["kp_d"], g["ki_d"]) if d else (g["kp_q"], g["ki_q"])
         if res.ident.ok and self.refine:
@@ -1237,7 +1622,7 @@ class Tuner:
                                            vlim=0.5 * float(self.be.read(FW.VDC)), fit_r=r_fix is None,
                                            fit_kb=not self._stationary(axis),
                                            l_bounds_uh=None if (d or not self.l_known) else (0.5e6 * self.l_known, 2.0e6 * self.l_known),
-                                           weight_window_s=None if self._stationary(axis) else 2.0e-3)
+                                           weight_window_s=None if self._stationary(axis) else 2.0e-3, dead_fn=dead_fn)
         if self.on_capture:
             self.on_capture(res)
         return res
@@ -1388,7 +1773,7 @@ class Tuner:
                 ki = float(np.clip(ki, 0.5, self.lim.write[FW.KI_D][1]))
                 self.write_gains(axis, kp, ki)
                 if not tp.halfperiod_s:        # half period follows the closed-loop time constant
-                    hi = 6e-3 if (axis == "q" and self._stationary(axis)) else 12e-3
+                    hi = 2.5e-3 if (axis == "q" and self._stationary(axis)) else 12e-3   # locked q: short pulses, the rotor must not turn
                     prm["halfperiod_s"] = float(np.clip(10.0 / (2 * math.pi * bw), 2e-3, hi))
                 self._start_perturbation(axis, prm)
                 self._sleep(0.15)
@@ -1468,8 +1853,11 @@ class SpeedTuneParams:
     max_iterations: int = 4
 
 
-def suggest_speed_test(m: MotorParams, lim: SafetyLimits) -> dict:
-    base = min(max(0.3 * m.rated_speed_rpm, lim.min_test_rpm), lim.max_test_rpm)
+def suggest_speed_test(m: MotorParams, lim: SafetyLimits, rpm_lo: Optional[float] = None,
+                       rpm_hi: Optional[float] = None) -> dict:
+    lo = lim.min_test_rpm if rpm_lo is None else rpm_lo
+    hi = lim.max_test_rpm if rpm_hi is None else rpm_hi
+    base = min(max(0.3 * m.rated_speed_rpm, lo), hi)
     base_el = base * MCF_RPM_TO_RADS * m.pole_pairs
     amp = min(max(0.08 * base_el, 10.0), lim.max_speed_perturb_el)
     return dict(base_rpm=base, amp_el=amp, halfperiod_s=0.06)
@@ -1624,9 +2012,12 @@ class SpeedTuner(Tuner):
 
     # ---- test session -------------------------------------------------
     def _speed_params(self, sp: SpeedTuneParams) -> dict:
-        s = suggest_speed_test(self.motor, self.lim)
+        lo, hi = self.rpm_test_min(), self.rpm_test_max()
+        if self.has_mot_par():
+            hi = max(0.6 * hi, lo)                       # speed steps well inside the voltage / speed range
+        s = suggest_speed_test(self.motor, self.lim, lo, hi)
         prm = dict(
-            base_rpm=min(max(sp.base_rpm if sp.base_rpm else s["base_rpm"], self.lim.min_test_rpm), self.lim.max_test_rpm),
+            base_rpm=min(max(sp.base_rpm if sp.base_rpm else s["base_rpm"], lo), hi),
             amp_el=min(sp.amp_el if sp.amp_el else s["amp_el"], self.lim.max_speed_perturb_el),
             halfperiod_s=0.0)
         if sp.halfperiod_s:
@@ -1646,13 +2037,14 @@ class SpeedTuner(Tuner):
         self.log(f"entering speed test: motor runs at {prm['base_rpm']:.0f} rpm, step +-{prm['amp_el']:.0f} rad/s el "
                  f"(+-{prm['amp_el'] / (MCF_RPM_TO_RADS * self.motor.pole_pairs):.0f} rpm)")
         self._wait_coasted(also=[State.RUNNING], what="STOPPED or RUNNING")
+        self.sync_pole_pairs()
         be.write(FW.GUARD, GUARD_KEY)
         be.write(FW.SQ_VALUE, 0)
         be.write(FW.SQ_VEL, 0)
         be.write(FW.REMOTE, 1)
         be.write(FW.SPEED, prm["base_rpm"])
         be.write(FW.RUN, 1)
-        self._wait_state(State.RUNNING, 8.0, "RUNNING")
+        self._wait_state(State.RUNNING, 8.0 + self.startup_time(), "RUNNING")
         self._sleep(2.0)
         self._watch()
         self.in_test = True
@@ -2001,8 +2393,17 @@ class EstTuner(SpeedTuner):
                  f"speed noise {d.noise_rpm:.1f} rpm, 1x ripple {d.ripple_rpm_1x:.1f} rpm, "
                  f"DC in i_alpha/i_beta {d.dc_alpha_a * 1e3:+.0f} / {d.dc_beta_a * 1e3:+.0f} mA")
 
-    def calibrate_flux(self, sp: SpeedTuneParams, apply: bool = True, rpms=(1000.0, 1250.0, 1500.0)) -> EstResult:
+    def auto_rpms(self, fracs=(0.3, 0.45, 0.6)) -> Tuple[float, ...]:
+        """test speeds as fractions of the motor's test speed range (firmware with run-time motor parameters), else the
+        classic 1000 / 1250 / 1500 rpm"""
+        if not self.has_mot_par():
+            return tuple(float(x) for x in np.linspace(1000.0, 1500.0, len(fracs)))
+        lo, hi = self.rpm_test_min(), self.rpm_test_max()
+        return tuple(float(max(f * hi, lo)) for f in fracs)
+
+    def calibrate_flux(self, sp: SpeedTuneParams, apply: bool = True, rpms=None) -> EstResult:
         """Flux linkage from the back-EMF amplitude and the independently measured rotation rate."""
+        rpms = rpms or self.auto_rpms()
         if apply and not self.has_est_params():
             raise TunerAbort("no run-time estimator parameters in the firmware on the chip: flash the updated firmware, "
                              "or run the calibration with 'apply' off")
@@ -2153,6 +2554,8 @@ class FrictionResult:
     b: float                          # viscous damping [N*m*s/rad]
     resid_a: float
     rejected: Optional[list] = None   # indices of speeds rejected as outliers
+    c2_a: float = 0.0                 # fan / propeller term d2(iq)/d(w_mech)^2 [A per (rad/s)^2] (0: linear load)
+    c2: float = 0.0                   # fan / propeller load torque coefficient [N*m*s^2/rad^2]
     axis: str = "f"
 
 
@@ -2214,6 +2617,82 @@ class CoggingResult:
 
 
 @dataclass
+class BemfPoint:
+    """one zero-current (coasting) capture during forced commutation"""
+    ok: bool = False
+    w_true: float = float("nan")      # electrical speed from the rotation of the voltage vector [rad/s]
+    w_forced: float = float("nan")
+    w_start: float = float("nan")     # speed at the start of the coasting window [rad/s el]
+    amp: float = float("nan")         # back-EMF amplitude [V]
+    flux: float = float("nan")        # amp / w [V*s/rad el]
+    decel: float = float("nan")       # [rad/s^2 el] during the capture
+    noise_pct: float = float("nan")
+    i_rms: float = float("nan")       # residual current while coasting [A]
+    sync: bool = False
+
+
+@dataclass
+class BemfResult:
+    points: list = field(default_factory=list)
+    flux: float = float("nan")
+    flux_sd: float = float("nan")
+    i_drag: float = float("nan")      # drag current that turned the rotor [A]
+    accel_el: float = float("nan")    # forced acceleration that worked [rad/s^2 el]
+    w_max: float = float("nan")
+    iq_ramp: list = field(default_factory=list)
+    iq_steady: list = field(default_factory=list)
+    drive: list = field(default_factory=list)   # (forced speed, |e| while dragging) - fallback without coasting points
+    from_drive: bool = False          # flux from the driven estimate (no usable coasting capture)
+    desync_w: float = float("nan")    # forced speed at which the rotor lost synchronism with a current spike
+    a_seed: float = float("nan")      # torque gain from the ramps [(rad/s el)/s per A]
+    capture: Optional[Capture] = None
+    axis: str = "b"
+
+
+def analyze_bemf(dt: float, ea: np.ndarray, eb: np.ndarray, ia: Optional[np.ndarray] = None,
+                 ib: Optional[np.ndarray] = None) -> BemfPoint:
+    """Rotating back-EMF vector of a coasting rotor: phase fitted with a quadratic (the rotor slows down), amplitude by
+    projection; flux = least squares of amplitude(t) = flux * w(t)."""
+    out = BemfPoint()
+    a, b = np.asarray(ea, float), np.asarray(eb, float)
+    n = len(a)
+    if n < 20:
+        return out
+    tt = np.arange(n) * dt
+    th = np.unwrap(np.arctan2(b, a))
+    if abs(th[-1] - th[0]) < 1.5 * math.pi:            # less than 3/4 of a revolution: the speed is not defined
+        return out
+    c2, c1, c0 = np.polyfit(tt, th, 2)
+    thf = c0 + c1 * tt + c2 * tt * tt
+    w = c1 + 2.0 * c2 * tt
+    amp_t = a * np.cos(thf) + b * np.sin(thf)
+    ws = np.abs(w)
+    out.flux = float(np.sum(amp_t * ws) / max(np.sum(ws * ws), 1e-12))
+    out.amp = float(np.mean(amp_t))
+    out.w_true = float(np.mean(w))
+    out.w_start = float(c1)
+    out.decel = float(2.0 * c2)
+    res = np.hypot(a - amp_t * np.cos(thf), b - amp_t * np.sin(thf))
+    out.noise_pct = float(np.sqrt(np.mean(res ** 2)) / max(abs(out.amp), 1e-9) * 100.0)
+    if ia is not None and ib is not None:
+        out.i_rms = float(np.sqrt(np.mean(np.asarray(ia, float) ** 2 + np.asarray(ib, float) ** 2)))
+    out.ok = out.amp > 0 and math.isfinite(out.flux) and out.flux > 0
+    return out
+
+
+def flux_from_points(pts: list) -> float:
+    """flux from several speeds: slope of amplitude over speed (a constant voltage error drops out) when the speeds
+    span enough, else the amplitude-weighted ratio"""
+    w = np.array([abs(q.w_true) for q in pts])
+    e = np.array([q.amp for q in pts])
+    if (len(pts) >= 3 and w.max() > 1.8 * w.min()) or (len(pts) == 2 and w.max() > 2.5 * w.min()):
+        slope, icpt = np.polyfit(w, e, 1)
+        if slope > 0 and abs(icpt) < 0.15 * e.max():
+            return float(slope)
+    return float(np.sum(e * w) / np.sum(w * w))
+
+
+@dataclass
 class MotorMeasurement:
     cogging: Optional[CoggingResult] = None
     pole_pairs: float = 4.0
@@ -2230,6 +2709,11 @@ class MotorMeasurement:
     tf: float = float("nan")           # N*m
     b: float = float("nan")            # N*m*s/rad
     friction: Optional[FrictionResult] = None
+    a_seed: float = float("nan")       # torque gain from the I-f ramps [(rad/s el)/s per A]
+    dead_v: float = float("nan")       # dead-time voltage drop per phase [V] (DC ramp) ...
+    dead_knee: float = float("nan")    # ... linear below this phase current [A]
+    config: Optional[dict] = None      # firmware run-time motor parameters written for the measured motor
+    bemf: Optional["BemfResult"] = None
 
     # phase-to-phase quantities of a wye connected winding
     @property
@@ -2262,7 +2746,21 @@ class MotorMeasurement:
             ("Inertia", f(self.inertia * 1e6, 2), "x1e-6 kg*m^2", f"{f(self.inertia, 7)} kg*m^2 = {f(self.inertia * 1e7, 1)} g*cm^2, spread {f(self.inertia_sd * 1e6, 2)}"),
             ("Friction (Coulomb)", f(self.tf * 1e3, 3), "mNm", "torque at zero speed extrapolated from the unloaded run"),
             ("Damping (viscous)", f(self.b * 1e6, 2), "uNm*s/rad", f"= {f(self.b * 1e3 * (2 * math.pi / 60) * 1000, 3)} mNm/kRPM"),
-        ] + self.cogging_rows()
+        ] + self.fan_rows() + self.dead_rows() + self.cogging_rows()
+
+    def fan_rows(self) -> list:
+        fr = self.friction
+        if fr is None or not fr.c2 > 0:
+            return []
+        t1k = fr.c2 * (1000 * 2 * math.pi / 60) ** 2
+        return [("Load torque rising with speed squared (fan / propeller)", f"{fr.c2 * 1e9:.3f}", "nNm*s^2/rad^2",
+                 f"= {t1k * 1e3:.3f} mNm at 1000 rpm; iq rises faster than linearly with the speed")]
+
+    def dead_rows(self) -> list:
+        if not (math.isfinite(self.dead_v) and self.dead_v > 0):
+            return []
+        return [("Inverter dead-time / semiconductor drop (per phase)", f"{self.dead_v * 1e3:.0f}", "mV",
+                 f"linear below {self.dead_knee:.2f} A phase current (DC ramp); subtracted in the R / L fits")]
 
     def cogging_rows(self) -> list:
         c = self.cogging
@@ -2291,16 +2789,23 @@ class MotorIdTuner(EstTuner):
         A step perturbation hardly shows R of a low-resistance motor: R*i is some tens of mV, buried under the
         dead-time drop and the noise.  The steady-state slope of voltage over current across a wide current range
         (dead-time drop modelled, see fit_r_dc) is far better conditioned and fixes R for the dynamic fits.
+        The top current follows the rating, the voltage it needs (R*I within 40 % of the voltage limit) and the
+        tool limit, so the ramp works from milliohm drone windings to tens of ohms.
         """
         be = self.be
-        top = min(self.lim.max_bias_a, max(prm["bias_a"], 0.33 * self.motor.rated_current))
-        lv = top * np.array([0.03, 0.08, 0.15, 0.3, 0.5, 0.7, 0.85, 1.0])
+        top = min(self.lim.max_ramp_a, 0.85 * self.i_abort(), max(prm["bias_a"], 0.5 * self.motor.rated_current))
+        r0 = self.r_known
+        if r0 and r0 > 0:
+            top = min(top, 0.4 * self.vmax() / r0)
+        lv = top * np.array([0.03, 0.08, 0.15, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0])
         seq = list(lv) + list(lv[::-1])
+        be.write(FW.SQ_VALUE, 0)                           # no perturbation on top of the DC points
         cur = {float(x): [] for x in lv}
         vol = {float(x): [] for x in lv}
+        settle = float(np.clip(6.0 * self._tau_cl("d"), 0.25, 3.0))
         for x in seq:
             be.write(FW.IREF_D, float(x))
-            self._sleep(0.35)
+            self._sleep(settle)
             self._watch()
             ii, vv = [], []
             for _ in range(n_avg):
@@ -2312,46 +2817,96 @@ class MotorIdTuner(EstTuner):
         self._sleep(0.5)                                   # rotor re-aligns on the d axis
         xs = np.array([np.mean(cur[k]) for k in cur])
         ys = np.array([np.mean(vol[k]) for k in vol])
-        r, err, sc = fit_r_dc(xs, ys)
-        if not (math.isfinite(r) and 0.002 <= r <= 50.0):
+        r, err, sc, vdt = fit_r_dc(xs, ys)
+        self.log("[M] DC ramp points (A, V): " + ", ".join(f"({x:.3f}, {y:.4f})" for x, y in zip(xs, ys))
+                 + "  up/down V: " + ", ".join(f"{vol[k][0]:.4f}/{vol[k][-1]:.4f}" for k in vol))
+        if not (math.isfinite(r) and 0.001 <= r <= 200.0):
             self.log(f"[M] DC resistance ramp not usable (fit {r}); R is taken from the step response")
             return None
-        self.log(f"[M] DC resistance ramp 0 - {top:.1f} A: R = {r:.4f} ohm (dead-time width {sc:.2f} A, residual {err * 1e3:.0f} mV)")
+        self.dead_v, self.dead_knee, self.r_dc = float(vdt), float(sc), float(r)
+        self.log(f"[M] DC resistance ramp 0 - {top:.2f} A: R = {r:.4f} ohm (dead-time drop {vdt * 1e3:.0f} mV per phase, "
+                 f"linear below {sc:.2f} A; residual {err * 1e3:.1f} mV)")
+        if sc > 0.3 * top:
+            self.log("[M] the dead-time drop is not yet constant at the top of the ramp: R is uncertain "
+                     "(a larger rated current in the motor data allows a wider ramp)")
         return float(r)
 
-    def _condition_loop(self, axis: str, prm: dict, bw_hz: float = 300.0, rounds: int = 3):
-        """Make the current loop slow enough to resolve L.
+    def _tau_cl(self, axis: str) -> float:
+        """closed-loop time constant of the current loop with the gains in the target and the known plant"""
+        g = self.read_gains()
+        kp = g["kp_d"] if axis == "d" else g["kp_q"]
+        ki = g["ki_d"] if axis == "d" else g["ki_q"]
+        l = self.l_known or 1e-4
+        r = self.r_lock or self.r_known or 0.1
+        # dominant pole of PI + RL: L s^2 + (R + Kp) s + Ki = 0  -> slowest root
+        a, b, c = l, r + kp, ki
+        disc = b * b - 4 * a * c
+        if disc >= 0:
+            s1 = (-b + math.sqrt(disc)) / (2 * a)
+            return 1.0 / max(abs(s1), 1e-3)
+        return 2 * a / b
 
-        With the stock gains (Kp = 0.25 V/A) a low-inductance motor answers a step in one or two control periods
-        (tau = L / (Kp + R) < 2 samples): di/dt is then a single sample and L*di/dt is invisible next to the noise.
-        The gains are set to a bandwidth of bw_hz for the identified plant (pole-zero design) and the capture is
-        repeated until the closed-loop time constant spans at least 4 control periods.
-        """
+    def _bootstrap_loop(self, axis: str, prm: dict, bw_hz: float = 300.0, rounds: int = 9) -> bool:
+        """From safe gains to measurement gains for the identified winding.
+
+        The loop starts with gains that are stable for any winding (bootstrap, see KP_BOOT) or with the gains already
+        in the target.  Each round captures the step response:
+          * no usable response (current too slow for the half period): the gains are raised by up to 4x, as long as
+            the crossover estimated from the measured rise time stays below 2*pi*300 Hz - this never destabilises,
+            because a slow response means the winding inductance (or resistance) is large;
+          * identification succeeded: the gains are designed for bw_hz on the identified R, L (pole-zero
+            cancellation) and the capture is repeated until the design no longer changes.
+        With low-inductance motors this also slows the stock gains down, so that the step is resolved
+        (tau = L / (Kp + R) >= 4 control periods)."""
         d = axis == "d"
+        wc_max = 2.0 * math.pi * 300.0
         for rnd in range(rounds):
             g = self.read_gains()
             kp, ki = (g["kp_d"], g["ki_d"]) if d else (g["kp_q"], g["ki_q"])
             self._start_perturbation(axis, prm)
-            self._sleep(0.1)
+            self._sleep(0.1 + min(4.0 * prm["halfperiod_s"], 1.0))
             res = self._evaluate(axis, self._capture(axis, prm, start=(rnd == 0)))
-            i = res.ident
-            if i is not None and i.ok:
+            m, i = res.metrics, res.ident
+            rise = m.rise_time_s if (m is not None and m.ok and math.isfinite(m.rise_time_s)) else float("nan")
+            slow = (not math.isfinite(rise)) or rise > 0.35 * prm["halfperiod_s"]
+            if i is not None and i.ok and i.refined:
                 r = self.r_lock or i.r
-                tau = i.l / max(kp + r, 1e-6)
+                tau = i.l / max(kp + r, 1e-9)
                 kp_n, ki_n = design_pi(r, i.l, bw_hz)
-                if tau >= 4.0 * TS or abs(kp_n - kp) < 0.1 * kp:
-                    return
-                self.log(f"[M] {axis.upper()} loop too fast for L = {i.l * 1e6:.1f} uH (tau {tau * 1e6:.0f} us): "
-                         f"measurement gains Kp = {kp_n:.4f}, Ki = {ki_n:.1f}")
+                if d:
+                    self.r_known = r
+                    self.l_known = i.l
+                if (not slow and tau >= 4.0 * TS and abs(kp_n - kp) < 0.15 * kp) or abs(kp_n - kp) < 0.1 * kp:
+                    return True
+                self.log(f"[M] {axis.upper()}: R = {r:.4g} ohm, L = {i.l * 1e6:.4g} uH identified at Kp = {kp:.4g}: "
+                         f"measurement gains Kp = {kp_n:.4g} V/A, Ki = {ki_n:.4g} V/A/s ({bw_hz:.0f} Hz)")
+            elif slow:
+                wc = 2.2 / rise if math.isfinite(rise) else 0.0
+                f = 4.0 if wc <= 0 else float(np.clip(wc_max / wc, 1.0, 4.0))
+                if f < 1.3:
+                    if prm["halfperiod_s"] >= 0.04:
+                        self.log(f"[M] {axis.upper()}: no identification at the gain limit (rise {rise * 1e3:.2f} ms)")
+                        return False
+                    prm["halfperiod_s"] = min(3.0 * prm["halfperiod_s"], 0.04)   # slow winding: longer steps
+                    self.log(f"[M] {axis.upper()}: half period of the steps {prm['halfperiod_s'] * 1e3:.1f} ms")
+                    continue
+                kp_n, ki_n = kp * f, ki * f
+                self.log(f"[M] {axis.upper()}: current response too slow at Kp = {kp:.4g} V/A "
+                         f"({'no usable step' if not math.isfinite(rise) else f'rise {rise * 1e3:.2f} ms'}): gains x{f:.1f}")
             else:
                 kp_n, ki_n = 0.3 * kp, 0.3 * ki
-                self.log(f"[M] {axis.upper()} identification failed at Kp = {kp:.4f}, retrying with lower gains")
-            kp_n = float(np.clip(kp_n, 0.005, self.lim.write[FW.KP_D][1]))
-            ki_n = float(np.clip(ki_n, 0.5, self.lim.write[FW.KI_D][1]))
+                self.log(f"[M] {axis.upper()} identification failed at Kp = {kp:.4g} "
+                         f"({i.message if i else 'no data'}), retrying with lower gains")
+            kp_n = float(np.clip(kp_n, 1e-4, self.lim.write[FW.KP_D][1]))
+            ki_n = float(np.clip(ki_n, 0.05, self.lim.write[FW.KI_D][1]))
             self.write_gains(axis, kp_n, ki_n)
             self._sleep(0.1)
+        return False
 
-    def measure_rl(self, tp: TuneParams, repeats: int = 3) -> dict:
+    def measure_rl(self, tp: TuneParams, repeats: int = 3, bootstrap: bool = True) -> dict:
+        """R, Ld, Lq with the rotor held on the d axis.  With bootstrap (default) nothing has to be known about the
+        motor: the current loops start with gains that are stable for any winding and are adapted to the measured
+        one; afterwards the target keeps current-loop gains designed for the measured winding (300 Hz)."""
         self.loop_delay_s = tp.loop_delay_us * 1e-6
         self.q_mode = "locked"
         self.r_known = None
@@ -2359,16 +2914,33 @@ class MotorIdTuner(EstTuner):
         self.r_lock = None
         out = dict(r=[], ld=[], lq=[])
         g0 = self.read_gains()
+        ok = False
         try:
+            if bootstrap:
+                self.log(f"[M] bootstrap current-loop gains Kp = {KP_BOOT:.4g} V/A, Ki = {KI_BOOT:.4g} V/A/s "
+                         f"(stable for every winding above {L_BOOT_MIN * 1e6:.0f} uH)")
+                for ax in ("d", "q"):
+                    self.write_gains(ax, KP_BOOT, KI_BOOT)
             for axis in ("d", "q"):
                 try:
                     prm = self._params(axis, tp)
                     if not tp.halfperiod_s:
                         prm["halfperiod_s"] = min(prm["halfperiod_s"], 2.5e-3)   # <= 2.5 ms: every control period is captured
+                    if axis == "q":
+                        gd = self.read_gains()
+                        self.write_gains("q", gd["kp_d"], gd["ki_d"])            # Lq ~ Ld: start from the d design
                     self._enter_test(axis, prm)
+                    if not self._bootstrap_loop(axis, prm):
+                        raise TunerAbort(f"[M] {axis.upper()}: no usable current response - check the motor connection")
                     if axis == "d":
                         self.r_lock = self._measure_r_dc(prm)
-                    self._condition_loop(axis, prm)
+                        b0 = prm["bias_a"]
+                        self._dead_bias("d", prm)
+                        if prm["bias_a"] != b0:
+                            self.be.write(FW.IREF_D, float(prm["bias_a"]))
+                            self._sleep(0.3)
+                        if self.r_lock:
+                            self._bootstrap_loop(axis, prm)                      # redesign with the DC resistance
                     self._start_perturbation(axis, prm)
                     for k in range(repeats):
                         cap = self._capture(axis, prm, start=(k == 0))
@@ -2377,7 +2949,7 @@ class MotorIdTuner(EstTuner):
                         if i is None or not i.ok:
                             self.log(f"[M] {axis.upper()} capture {k + 1}: identification failed ({i.message if i else 'no data'})")
                             continue
-                        self.log(f"[M] {axis.upper()} capture {k + 1}: R = {i.r:.4f} ohm, L = {i.l * 1e6:.1f} uH")
+                        self.log(f"[M] {axis.upper()} capture {k + 1}: R = {i.r:.4f} ohm, L = {i.l * 1e6:.2f} uH")
                         if axis == "d":
                             out["r"].append(i.r)
                             out["ld"].append(i.l)
@@ -2389,36 +2961,440 @@ class MotorIdTuner(EstTuner):
                 if axis == "d" and out["r"]:
                     self.r_known = float(np.mean(out["r"]))
                     self.l_known = float(np.mean(out["ld"])) if out["ld"] else None
+                if axis == "q" and out["lq"]:
+                    self.lq_known = float(np.mean(out["lq"]))
+            ok = bool(out["r"] and out["ld"] and out["lq"])
         finally:
             self.r_lock = None
-            for ax, (kp, ki) in (("d", (g0["kp_d"], g0["ki_d"])), ("q", (g0["kp_q"], g0["ki_q"]))):
-                try:
-                    self.write_gains(ax, kp, ki)               # leave the controller as it was found
-                except Exception as exc:                        # noqa: BLE001
-                    self.log(f"[M] could not restore the {ax} gains: {exc}")
-        if not out["r"] or not out["ld"] or not out["lq"]:
+            if ok:
+                r, ld, lq = float(np.mean(out["r"])), float(np.mean(out["ld"])), float(np.mean(out["lq"]))
+                bw = run_bandwidth(r, 0.5 * (ld + lq))
+                for ax, l in (("d", ld), ("q", lq)):
+                    kp, ki = design_pi(r, l, bw)
+                    self.write_gains(ax, float(np.clip(kp, 1e-4, self.lim.write[FW.KP_D][1])),
+                                     float(np.clip(ki, 0.05, self.lim.write[FW.KI_D][1])))
+                g = self.read_gains()
+                self.log(f"[M] current-loop gains for the measured winding ({bw:.0f} Hz): Id Kp {g['kp_d']:.4g} Ki {g['ki_d']:.4g}, "
+                         f"Iq Kp {g['kp_q']:.4g} Ki {g['ki_q']:.4g}")
+            else:
+                for ax, (kp, ki) in (("d", (g0["kp_d"], g0["ki_d"])), ("q", (g0["kp_q"], g0["ki_q"]))):
+                    try:
+                        self.write_gains(ax, kp, ki)               # failed: leave the controller as it was found
+                    except Exception as exc:                        # noqa: BLE001
+                        self.log(f"[M] could not restore the {ax} gains: {exc}")
+        if not ok:
             raise TunerAbort("[M] R / L measurement failed: not enough valid captures")
         return out
+
+    # ---- back-EMF constant: I-f drag, then zero current ---------------------
+    def _wait_forced(self, target: float, timeout: float):
+        end = time.time() + timeout
+        while True:
+            now = float(self.be.read(FW.OVR_NOW))
+            if abs(now - target) <= max(0.5, 1e-3 * abs(target)):
+                return
+            if time.time() > end:
+                raise TunerAbort(f"[M] forced speed did not reach {target:.0f} rad/s el (now {now:.0f})")
+            self._watch()
+            self._sleep(0.05)
+
+    def _bemf_capture(self, w_el: float, i_drag: float) -> Tuple["BemfPoint", Capture]:
+        """Drive current to zero (the current loop holds i = 0 while the rotor coasts) and capture the voltage: with
+        no current the estimated back-EMF e = v - R*i - L*di/dt is the motor voltage itself, independent of R and L."""
+        be = self.be
+        chans = [FW.ES_A, FW.ES_B, FW.IAB_A, FW.IAB_B]
+        n = scope_samples(len(chans) + 1)
+        period = 2.0 * math.pi / max(abs(w_el), 1.0)
+        pre = 6
+        # the current needs a few closed-loop time constants to reach zero (long for a slow loop on a small winding)
+        t_decay = 6.0 * self._tau_cl("d") if self.l_known else 1.5e-3
+        t_win = max(1.0 * period + t_decay + 1.0e-3, 4e-3)
+        factor = int(np.clip(math.ceil(t_win / ((n - pre) * TS)), 1, 60))
+        cap = be.capture(chans, FW.IREF_D, 0.5 * i_drag, False, factor, pre, 3.0,
+                         start_cb=lambda: be.write(FW.IREF_D, 0.0), poll_cb=self._watch)
+        be.write(FW.IREF_D, float(i_drag))
+        d = cap.data
+        ia, ib = d[FW.IAB_A], d[FW.IAB_B]
+        # analysis starts where the measured current has decayed (data driven), at least 1 ms after the step
+        im = np.hypot(ia, ib)
+        k0 = pre + max(3, int(math.ceil(1.0e-3 / cap.dt)))
+        low = im < 0.2 * i_drag
+        k = k0
+        while k < len(im) - 3 and not low[k:k + 3].all():
+            k += 1
+        skip = k + max(1, int(math.ceil(0.3e-3 / cap.dt)))
+        ea, eb = d[FW.ES_A], d[FW.ES_B]
+        if self.dead_v > 0 and self.dead_knee > 0:
+            # the residual current lies in the linear part of the dead-time drop: there it acts like a resistance
+            dva, dvb = dead_ab(ia, ib, self.dead_v, self.dead_knee)
+            ea, eb = ea - dva, eb - dvb
+        bp = analyze_bemf(cap.dt, ea[skip:], eb[skip:], ia[skip:], ib[skip:])
+        bp.w_forced = float(w_el)
+        return bp, cap
+
+    def _torque_capture(self, trigger_level: Optional[float] = None, rising: bool = True, factor: int = 4,
+                        w_el: float = 0.0) -> Tuple[float, float]:
+        """mean torque-producing current (component of i along the back-EMF) and |e| during forced commutation;
+        e is corrected for the dead-time drop and (at the forced speed w_el) for Ld - L0: the drag current lies on the
+        rotor d axis, the firmware model uses L0"""
+        chans = [FW.ES_A, FW.ES_B, FW.IAB_A, FW.IAB_B]
+        if trigger_level is None:
+            cap = self.be.capture(chans, None, 0.0, True, factor, 0, 4.0, poll_cb=self._watch)
+        else:
+            cap = self.be.capture(chans, FW.OVR_NOW, trigger_level, rising, factor, 0, 6.0, poll_cb=self._watch)
+        d = cap.data
+        ia, ib = d[FW.IAB_A], d[FW.IAB_B]
+        # the firmware back-EMF has no dead-time model: the drop lies along the current and would tilt e at low speed
+        if self.dead_v > 0 and self.dead_knee > 0:
+            dva, dvb = dead_ab(ia, ib, self.dead_v, self.dead_knee)
+        else:
+            dva = dvb = 0.0
+        ea, eb = d[FW.ES_A] - dva, d[FW.ES_B] - dvb
+        if w_el and self.l_known and self.lq_known:
+            dl = self.l_known - 0.5 * (self.l_known + self.lq_known)
+            ea, eb = ea + dl * w_el * ib, eb - dl * w_el * ia
+        amp = np.hypot(ea, eb)
+        iq_t = (ea * ia + eb * ib) / np.maximum(amp, 1e-6)
+        return float(np.mean(iq_t)), float(np.mean(amp))
+
+    def measure_bemf_if(self, rpms: Optional[Tuple[float, ...]] = None) -> "BemfResult":
+        """Back-EMF constant without any prior knowledge of the motor (and without the sensorless estimator).
+
+        The rotor is dragged by a rotating d current (I-f, commutation override with a firmware slew), the current is
+        then set to zero for a few electrical periods: the current loop holds i = 0 while the rotor coasts, so the
+        captured voltage is the back-EMF itself.  Its rotation rate is the true electrical speed (also the check that the
+        rotor followed the field), amplitude / rate is the flux linkage.  The first speed is low; the next ones are
+        chosen from the measured flux so that the back-EMF fills 25 ... 55 % of the voltage limit.  During the ramps the
+        extra torque current against the steady one gives the torque gain a = p*Kt/J (seed of the speed loop).
+        """
+        be = self.be
+        p = self.motor.pole_pairs
+        res = BemfResult()
+        i_drag = float(np.clip(0.3 * self.motor.rated_current, 0.1, self.lim.max_bias_a))
+        if self.r_known:
+            i_drag = min(i_drag, 0.25 * self.vmax() / self.r_known)
+        res.i_drag = i_drag
+        # electrical speed limit; the flux is what is measured here - a parameter left from another motor must not cap it
+        # (the ladder below keeps the back-EMF inside the voltage limit from the first measured point on)
+        self.flux_known = None
+        self._flux_measuring = True
+        w_cap = self.rpm_test_max(use_param=False) * MCF_RPM_TO_RADS * p
+        if self.has_mot_par():
+            # the overspeed fault may still be set for another motor: allow the range of this measurement
+            ovs = float(np.clip(1.3 * self.rpm_test_max(use_param=False), *MOT_FIELDS["overspeedRpm"]))
+            if float(be.read(FW.mot("overspeedRpm"))) < ovs:
+                be.write(FW.mot("overspeedRpm"), ovs)
+                self.log(f"[M] firmware overspeed limit set to {ovs:.0f} rpm for the measurement")
+        w_cap = min(w_cap, 2 * math.pi * self.lim.f_el_max_hz, self.lim.write[FW.OVR_OMEGA][1])
+        if rpms:
+            ladder = [min(r * MCF_RPM_TO_RADS * p, w_cap) for r in rpms]
+        else:
+            ladder = None
+        if self.motor.kv_rpm_per_v > 0:
+            lam_g = 60.0 / (2 * math.pi * self.motor.kv_rpm_per_v * math.sqrt(3.0)) / p
+            w1 = 0.2 * self.vmax() / lam_g
+        else:
+            w1 = 0.05 * self.motor.rated_speed_rpm * MCF_RPM_TO_RADS * p
+        w1 = float(np.clip(w1, 30.0, min(600.0, 0.5 * w_cap)))
+        rate = float(np.clip(w1 / 1.5, 20.0, 3000.0))
+        res.accel_el = 0.0
+        if self.r_known and self.l_known and self.has_est_params():
+            # the estimated back-EMF compensates R*i and L*di/dt: right model -> the torque current is right too
+            self.write_est_params(rs=self.r_known, l0=0.5 * (self.l_known + (self.lq_known or self.l_known)), ramp_s=0.0)
+        lam = float("nan")
+        alpha = rate                                     # forced acceleration of the ramp up (raised for the torque seed)
+        a_pts = []                                       # (alpha, extra torque current) of ramps with the rotor in sync
+        try:
+            self._enter_test("d", dict(bias_a=i_drag))
+            be.write(FW.OVR_RATE, 0.0)
+            be.write(FW.OVR_OMEGA, 0.0)
+            target = ladder[0] if ladder else w1
+            frac = (0.25, 0.4, 0.55)                      # back-EMF targets relative to the voltage limit
+            retried = False
+            k = 0
+            n_strong = 0
+            n_between = 0
+            try:
+                while k < (len(ladder) if ladder else 6):
+                    # every point is a ramp from standstill: after the coasting capture the rotor need not re-synchronise
+                    w = target
+                    t_ramp = w / alpha
+                    be.write(FW.OVR_RATE, float(alpha))
+                    be.write(FW.OVR_OMEGA, float(w))
+                    iq_r = float("nan")
+                    if self.r_known and t_ramp > 0.03:
+                        try:                                  # torque current in the upper half of the ramp (large back-EMF)
+                            f_r = int(np.clip(math.floor(0.35 * t_ramp / (scope_samples(5) * TS)), 1, 60))
+                            iq_r = self._torque_capture(0.55 * w, True, f_r)[0]
+                        except TimeoutError:
+                            pass
+                    self._wait_forced(w, t_ramp + 5.0)
+                    self._sleep(0.6)
+                    self._watch()
+                    f_d = int(np.clip(math.ceil(3.0 * 2 * math.pi / w / (scope_samples(4, False) * TS)), 1, 60))
+                    iq_s, e_drive = self._torque_capture(None, factor=f_d, w_el=w)
+                    lam_drive = e_drive / w                  # good once R, L and the dead time are known, else only a guide
+                    res.drive.append((w, e_drive))
+                    bp, cap = self._bemf_capture(w, i_drag)
+                    bp.sync = bp.ok and abs(bp.w_start / w - 1.0) < 0.12 and bp.w_true > 0.5 * w
+                    res.points.append(bp)
+                    res.capture = cap
+                    d_iq = iq_r - iq_s
+                    txt_ramp = f"; ramp torque current {d_iq * 1e3:+.0f} mA" if math.isfinite(d_iq) else ""
+                    txt_sync = "" if bp.sync else "  (rotor not in sync / capture not usable)"
+                    self.log(f"[M] I-f {w:.0f} rad/s el ({w / (MCF_RPM_TO_RADS * p):.0f} rpm, ramp {alpha:.0f} rad/s^2): "
+                             f"driven |e| {e_drive:.3f} V (~{lam_drive * 1e3:.3f} mV*s); coasting: back-EMF {bp.amp:.3f} V at "
+                             f"{bp.w_start:.0f} -> {bp.w_true:.0f} rad/s el, flux {bp.flux * 1e3:.4f} mV*s{txt_sync} "
+                             f"(fit {bp.noise_pct:.1f} %, |i| {bp.i_rms * 1e3:.0f} mA){txt_ramp}")
+                    if self.on_capture:
+                        self.on_capture(res)
+                    # back to standstill with the drag current on (the rotor follows, or comes to rest by itself)
+                    be.write(FW.OVR_OMEGA, 0.0)
+                    self._wait_forced(0.0, w / alpha + 5.0)
+                    self._sleep(0.4)
+                    # without a coasting result the driven back-EMF shows whether the rotor turns with the field
+                    if any(q.sync for q in res.points):
+                        lam_ref = flux_from_points([q for q in res.points if q.sync])
+                    else:                                     # earlier driven points (not this one)
+                        prev = [e_ / w_ for w_, e_ in res.drive[:-1] if e_ > 0.04 * self.vmax()]
+                        lam_ref = float(np.mean(prev)) if prev else float("nan")
+                    follows = bp.sync or (math.isfinite(lam_ref) and abs(lam_drive / lam_ref - 1.0) < 0.1
+                                          and e_drive > 0.1 * self.vmax())
+                    if not follows:
+                        if alpha > rate * 1.01 and not retried:
+                            alpha = max(rate, alpha / 4.0)    # lost at the faster ramp: repeat slower
+                            retried = True
+                            self.log(f"[M] repeating with the ramp {alpha:.0f} rad/s^2")
+                            continue
+                        ok_w = [q.w_forced for q in res.points if q.sync]
+                        if ok_w and w > 1.3 * max(ok_w) and n_between < 2:
+                            # the drag does not hold the rotor up to this speed (I-f loses damping at high speed):
+                            # one more point half way (geometric mean) to the last speed that worked
+                            target = math.sqrt(w * max(ok_w))
+                            n_between += 1
+                            retried = False
+                            self.log(f"[M] the rotor does not follow at {w:.0f} rad/s el: next point {target:.0f} rad/s el")
+                            continue
+                        if e_drive < 0.02 * self.vmax():
+                            self.log("[M] no back-EMF while dragging: the rotor does not turn")
+                            break
+                    if follows:
+                        res.accel_el = max(res.accel_el, alpha)
+                        if math.isfinite(d_iq):
+                            a_pts.append((alpha, d_iq))
+                            if d_iq < 0.1 * i_drag and alpha < 2e4:   # torque too small to read: steeper ramp next time
+                                alpha = min(alpha * 4.0, 2e4)
+                    retried = False
+                    k += 1
+                    if ladder:
+                        if k >= len(ladder):
+                            break
+                        target = ladder[k]
+                        continue
+                    good = [q for q in res.points if q.sync and q.amp > 0.04 * self.vmax()]
+                    lam = flux_from_points(good) if good else (lam_drive if e_drive > 0.04 * self.vmax() else float("nan"))
+                    if not math.isfinite(lam):
+                        target = min(3.0 * w, w_cap)                  # back-EMF still too small to judge: speed x3
+                    elif not good:
+                        # coasting not usable yet (heavy / high-friction rotor at low speed): higher speed, up to the voltage
+                        l0 = self.l_known or 0.0
+                        rr = self.r_known or 0.0
+                        w_v = (0.8 * self.vmax() - rr * i_drag) / (lam + l0 * i_drag)
+                        target = min(1.6 * w, w_v, w_cap)
+                        n_strong = 1 if target <= w * 1.05 else 0
+                    else:
+                        n_strong = len([q for q in good if q.amp >= 0.2 * self.vmax()])
+                        if n_strong >= len(frac):
+                            break
+                        ws = [abs(q.w_true) for q in good]
+                        if len(good) >= 3 and n_strong >= 1 and max(ws) > 2.5 * min(ws):
+                            break                         # enough for the offset-free slope: no need to push the drag
+                        l0 = self.l_known or 0.0
+                        rr = self.r_known or 0.0
+                        w_v = (0.8 * self.vmax() - rr * i_drag) / (lam + l0 * i_drag)   # voltage while dragging
+                        # next back-EMF fraction in order (a changing flux estimate must not repeat a fraction)
+                        above = [f * self.vmax() / lam for f in frac[n_strong:] if f * self.vmax() / lam > 1.05 * w]
+                        w_best = max([q.w_forced for q in res.points if q.sync] or [w])
+                        target = min(min(above) if above else w, w_v, w_cap, 2.0 * w_best)
+                    if target <= w * 1.05 and n_strong >= 1:
+                        break
+            except TunerAbort as exc:
+                # a low-impedance winding (drone motor) makes a current spike when the rotor slips at speed: the
+                # safety watch / firmware switched off.  Outputs off, let the rotor coast, keep the points measured.
+                txt = str(exc)
+                if self.cancel or not (txt.startswith("|I|=") or "overcurrent" in txt) or not any(q.sync for q in res.points):
+                    raise
+                self.log(f"[M] the rotor lost synchronism on the way to {target:.0f} rad/s el ({txt}): outputs off, "
+                         f"the measurement continues with the {sum(q.sync for q in res.points)} speeds measured")
+                self.safe_state()
+                self._sleep(3.0)                          # the rotor coasts down
+                if int(be.read(FW.STATE)) == State.FAULT:
+                    be.write(FW.CLEAR, 1)
+                    self._wait_state([State.STOPPED, State.INIT], 5.0, "fault cleared")
+                    self._wait_state(State.STOPPED, 5.0, "STOPPED")
+                res.desync_w = float(target)
+        finally:
+            self._flux_measuring = False
+            self._leave_test()                            # outputs off first: a spinning rotor just coasts
+            try:
+                be.write(FW.OVR_RATE, 0.0)
+                be.write(FW.OVR_OMEGA, 0.0)
+            except Exception:                                           # noqa: BLE001
+                pass
+        good = [q for q in res.points if q.sync]
+        drive_ok = [(w_, e_) for w_, e_ in res.drive if e_ > 0.1 * self.vmax()] if self.r_known else []
+        if not good and not drive_ok:
+            raise TunerAbort("[M] back-EMF measurement failed: the rotor did not follow the rotating field "
+                             "(shaft blocked, or drag current too small)")
+        if not good:
+            # no coasting capture (the rotor stops within an electrical revolution at the speeds the bus allows):
+            # back-EMF while dragging, corrected for R, L and the dead time
+            ww = np.array([x[0] for x in drive_ok])
+            ee = np.array([x[1] for x in drive_ok])
+            res.flux = float(np.sum(ee * ww) / np.sum(ww * ww))
+            res.flux_sd = float(np.std(ee / ww)) if len(ww) > 1 else float("nan")
+            res.from_drive = True
+            res.w_max = float(ww.max())
+            self.flux_known = res.flux
+            self.log(f"[M] no usable coasting capture: flux linkage {res.flux * 1e3:.4f} mV*s from the back-EMF while "
+                     f"dragging ({len(ww)} speeds, corrected for R, L and the dead time)")
+            self.bemf = res
+            return res
+        strong = [q for q in good if q.amp > 0.04 * self.vmax()] or good
+        res.flux = flux_from_points(strong)
+        self.flux_known = res.flux
+        res.flux_sd = float(np.std([q.flux for q in strong])) if len(strong) > 1 else float("nan")
+        res.w_max = max(q.w_true for q in good)
+        # torque gain a = alpha / extra torque current, from the steepest ramps that kept the rotor in sync
+        usable = [(al, di) for al, di in a_pts if di > 0.04 * i_drag]
+        if usable:
+            al = np.array([u[0] for u in usable])
+            di = np.array([u[1] for u in usable])
+            res.a_seed = float(np.sum(al * di) / np.sum(di * di))
+        txt_a = (f"; torque gain seed a = {res.a_seed:.0f} (rad/s el)/s per A (J ~ {1.5 * p ** 2 * res.flux / res.a_seed:.2e} kg*m^2)"
+                 if math.isfinite(res.a_seed) else "; ramp torque too small for a torque-gain seed")
+        txt_sd = f" (spread {res.flux_sd / res.flux * 100:.1f} %)" if math.isfinite(res.flux_sd) else ""
+        self.log(f"[M] flux linkage {res.flux * 1e3:.4f} mV*s from {len(strong)} speeds{txt_sd}{txt_a}")
+        if self.motor.kv_rpm_per_v > 0:
+            p_kv = 60.0 / (2 * math.pi * self.motor.kv_rpm_per_v * math.sqrt(3.0)) / res.flux
+            self.log(f"[M] nameplate Kv {self.motor.kv_rpm_per_v:.0f} rpm/V corresponds to {p_kv:.2f} pole pairs "
+                     f"for the measured flux (set: {p})")
+        self.bemf = res
+        return res
 
     # ---- back-EMF constant ---------------------------------------------
     def measure_bemf(self, sp: SpeedTuneParams, rpms=(1000.0, 1250.0, 1500.0)) -> list:
         res = self.calibrate_flux(sp, apply=False, rpms=rpms)
         return [row["flux"] for row in res.table]
 
+    # ---- run-time configuration of the firmware for the measured motor ----------
+    def sensorless_config(self, r: float, ld: float, lq: float, flux: float, i_start: float, accel_el: float,
+                          w_if_max: float, a_seed: float = float("nan")) -> dict:
+        """Firmware run-time parameters (mcf.mot.*) for sensorless running of the measured motor.
+
+        Rules (all from measured values, so they scale from drone motors to large servo motors):
+          * handover to the estimator where the back-EMF is 20 % of the voltage limit, at least 3x the resistive and
+            dead-time drop, at most 40 % of the test speed and at most the highest speed the I-f drag worked at
+          * I-f startup current = drag current that turned the rotor, acceleration = half of the steepest forced
+            ramp that kept it in sync
+          * estimator: decimated di/dt below 1750 rad/s el (lag of the 8-sample difference < 20 deg), sign selection
+            at 36 % of the handover speed, di/dt clamp from the voltage limit / L
+          * minimum speed where the back-EMF is 4 % of the voltage limit (at least 25 % of the handover speed)
+          * speed-reference slew: 25 % of the maximum current through the torque gain (if known)
+        """
+        p = float(self.motor.pole_pairs)
+        vmax = self.vmax()
+        rpm_max = self.rpm_test_max()
+        w_max = rpm_max * MCF_RPM_TO_RADS * p
+        el_per_rpm = MCF_RPM_TO_RADS * p
+        iq_max = float(min(self.motor.rated_current, 0.9 * self.i_abort()))
+        drop = r * i_start + 4.0 / 3.0 * self.dead_v
+        w_h = max(0.2 * vmax / flux, 3.0 * drop / flux)
+        w_h = float(min(w_h, 0.4 * w_max, w_if_max if math.isfinite(w_if_max) and w_if_max > 0 else w_h))
+        acc = float(max(0.5 * accel_el, 20.0))
+        l0 = 0.5 * (ld + lq)
+        w_min = max(0.04 * vmax / flux, 0.25 * w_h)
+        if math.isfinite(a_seed) and a_seed > 0:
+            slew = 0.25 * iq_max * a_seed / p
+        else:
+            slew = acc / p
+        cfg = dict(
+            polePairs=p, iqMax=iq_max,
+            speedMinRpm=w_min / el_per_rpm, speedMaxRpm=rpm_max, overspeedRpm=1.3 * rpm_max,
+            accelMech=slew, decelMech=slew,
+            stCurrent=float(i_start), stRamp=float(i_start / 0.25),
+            stAccel0=acc, stAccel1=acc, stOmega0=0.6 * w_h, stOmega1=w_h,
+            stDampThresh=0.4 * w_h, stDampGain=2.0 * i_start / w_h, stDampIqMax=0.13 * i_start,
+            stRampdownEndI=0.05 * i_start,
+            lsThreshold=min(1750.0, w_max), baseSpeed=0.36 * w_h,
+            diLimit=max(2600.0 * iq_max, 0.3 * vmax / max(l0, 1e-7)),
+            stopTrackMinRpm=0.5 * w_h / el_per_rpm,
+            cogRpmFull=0.25 * rpm_max, cogRpmZero=0.5 * rpm_max,
+        )
+        for k, v in cfg.items():                               # stay inside the write ranges
+            lo, hi = MOT_FIELDS[k]
+            cfg[k] = float(min(max(v, lo), hi))
+        return cfg
+
+    def write_motor_config(self, cfg: dict):
+        if not self.has_mot_par():
+            raise TunerAbort("the firmware on the chip has no run-time motor parameters (mcf.mot): build and flash the "
+                             "current mb_float.X")
+        for k, v in cfg.items():
+            self.be.write(FW.mot(k), float(v))
+        self.log("[M] firmware motor parameters: " + ", ".join(f"{k} {v:.4g}" for k, v in cfg.items()))
+
+    def read_motor_config(self) -> dict:
+        return {k: float(self.be.read(FW.mot(k))) for k in MOT_FIELDS} if self.has_mot_par() else {}
+
+    def configure_sensorless(self, m: "MotorMeasurement", speed_bw_hz: float = 8.0) -> dict:
+        """Estimator model, firmware motor parameters and a first speed PI for the measured motor."""
+        if not (math.isfinite(m.r_phase) and math.isfinite(m.ld) and math.isfinite(m.flux_e)):
+            raise TunerAbort("[M] R, L and the back-EMF constant must be measured before the motor can run sensorless")
+        lq = m.lq if math.isfinite(m.lq) else m.ld
+        b = self.bemf
+        i_st = b.i_drag if b and math.isfinite(b.i_drag) else float(np.clip(0.3 * self.motor.rated_current, 0.1, self.lim.max_bias_a))
+        acc = b.accel_el if b and b.accel_el > 0 else 200.0
+        w_if = b.w_max if b else float("nan")
+        a_seed = m.a_seed if math.isfinite(m.a_seed) else (b.a_seed if b else float("nan"))
+        if self.has_est_params():
+            # filter poles: the firmware defaults (a PLL tuning of another motor may have left very different ones)
+            self.write_est_params(rs=m.r_phase, l0=0.5 * (m.ld + lq), flux=m.flux_e, k_esdq=PLL_KESDQ_DEFAULT,
+                                  k_vel=PLL_KVEL_DEFAULT, ramp_s=0.0)
+            self.log(f"[M] estimator model: Rs {m.r_phase:.4g} ohm, L0 {0.5 * (m.ld + lq) * 1e6:.4g} uH, "
+                     f"flux {m.flux_e * 1e3:.4g} mV*s")
+        cfg = self.sensorless_config(m.r_phase, m.ld, lq, m.flux_e, i_st, acc, w_if, a_seed)
+        self.write_motor_config(cfg)
+        if math.isfinite(a_seed) and a_seed > 0:
+            kp, ki = design_speed_pi(a_seed, speed_bw_hz, 6.0)
+            kp = float(np.clip(kp, 1e-5, self.lim.write[FW.KP_W][1]))
+            ki = float(np.clip(ki, 1e-4, self.lim.write[FW.KI_W][1]))
+            self.write_speed_gains(kp, ki)
+            self.log(f"[M] speed PI for the torque gain a = {a_seed:.0f}: Kp {kp:.4g}, Ki {ki:.4g} ({speed_bw_hz:.0f} Hz)")
+        else:
+            self.log("[M] no torque-gain seed: the speed PI in the target is kept")
+        m.config = cfg
+        return cfg
+
     # ---- friction and damping ------------------------------------------
-    def measure_friction(self, sp: SpeedTuneParams, flux_e: float, rpms=(1000.0, 1250.0, 1500.0, 1750.0, 2000.0),
-                         reps: int = 3) -> FrictionResult:
-        """Steady unloaded iq against speed:  Kt*iq = Tf + B*w_mech  (all mechanical losses lumped)."""
+    def measure_friction(self, sp: SpeedTuneParams, flux_e: float, rpms=None, reps: int = 3) -> FrictionResult:
+        """Steady unloaded iq against speed:  Kt*iq = Tf + B*w_mech  (all mechanical losses lumped).
+        rpms=None: five speeds between 20 and 80 % of the test speed range."""
         p = self.motor.pole_pairs
+        rpms = tuple(rpms) if rpms else self.auto_rpms((0.2, 0.35, 0.5, 0.65, 0.8))
         kt = 1.5 * p * flux_e
         try:
             prm = self._est_params(sp)
             prm["base_rpm"] = float(rpms[0])
             self._enter_speed_test(prm)
             pts = []
+            i_stop = 0.45 * float(self.be.read(FW.mot("iqMax"))) if self.has_mot_par() else 0.45 * self.motor.rated_current
             for rpm in rpms:
+                if pts and abs(pts[-1][1]) > i_stop:
+                    self.log(f"[M] steady current {pts[-1][1]:.2f} A above {i_stop:.2f} A: no higher speeds (load on the shaft?)")
+                    break
                 self.be.write(FW.SPEED, float(rpm))
-                self._sleep(5.0)                                    # the speed loop and the thermal state settle
+                self._sleep(3.5)                                    # the speed loop and the thermal state settle
                 self._watch()
                 iqs, ws = [], []
                 for _ in range(reps):
@@ -2432,6 +3408,28 @@ class MotorIdTuner(EstTuner):
                 self.log(f"[M] {pts[-1][0]:.0f} rpm: iq = {pts[-1][1]:.3f} A (median of {reps}, range {pts[-1][2] * 1e3:.0f} mA)")
             x = np.array([q[0] for q in pts]) * 2.0 * math.pi / 60.0
             y = np.array([q[1] for q in pts])
+            if len(pts) < 2:
+                raise TunerAbort("[M] friction: fewer than two speeds below the current limit")
+            quad = False
+            if len(pts) >= 3:
+                from scipy.optimize import nnls
+                # load model iq = a + b*w + c*w^2 with a, b, c >= 0 (Coulomb, viscous, fan / propeller)
+                c_q, _ = nnls(np.vstack([np.ones_like(x), x, x * x]).T, y)
+                c_l, _ = nnls(np.vstack([np.ones_like(x), x]).T, y)
+                r2 = float(np.sqrt(np.mean((c_q[0] + c_q[1] * x + c_q[2] * x * x - y) ** 2)))
+                r1 = float(np.sqrt(np.mean((c_l[0] + c_l[1] * x - y) ** 2)))
+                quad = c_q[2] > 0 and r1 > 3.0 * max(r2, 2e-3)
+            if quad:
+                icpt, slope, c2a = (float(v) for v in c_q)
+                fr = FrictionResult(points=pts, intercept_a=icpt, slope_a_per_rads=slope, kt=kt, tf=kt * icpt, b=kt * slope,
+                                    resid_a=r2, rejected=[], c2_a=c2a, c2=kt * c2a)
+                self.log(f"[M] the load torque rises with the speed squared (fan / propeller on the shaft?): iq = {icpt:.3f} A + "
+                         f"{slope * 1e3:.3f} mA per rad/s + {c2a * 1e6:.3f} uA per (rad/s)^2  ->  Coulomb friction "
+                         f"{fr.tf * 1e3:.2f} mNm, damping {fr.b * 1e6:.1f} uNm*s/rad, fan load {fr.c2 * 1e9:.2f} nNm*s^2/rad^2 "
+                         f"(fit residual {r2 * 1e3:.0f} mA, linear fit {r1 * 1e3:.0f} mA)")
+                if self.on_capture:
+                    self.on_capture(fr)
+                return fr
             keep = np.ones(len(x), bool)
             for _ in range(2):                                        # reject at most two outlying speeds
                 if keep.sum() <= 3:
@@ -2485,8 +3483,8 @@ class MotorIdTuner(EstTuner):
             self._leave_test()
 
     # ---- cogging / periodic torque ripple ---------------------------------
-    def measure_cogging(self, sp: SpeedTuneParams, flux_e: float, rpm: float = 300.0, t_meas: float = 8.0,
-                        a_test: float = 0.03, iters: int = 2) -> CoggingResult:
+    def measure_cogging(self, sp: SpeedTuneParams, flux_e: float, rpm: Optional[float] = None, t_meas: float = 8.0,
+                        a_test: Optional[float] = None, iters: int = 2) -> CoggingResult:
         """Speed-synchronous torque disturbance, identified at a low speed by demodulating the speed ripple.
 
         The firmware accumulates  sum(speed ripple * cos / sin(h*theta))  for h = 1 ... 12 (mcf.cog.rc / rs).  With the table
@@ -2497,6 +3495,10 @@ class MotorIdTuner(EstTuner):
         p = self.motor.pole_pairs
         kt = 1.5 * p * flux_e
         be = self.be
+        if not rpm:                                   # low speed where the estimator still follows: 1.5 x minimum, >= 8 %
+            rpm = max(self.rpm_test_min(), 0.08 * self.rpm_test_max()) if self.has_mot_par() else 300.0
+        rpm = max(float(rpm), self.rpm_test_min())
+        a_test = a_test or float(np.clip(0.0035 * self.motor.rated_current, 0.003, 0.1))   # 0.03 A at 9 A
         res = CoggingResult(speed_rpm=float(rpm), kt=kt, passes=[])
         try:
             if int(be.read(FW.COG_MAGIC)) != 0xC06A:
@@ -2655,11 +3657,18 @@ class MotorIdTuner(EstTuner):
 
     # ---- everything ------------------------------------------------------
     def measure_all(self, tp: TuneParams, sp: SpeedTuneParams, repeats: int = 3,
-                    rpms=(1000.0, 1250.0, 1500.0, 1750.0, 2000.0), steps=("rl", "bemf", "friction", "inertia"),
+                    rpms=None, steps=("rl", "bemf", "friction", "inertia"),
                     on_partial: Optional[Callable[[MotorMeasurement], None]] = None,
-                    prior: Optional[MotorMeasurement] = None, cog_rpm: float = 300.0, cog_time: float = 8.0) -> MotorMeasurement:
+                    prior: Optional[MotorMeasurement] = None, cog_rpm: Optional[float] = None,
+                    cog_time: float = 8.0) -> MotorMeasurement:
+        """Complete motor measurement.  With firmware that has run-time motor parameters (mcf.mot) nothing has to be
+        known about the motor except pole pairs and rated current: R / L start from bootstrap gains, the back-EMF is
+        measured with the I-f drag (no estimator), then the firmware is configured for sensorless running of the
+        measured motor and inertia, friction and cogging are measured at speeds derived from the motor's speed range.
+        rpms=None: automatic speeds.  Order: rl, bemf, (configuration), inertia, friction, cogging."""
         m = prior or MotorMeasurement()
         m.pole_pairs = self.motor.pole_pairs
+        wide = self.has_mot_par()
 
         def emit():
             if on_partial:
@@ -2670,22 +3679,58 @@ class MotorIdTuner(EstTuner):
             m.r_phase, m.r_phase_sd = float(np.mean(r["r"])), float(np.std(r["r"]))
             m.ld, m.ld_sd = float(np.mean(r["ld"])), float(np.std(r["ld"]))
             m.lq, m.lq_sd = float(np.mean(r["lq"])), float(np.std(r["lq"]))
+            m.dead_v, m.dead_knee = self.dead_v, self.dead_knee
             emit()
+        elif math.isfinite(m.r_phase) and math.isfinite(m.ld):
+            self.r_known, self.l_known = m.r_phase, m.ld                 # earlier result: the I-f model needs it
+            self.lq_known = m.lq if math.isfinite(m.lq) else m.ld
+            if math.isfinite(m.dead_v) and math.isfinite(m.dead_knee):
+                self.dead_v, self.dead_knee, self.r_dc = m.dead_v, m.dead_knee, m.r_phase
         if "bemf" in steps:
             self.log("[M] --- back-EMF constant ---")
-            fl = self.measure_bemf(sp, rpms[:3] if len(rpms) >= 3 else rpms)
-            m.flux_e, m.flux_sd = float(np.mean(fl)), float(np.std(fl))
+            if wide:
+                b = self.measure_bemf_if(rpms[:3] if rpms else None)
+                m.bemf, m.a_seed = b, b.a_seed
+                m.flux_e, m.flux_sd = b.flux, b.flux_sd
+            else:
+                fl = self.measure_bemf(sp, (rpms or (1000.0, 1250.0, 1500.0))[:3])
+                m.flux_e, m.flux_sd = float(np.mean(fl)), float(np.std(fl))
             emit()
+        elif m.bemf is not None and self.bemf is None:
+            self.bemf = m.bemf
         flux = m.flux_e if math.isfinite(m.flux_e) else MCF_FLUX_E
-        if "friction" in steps:
-            self.log("[M] --- friction and damping ---")
-            fr = self.measure_friction(sp, flux, rpms)
-            m.friction, m.tf, m.b = fr, fr.tf, fr.b
-            emit()
+        if math.isfinite(m.flux_e):
+            self.flux_known = m.flux_e
+        spin = [s for s in ("inertia", "friction", "cogging") if s in steps]
+        if spin and wide and math.isfinite(m.r_phase) and math.isfinite(m.ld) and math.isfinite(m.flux_e):
+            lost = bool(m.config) and any(abs(float(self.be.read(FW.mot(k))) - m.config[k]) > 1e-4 * max(abs(m.config[k]), 1.0)
+                                          for k in ("polePairs", "stOmega1", "stCurrent"))
+            if "rl" in steps or "bemf" in steps or not m.config or lost:
+                self.log("[M] --- configuration for sensorless running of the measured motor ---")
+                self.configure_sensorless(m)
+        elif spin and wide:
+            self.log("[M] R, L or the back-EMF constant not measured: the motor runs with the parameters in the target")
         if "inertia" in steps:
             self.log("[M] --- inertia ---")
             js = self.measure_inertia(sp, flux, repeats)
             m.inertia, m.inertia_sd = float(np.mean(js)), float(np.std(js))
+            if wide:
+                a = 1.5 * self.motor.pole_pairs ** 2 * flux / m.inertia
+                kp, ki = design_speed_pi(a, 10.0, 6.0)
+                self.write_speed_gains(float(np.clip(kp, 1e-5, self.lim.write[FW.KP_W][1])),
+                                       float(np.clip(ki, 1e-4, self.lim.write[FW.KI_W][1])))
+                slew = float(np.clip(0.25 * float(self.be.read(FW.mot("iqMax"))) * a / self.motor.pole_pairs, *MOT_FIELDS["accelMech"]))
+                self.be.write(FW.mot("accelMech"), slew)
+                self.be.write(FW.mot("decelMech"), slew)
+                if m.config is not None:
+                    m.config.update(accelMech=slew, decelMech=slew)
+                self.log(f"[M] speed PI for the measured inertia (10 Hz): Kp {kp:.4g}, Ki {ki:.4g}; speed slew "
+                         f"{slew:.0f} rad/s^2 mech")
+            emit()
+        if "friction" in steps:
+            self.log("[M] --- friction and damping ---")
+            fr = self.measure_friction(sp, flux, rpms)
+            m.friction, m.tf, m.b = fr, fr.tf, fr.b
             emit()
         if "cogging" in steps:
             self.log("[M] --- cogging / periodic torque ripple ---")
@@ -2700,6 +3745,7 @@ class MotorIdTuner(EstTuner):
         snap.update(self.read_speed_gains())
         if self.has_est_params():
             snap.update({f"est_{k}": v for k, v in self.read_est_params().items()})
+        snap.update({f"mot_{k}": v for k, v in self.read_motor_config().items()})
         return snap
 
     def _restore_snapshot(self, snap: dict):
@@ -2715,7 +3761,13 @@ class MotorIdTuner(EstTuner):
                         self.be.write(name, float(snap[key]))
                     except Exception as exc:                           # noqa: BLE001
                         self.log(f"[T] restore {name} failed: {exc}")
-            self.log("[T] controller and estimator values restored to the state before the turnkey run")
+            for k in MOT_FIELDS:
+                if f"mot_{k}" in snap:
+                    try:
+                        self.be.write(FW.mot(k), float(snap[f"mot_{k}"]))
+                    except Exception as exc:                           # noqa: BLE001
+                        self.log(f"[T] restore mcf.mot.{k} failed: {exc}")
+            self.log("[T] controller, estimator and motor setup restored to the state before the turnkey run")
         finally:
             self.cancel = was_cancel
 
@@ -2735,11 +3787,13 @@ class MotorIdTuner(EstTuner):
             raise TurnkeySkip("no measured value usable for the estimator model")
         self.write_est_params(**new)
         self.log("[T] estimator model written: " + ", ".join(f"{k} = {v:.6g}" for k, v in new.items()))
+        if m.config and self.has_mot_par():
+            self.write_motor_config(m.config)                  # startup / speed range of the measured motor
         units = dict(rs=(1.0, "ohm"), l0=(1e6, "uH"), flux=(1e3, "mV*s"))
         return ", ".join(f"{k} {v * units[k][0]:.4g} {units[k][1]}" for k, v in new.items())
 
     def turnkey(self, tp: TuneParams, sp: SpeedTuneParams, est_sp: Optional[SpeedTuneParams] = None,
-                repeats: int = 3, rpms=(1000.0, 1250.0, 1500.0, 1750.0, 2000.0), stages=None,
+                repeats: int = 3, rpms=None, stages=None,
                 on_stage: Optional[Callable[[str, str, float, str], None]] = None,
                 on_partial: Optional[Callable[[MotorMeasurement], None]] = None,
                 prior: Optional[MotorMeasurement] = None) -> "TurnkeyResult":

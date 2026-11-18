@@ -96,6 +96,40 @@ typedef struct
     float rc1, rs1, rc2, rs2, rc3, rs3, rc4, rs4, rc5, rs5, rc6, rs6, rc7, rs7, rc8, rs8, rc9, rs9, rc10, rs10, rc11, rs11, rc12, rs12;   /* sum(speed ripple * cos / sin(h*theta)) [rad/s] */
 } MCF_COG;
 
+#define MCF_MOT_PAR_MAGIC 0x307Au
+
+/* Motor-dependent run-time parameters (pole pairs, speed range, I-f startup, estimator thresholds).
+ * Initialised from mcf_config.h; the PI tuner writes them for the motor under test so that one firmware
+ * can measure and run motors with very different parameters without a rebuild.  Electrical speeds are
+ * [rad/s el], mechanical speeds [rpm]. */
+typedef struct
+{
+    uint16_t magic;          /* MCF_MOT_PAR_MAGIC when the firmware has this struct     */
+    float polePairs;         /* rpm <-> rad/s el conversion                             */
+    float iqMax;             /* speed-PI output limit [A]                               */
+    float speedMinRpm;       /* smallest speed command [rpm mech]                       */
+    float speedMaxRpm;       /* largest speed command [rpm mech]                        */
+    float overspeedRpm;      /* overspeed fault [rpm mech]                              */
+    float accelMech;         /* speed reference slew, accelerating [rad/s^2 mech]       */
+    float decelMech;         /* speed reference slew, decelerating [rad/s^2 mech]       */
+    float stCurrent;         /* I-f startup current amplitude [A]                       */
+    float stRamp;            /* startup current ramp [A/s]                              */
+    float stAccel0;          /* I-f acceleration, stage 0 [rad/s^2 el]                  */
+    float stAccel1;          /* I-f acceleration, stage 1 [rad/s^2 el]                  */
+    float stOmega0;          /* end of stage 0 [rad/s el]                               */
+    float stOmega1;          /* end of stage 1 = handover to the estimator [rad/s el]   */
+    float stDampThresh;      /* startup damping active above this speed [rad/s el]      */
+    float stDampGain;        /* startup damping gain [A per rad/s el]                   */
+    float stDampIqMax;       /* startup damping current limit [A]                       */
+    float stRampdownEndI;    /* handover finished below this torque current [A]         */
+    float lsThreshold;       /* estimator: di/dt over 8 samples below this speed [rad/s el] */
+    float baseSpeed;         /* estimator: sign selection speed [rad/s el]              */
+    float diLimit;           /* estimator: di/dt clamp [A/s]                            */
+    float stopTrackMinRpm;   /* stop: inverter released below this speed [rpm mech]     */
+    float cogRpmFull;        /* cogging compensation: full up to this speed [rpm mech]  */
+    float cogRpmZero;        /* cogging compensation: off above this speed [rpm mech]   */
+} MCF_MOT_PAR;
+
 typedef struct
 {
     /* ---------------- commands (writable over X2Cscope) -------------- */
@@ -218,6 +252,9 @@ typedef struct
 
     /* ---------------- cogging compensation (after estPar on purpose) --- */
     volatile MCF_COG cog;
+
+    /* ---------------- motor run-time parameters (last on purpose) ----- */
+    volatile MCF_MOT_PAR mot;
 } MCF_DATA;
 
 extern MCF_DATA mcf;

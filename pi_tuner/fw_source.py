@@ -149,6 +149,46 @@ class FirmwareSource:
         return backup
 
 
+# run-time motor parameters of the harness firmware (mcf.mot.*) -> mcf_config.h macro, factor (macro = factor * value)
+MOT_MACROS = {
+    "polePairs": ("MCF_POLE_PAIRS", 1.0, "pole pairs"),
+    "iqMax": ("MCF_IQ_MAX", 1.0, "speed-PI current limit [A]"),
+    "speedMinRpm": ("MCF_SPEED_MIN_RPM", 1.0, "minimum speed [rpm]"),
+    "speedMaxRpm": ("MCF_SPEED_MAX_RPM", 1.0, "maximum speed [rpm]"),
+    "overspeedRpm": ("MCF_FAULT_OVERSPEED_RPM", 1.0, "overspeed fault [rpm]"),
+    "accelMech": ("MCF_SPEED_ACCEL_MECH", 1.0, "speed slew, accelerating [rad/s^2 mech]"),
+    "decelMech": ("MCF_SPEED_DECEL_MECH", 1.0, "speed slew, decelerating [rad/s^2 mech]"),
+    "stCurrent": ("MCF_ST_CURRENT", 1.0, "I-f startup current [A]"),
+    "stRamp": ("MCF_ST_RAMP_A_PER_ISR", 5.0e-5, "startup current ramp [A per ISR]"),
+    "stAccel0": ("MCF_ST_ACCEL0", 1.0, "I-f acceleration 0 [rad/s^2 el]"),
+    "stAccel1": ("MCF_ST_ACCEL1", 1.0, "I-f acceleration 1 [rad/s^2 el]"),
+    "stOmega0": ("MCF_ST_VEL_THRESH0", 1.0, "end of acceleration 0 [rad/s el]"),
+    "stOmega1": ("MCF_ST_VEL_THRESH1", 1.0, "handover speed [rad/s el]"),
+    "stDampThresh": ("MCF_ST_DAMP_THRESH", 1.0, "startup damping threshold [rad/s el]"),
+    "stDampGain": ("MCF_ST_DAMP_GAIN", 1.0, "startup damping gain [A/(rad/s el)]"),
+    "stDampIqMax": ("MCF_ST_DAMP_IQMAX", 1.0, "startup damping limit [A]"),
+    "stRampdownEndI": ("MCF_ST_RAMPDOWN_END_I", 1.0, "handover end current [A]"),
+    "lsThreshold": ("MCF_PLL_LS_THRESHOLD", 1.0, "estimator low-speed threshold [rad/s el]"),
+    "baseSpeed": ("MCF_PLL_BASE_SPEED", 1.0, "estimator sign-selection speed [rad/s el]"),
+    "diLimit": ("MCF_PLL_DI_LIMIT", 1.0, "estimator di/dt clamp [A/s]"),
+    "stopTrackMinRpm": ("MCF_STOP_TRACK_MIN_RPM", 1.0, "stop: inverter released below [rpm]"),
+    "cogRpmFull": ("MCF_COG_RPM_FULL", 1.0, "cogging compensation full up to [rpm]"),
+    "cogRpmZero": ("MCF_COG_RPM_ZERO", 1.0, "cogging compensation off above [rpm]"),
+}
+
+
+def motor_config_updates(cfg: Dict[str, float]) -> Dict[str, float]:
+    """firmware run-time motor parameters (as read from mcf.mot or written by the measurement) -> macro values.
+    The startup / estimator macros of mcf_config.h are written as plain electrical values, so they no longer depend on
+    MCF_POLE_PAIRS."""
+    u: Dict[str, float] = {}
+    for k, v in cfg.items():
+        if k in MOT_MACROS and v is not None:
+            name, f, _ = MOT_MACROS[k]
+            u[name] = float(v) * f
+    return u
+
+
 def tuner_updates(*, kp_d=None, ki_d=None, kp_q=None, ki_q=None, kp_w=None, ki_w=None,
                   rs=None, l0=None, ld=None, lq=None, flux_e=None, pole_pairs=4.0,
                   k_esdq=None, k_vel=None, cog_table=None) -> Dict[str, float]:

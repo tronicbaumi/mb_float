@@ -18,6 +18,8 @@ void MCF_TestRestart(volatile MCF_TEST *t)
 
     t->overrides = 0u;
     t->overrideOmega = 0.0f;
+    t->overrideOmegaRate = 0.0f;
+    t->overrideOmegaNow = 0.0f;
     t->overrideCommutationOnOff.maxCount = 0u;
     t->overrideCommutationOnOff.counter = 0u;
     t->overrideCommutationOnOff.threshold = 1u;

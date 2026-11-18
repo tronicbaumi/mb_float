@@ -228,6 +228,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.pp.setRange(1, 50)
         self.pp.setValue(4)
         self.pp.setFixedWidth(122)
+        self.kv = spin(0, 20000, 0, 0, 10, " rpm/V")
+        self.kv.setSpecialValueText("unknown")
+        self.kv.setToolTip("optional nameplate Kv: only used to check the pole pairs against the measured back-EMF constant")
+        self.n_rated.setToolTip("rated speed = the highest speed the measurement and the tuning run the motor at "
+                                "(also limited by the bus voltage and 1 kHz electrical)")
         f.addWidget(QtWidgets.QLabel("Rated voltage (DC)"), 0, 0)
         f.addWidget(self.v_rated, 0, 1)
         f.addWidget(QtWidgets.QLabel("Rated current (peak)"), 0, 2)
@@ -236,10 +241,12 @@ class MainWindow(QtWidgets.QMainWindow):
         f.addWidget(self.n_rated, 1, 1)
         f.addWidget(QtWidgets.QLabel("Pole pairs"), 1, 2)
         f.addWidget(self.pp, 1, 3)
+        f.addWidget(QtWidgets.QLabel("Kv (optional)"), 2, 0)
+        f.addWidget(self.kv, 2, 1)
         self.derived_label = QtWidgets.QLabel()
         self.derived_label.setWordWrap(True)
         self.derived_label.setStyleSheet("color:#9ab;font-size:11px")
-        f.addWidget(self.derived_label, 2, 0, 1, 4)
+        f.addWidget(self.derived_label, 3, 0, 1, 4)
         for w in (self.v_rated, self.i_rated, self.n_rated):
             w.valueChanged.connect(self._update_derived)
         self.pp.valueChanged.connect(self._update_derived)
@@ -260,7 +267,7 @@ class MainWindow(QtWidgets.QMainWindow):
         rows = [("Step amplitude (+-)", "amp", spin(0.05, 2.0, 0.9, 2, 0.1, " A")),
                 ("Half period", "half", spin(0.5, 40, 5.0, 1, 0.5, " ms")),
                 ("d bias (hold rotor)", "bias", spin(0.2, 3.0, 2.25, 2, 0.25, " A")),
-                ("Test speed (q axis)", "rpm", spin(120, 1500, 1000, 0, 100, " rpm"))]
+                ("Test speed (q axis)", "rpm", spin(10, 40000, 1000, 0, 100, " rpm"))]
         self.auto_checks = {}
         self.test_spins = {}
         for r, (label, key, w) in enumerate(rows, start=1):
@@ -289,8 +296,8 @@ class MainWindow(QtWidgets.QMainWindow):
         gl.addWidget(QtWidgets.QLabel(""), 0, 0)
         for c, t in enumerate(["Kp [V/A]", "Ki [V/A/s]", "Ti = Kp/Ki"], start=1):
             gl.addWidget(QtWidgets.QLabel(t), 0, c)
-        self.kp = {"d": spin(0, 2, 0.2535, 5, 0.01), "q": spin(0, 2, 0.2535, 5, 0.01)}
-        self.ki = {"d": spin(0, 20000, 633.7, 2, 10, width=70), "q": spin(0, 20000, 633.7, 2, 10, width=70)}
+        self.kp = {"d": spin(0, 100, 0.2535, 5, 0.01), "q": spin(0, 100, 0.2535, 5, 0.01)}
+        self.ki = {"d": spin(0, 5e5, 633.7, 2, 10, width=70), "q": spin(0, 5e5, 633.7, 2, 10, width=70)}
         self.ti = {"d": QtWidgets.QLabel("-"), "q": QtWidgets.QLabel("-")}
         for r, ax in enumerate(("d", "q"), start=1):
             gl.addWidget(QtWidgets.QLabel(f"I{ax}"), r, 0)
@@ -313,9 +320,9 @@ class MainWindow(QtWidgets.QMainWindow):
         gl.addWidget(self.auto_apply, 4, 2, 1, 2)
         # plant model
         gl.addWidget(QtWidgets.QLabel("Plant model (identified / manual)"), 5, 0, 1, 4)
-        self.r_spin = spin(0.001, 50, 0.241, 4, 0.01, " ohm")
-        self.ld_spin = spin(1, 20000, 102, 1, 5, " uH")
-        self.lq_spin = spin(1, 20000, 132.5, 1, 5, " uH")
+        self.r_spin = spin(0.001, 200, 0.241, 4, 0.01, " ohm")
+        self.ld_spin = spin(0.5, 500000, 102, 2, 5, " uH")
+        self.lq_spin = spin(0.5, 500000, 132.5, 2, 5, " uH")
         gl.addWidget(QtWidgets.QLabel("R"), 6, 0)
         gl.addWidget(self.r_spin, 6, 1)
         gl.addWidget(QtWidgets.QLabel("Ld"), 7, 0)
@@ -427,7 +434,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # --------------------------------------------------------- settings
     def _settings(self) -> dict:
-        return dict(v=self.v_rated.value(), i=self.i_rated.value(), n=self.n_rated.value(), pp=self.pp.value(),
+        return dict(v=self.v_rated.value(), i=self.i_rated.value(), n=self.n_rated.value(), pp=self.pp.value(), kv=self.kv.value(),
                     bw=self.bw_spin.value(), os=self.os_spin.value(), delay=self.delay_spin.value(),
                     port=self.port_combo.currentText(), elf=self.elf_edit.text(),
                     xdir=self.x_dir.text(), xname=self.x_name.text(), xopt=self.x_opt.currentData(), xoc=self.x_oc.value())
@@ -438,7 +445,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 s = json.load(fh)
         except Exception:                                           # noqa: BLE001
             return
-        for key, w in (("v", self.v_rated), ("i", self.i_rated), ("n", self.n_rated), ("bw", self.bw_spin),
+        for key, w in (("v", self.v_rated), ("i", self.i_rated), ("n", self.n_rated), ("kv", self.kv), ("bw", self.bw_spin),
                        ("os", self.os_spin), ("delay", self.delay_spin)):
             if key in s:
                 w.setValue(s[key])
@@ -464,7 +471,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     # --------------------------------------------------------- helpers
     def motor(self) -> MotorParams:
-        return MotorParams(self.v_rated.value(), self.i_rated.value(), self.n_rated.value(), self.pp.value())
+        return MotorParams(self.v_rated.value(), self.i_rated.value(), self.n_rated.value(), self.pp.value(), self.kv.value())
 
     def q_mode(self) -> str:
         return "locked" if self.qmode_combo.currentIndex() == 0 else "spinning"
@@ -687,9 +694,16 @@ class MainWindow(QtWidgets.QMainWindow):
         be = self.backend
 
         def work():
-            return (int(be.read(FW.STATE)), float(be.read(FW.VDC)), int(be.read(FW.FAULTS)))
+            vals = (be.read(FW.STATE), be.read(FW.VDC), be.read(FW.FAULTS))
+            if any(v is None for v in vals):           # no reply (board reset / powered off / port busy)
+                return None
+            return (int(vals[0]), float(vals[1]), int(vals[2]))
 
         def show(res):
+            if res is None:
+                self.status_label.setText("no response from the board - check power and the COM port (Disconnect / Connect)")
+                self.status_label.setStyleSheet("font-weight:bold;color:#e66")
+                return
             st, vdc, flt = res
             txt = f"state {State.name(st)}   Vdc {vdc:.1f} V"
             if flt:
@@ -756,7 +770,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._tk_trace(res)
         if self.ident_active:
             self._ident_trace(res)
-        if getattr(res, "axis", "") == "f":
+        if getattr(res, "axis", "") in ("f", "b"):        # friction points / I-f back-EMF: identification plots only
             return
         if getattr(res, "axis", "") == "w":
             self.on_speed_capture(res)
@@ -872,8 +886,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
         g = QtWidgets.QGroupBox("Speed perturbation / test settings")
         gl = QtWidgets.QGridLayout(g)
-        rows = [("Test speed", "base", spin(120, 1500, 1200, 0, 100, " rpm")),
-                ("Step amplitude (+-)", "amp", spin(5, 100, 40, 0, 5, " rad/s el")),
+        rows = [("Test speed", "base", spin(10, 40000, 1200, 0, 100, " rpm")),
+                ("Step amplitude (+-)", "amp", spin(5, 3000, 40, 0, 5, " rad/s el")),
                 ("Half period", "half", spin(50, 500, 200, 0, 10, " ms"))]
         self.s_auto, self.s_spins = {}, {}
         for r, (label, key, w) in enumerate(rows):
@@ -903,8 +917,8 @@ class MainWindow(QtWidgets.QMainWindow):
         gl = QtWidgets.QGridLayout(g)
         for c, t in enumerate(["Kp", "Ki", "Ti = Kp/Ki"], start=1):
             gl.addWidget(QtWidgets.QLabel(t), 0, c)
-        self.kp_w = spin(0, 0.5, 0.0141, 6, 0.001)
-        self.ki_w = spin(0, 100, 0.235, 4, 0.01, width=70)
+        self.kp_w = spin(0, 5, 0.0141, 6, 0.001)
+        self.ki_w = spin(0, 2000, 0.235, 4, 0.01, width=70)
         self.ti_w = QtWidgets.QLabel("-")
         gl.addWidget(QtWidgets.QLabel("speed"), 1, 0)
         gl.addWidget(self.kp_w, 1, 1)
@@ -1156,9 +1170,11 @@ class MainWindow(QtWidgets.QMainWindow):
         col = self._one_column(root)
 
         info = QtWidgets.QLabel(
-            "Measures the motor with the board itself. R and L: rotor locked on the d axis, current steps. BEMF constant: "
-            "back-EMF amplitude and its independently measured rotation rate. Friction and damping: steady unloaded iq "
-            "against speed. Inertia: torque gain from speed steps. Phase-to-phase = 2 x line-to-neutral (wye winding assumed).")
+            "Measures the motor with the board itself - nothing but pole pairs and rated current has to be known. R and L: "
+            "rotor locked, current loops start with gains that are stable for any winding. BEMF constant: rotor dragged by a "
+            "rotating current, then zero current: the voltage is the back-EMF. Then the firmware is set up for the measured "
+            "motor (estimator, startup, speed range) and inertia (speed steps), friction (steady iq) and cogging are measured "
+            "sensorless. Phase-to-phase = 2 x line-to-neutral (wye winding assumed).")
         info.setWordWrap(True)
         info.setStyleSheet("color:#9ab")
         col.addWidget(info)
@@ -1169,15 +1185,18 @@ class MainWindow(QtWidgets.QMainWindow):
         self.m_repeats.setRange(1, 6)
         self.m_repeats.setValue(3)
         self.m_repeats.setFixedWidth(128)
-        self.m_speeds = QtWidgets.QLineEdit("1000, 1250, 1500, 1750, 2000")
-        self.m_speeds.setToolTip("rpm (mechanical), 120 ... 2000; the first three are used for the BEMF constant")
+        self.m_speeds = QtWidgets.QLineEdit("auto")
+        self.m_speeds.setToolTip("'auto': chosen from the measured motor (back-EMF 25 ... 55 % of the voltage limit, friction at "
+                                 "20 ... 80 % of the speed range), or a list of rpm (mechanical); the first three are used "
+                                 "for the BEMF constant")
         gl.addWidget(QtWidgets.QLabel("Repeats per measurement"), 0, 0)
         gl.addWidget(self.m_repeats, 0, 1)
         gl.addWidget(QtWidgets.QLabel("Speeds [rpm]"), 1, 0)
         gl.addWidget(self.m_speeds, 1, 1, 1, 2)
         self.m_cog_rpm = QtWidgets.QDoubleSpinBox()
-        self.m_cog_rpm.setRange(120, 1500)
-        self.m_cog_rpm.setValue(300)
+        self.m_cog_rpm.setRange(0, 30000)
+        self.m_cog_rpm.setSpecialValueText("auto")
+        self.m_cog_rpm.setValue(0)
         self.m_cog_rpm.setDecimals(0)
         self.m_cog_rpm.setSuffix(" rpm")
         self.m_cog_rpm.setFixedWidth(128)
@@ -1207,7 +1226,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.mcogsw_btn = QtWidgets.QPushButton("Compensation: ?")
         self.mcogsw_btn.setCheckable(True)
         self.mcogsw_btn.setToolTip("Switches the cogging compensation of the running target on / off (mcf.cog.gain = 1 / 0)")
-        self.mall_btn = QtWidgets.QPushButton("Measure all (about 3 minutes)")
+        self.mall_btn = QtWidgets.QPushButton("Measure all (about 2 minutes)")
         self.mall_btn.setStyleSheet("font-weight:bold")
         self.stop_btn_m = QtWidgets.QPushButton("STOP / SAFE STATE")
         self.stop_btn_m.setStyleSheet("background:#a02020;color:white;font-weight:bold;padding:6px")
@@ -1336,6 +1355,14 @@ class MainWindow(QtWidgets.QMainWindow):
             self.plot_m1.setLabel("left", "Speed", "rpm")
             self.curve_m1a.setData(cap.t * 1e3, cap.data[FW.OMEGA_CMD] * conv)
             self.curve_m1b.setData(cap.t * 1e3, cap.data[FW.OMEGA] * conv)
+        elif ax == "b" and res.capture is not None:
+            cap = res.capture
+            q = res.points[-1] if res.points else None
+            self.plot_m1.setTitle("back-EMF with zero current after the I-f drag" +
+                                  (f" ({q.w_true:.0f} rad/s el, {q.flux * 1e3:.4f} mV*s)" if q is not None and q.sync else ""))
+            self.plot_m1.setLabel("left", "Voltage", "V")
+            self.curve_m1a.setData(cap.t * 1e3, cap.data[FW.ES_A])
+            self.curve_m1b.setData(cap.t * 1e3, cap.data[FW.ES_B])
         elif ax == "e":
             cap = res.capture
             self.plot_m1.setTitle("estimated back-EMF (BEMF constant measurement)")
@@ -1355,20 +1382,25 @@ class MainWindow(QtWidgets.QMainWindow):
         self.curve_m2rej.setData([fr.points[i][0] for i in rej], [fr.points[i][1] for i in rej])
         x = [q[0] for q in fr.points]
         xs = np.linspace(min(x) * 0.9, max(x) * 1.05, 20)
-        self.curve_m2fit.setData(xs, fr.intercept_a + fr.slope_a_per_rads * xs * 2 * math.pi / 60.0)
+        wm = xs * 2 * math.pi / 60.0
+        self.curve_m2fit.setData(xs, fr.intercept_a + fr.slope_a_per_rads * wm + getattr(fr, "c2_a", 0.0) * wm * wm)
 
     def ident_speeds(self):
+        """None = automatic (from the measured motor), else the speed list [rpm]"""
+        txt = self.m_speeds.text().strip().lower()
+        if txt in ("", "auto"):
+            return None
         try:
-            v = [float(x) for x in self.m_speeds.text().replace(";", ",").split(",") if x.strip()]
+            v = [float(x) for x in txt.replace(";", ",").split(",") if x.strip()]
         except ValueError:
-            raise TunerAbort("speed list: numbers separated by commas, please")
-        if len(v) < 3 or any(not (120.0 <= x <= 2000.0) for x in v):
-            raise TunerAbort("speed list: at least three speeds between 120 and 2000 rpm")
+            raise TunerAbort("speed list: 'auto' or numbers separated by commas, please")
+        if len(v) < 3 or any(not (10.0 <= x <= 40000.0) for x in v):
+            raise TunerAbort("speed list: 'auto' or at least three speeds between 10 and 40000 rpm")
         return tuple(sorted(v))
 
     def do_measure(self, steps: tuple):
         try:
-            rpms = self.ident_speeds() if any(s in steps for s in ("bemf", "friction", "inertia", "rl")) or steps == ("rl",) else (1000.0, 1250.0, 1500.0)
+            rpms = self.ident_speeds()
         except TunerAbort as exc:
             QtWidgets.QMessageBox.warning(self, "Speeds", str(exc))
             return
@@ -1386,11 +1418,24 @@ class MainWindow(QtWidgets.QMainWindow):
         self.append_log(f"motor identification: {', '.join(steps)} (the motor will run / hold current) ...")
         part = self.bridge.partial.emit
 
-        def done(res):
+        def work():
+            res = t.measure_all(tp, sp, reps, rpms, steps, on_partial=part, prior=m, cog_rpm=cog_rpm, cog_time=cog_t)
+            ep = t.read_est_params() if t.has_est_params() else None
+            return res, t.read_gains(), t.read_speed_gains(), ep       # the measurement sets these up for the motor
+
+        def done(out):
+            res, g, gw, ep = out
             self._show_measurement(res)
-            self.append_log("motor identification finished")
-        cog_rpm, cog_t = self.m_cog_rpm.value(), self.m_cog_time.value()
-        self.run_job(lambda: t.measure_all(tp, sp, reps, rpms, steps, on_partial=part, prior=m, cog_rpm=cog_rpm, cog_time=cog_t), done)
+            if res.config:
+                self.motor_cfg = dict(res.config)
+            self._show_gains(g)
+            self._show_speed_gains(gw)
+            if ep:
+                self._show_est_params(ep)
+            self.append_log("motor identification finished (current / speed PI and estimator in the target are now "
+                            "set up for the measured motor; values shown on the other tabs)")
+        cog_rpm, cog_t = (self.m_cog_rpm.value() or None), self.m_cog_time.value()
+        self.run_job(work, done)
 
     def _show_cogging(self, c):
         """curves of an identification / comparison result"""
@@ -1419,7 +1464,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if not math.isfinite(m.flux_e):
             m.flux_e = self.e_flux.value() * 1e-3
         prev = m.cogging
-        rpm, tm = self.m_cog_rpm.value(), self.m_cog_time.value()
+        rpm, tm = (self.m_cog_rpm.value() or None), self.m_cog_time.value()
         self.ident_active = False
         self.append_log("cogging comparison: the motor runs at the cogging speed with the table off and on ...")
 
@@ -1693,8 +1738,8 @@ class MainWindow(QtWidgets.QMainWindow):
             self.plot_tk.setLabel("left", "Speed", "rpm")
             self.curve_tka.setData(cap.t * 1e3, cap.data[FW.OMEGA_CMD] * conv)
             self.curve_tkb.setData(cap.t * 1e3, cap.data[FW.OMEGA] * conv)
-        elif ax == "e":
-            self.plot_tk.setTitle("estimated back-EMF")
+        elif ax in ("e", "b") and cap is not None:
+            self.plot_tk.setTitle("estimated back-EMF" if ax == "e" else "back-EMF with zero current after the I-f drag")
             self.plot_tk.setLabel("left", "Voltage", "V")
             self.curve_tka.setData(cap.t * 1e3, cap.data[FW.ES_A])
             self.curve_tkb.setData(cap.t * 1e3, cap.data[FW.ES_B])
@@ -1824,13 +1869,13 @@ class MainWindow(QtWidgets.QMainWindow):
 
         g = QtWidgets.QGroupBox("Estimator parameters (target firmware)")
         gl = QtWidgets.QGridLayout(g)
-        self.e_rs = spin(0.05, 2.0, 0.241, 4, 0.01, " ohm")
-        self.e_l0 = spin(20, 1000, 117.25, 1, 5, " uH")
-        self.e_flux = spin(2, 30, 9.2823, 4, 0.1, " mV*s")
+        self.e_rs = spin(0.002, 100, 0.241, 4, 0.01, " ohm")
+        self.e_l0 = spin(1, 200000, 117.25, 2, 5, " uH")
+        self.e_flux = spin(0.05, 1000, 9.2823, 4, 0.1, " mV*s")
         self.e_ke = QtWidgets.QLabel("")
         self.e_ke.setStyleSheet("color:#9ab")
-        self.e_kesdq = spin(100, 3000, 731.8, 1, 25, " rad/s")
-        self.e_kvel = spin(50, 2000, 456.5, 1, 25, " rad/s")
+        self.e_kesdq = spin(100, 5000, 731.8, 1, 25, " rad/s")
+        self.e_kvel = spin(50, 4000, 456.5, 1, 25, " rad/s")
         rows = [("Rs", self.e_rs), ("L0 = (Ld+Lq)/2", self.e_l0), ("Flux linkage", self.e_flux)]
         r = 0
         for label, w in rows:
@@ -1862,7 +1907,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         g = QtWidgets.QGroupBox("Test settings (speed steps use the Speed loop tab settings)")
         gl = QtWidgets.QGridLayout(g)
-        self.e_base = spin(120, 1500, 1200, 0, 100, " rpm")
+        self.e_base = spin(10, 40000, 1200, 0, 100, " rpm")
         self.e_base_auto = QtWidgets.QCheckBox("auto")
         self.e_base_auto.setChecked(True)
         self.e_base_auto.toggled.connect(self._update_est_derived)
@@ -2061,6 +2106,11 @@ class MainWindow(QtWidgets.QMainWindow):
             h, a = c.dominant()
             rows.append(("Cogging compensation table (12 harmonics)", f"{c.pp_nm * 1e3:.2f} mNm pp", "A pairs", f"measured at {c.speed_rpm:.0f} rpm, "
                          f"dominant harmonic {h}", "MCF_COG_TABLE", c.table()))
+        cfg = getattr(self, "motor_cfg", None) or {}
+        for k, val in cfg.items():
+            if k in fw_source.MOT_MACROS and k != "polePairs":
+                name, fac, desc = fw_source.MOT_MACROS[k]
+                rows.append((f"Setup: {desc}", f"{val:.5g}", "", "measured motor", name, val * fac))
         return rows
 
     def _export_refresh(self, *_):
@@ -2364,6 +2414,12 @@ class MainWindow(QtWidgets.QMainWindow):
         c = self.meas.cogging
         if c is not None and c.coef is not None:
             out.append(("MCF_COG_TABLE", f"cogging compensation table, {c.pp_nm * 1e3:.2f} mNm pp at {c.speed_rpm:.0f} rpm [A]", c.table()))
+        cfg = getattr(self, "motor_cfg", None) or {}
+        if not cfg:
+            out.append(("MCF_POLE_PAIRS", "motor: pole pairs", float(pp)))
+        for name, val in fw_source.motor_config_updates(cfg).items():
+            desc = next(d for k, (n, _, d) in fw_source.MOT_MACROS.items() if n == name)
+            out.append((name, f"motor (measured setup): {desc}", val))
         return out
 
     def do_update_source(self):
@@ -2373,10 +2429,12 @@ class MainWindow(QtWidgets.QMainWindow):
             def work():
                 g, gw = t.read_gains(), t.read_speed_gains()
                 ep = t.read_est_params() if t.has_est_params() else None
-                return g, gw, ep
+                return g, gw, ep, t.read_motor_config()
 
             def done(res):
-                g, gw, ep = res
+                g, gw, ep, cfg = res
+                if cfg:
+                    self.motor_cfg = cfg
                 self._show_gains(g)
                 self._show_speed_gains(gw)
                 if ep:

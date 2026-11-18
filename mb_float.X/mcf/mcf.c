@@ -45,6 +45,19 @@ static inline float wrapPi(float x)
     return x;
 }
 
+/* conversion factors from the run-time pole pairs (MotParUpdate) */
+static float elPerRpm = MCF_RPM_TO_RADS * MCF_POLE_PAIRS;      /* rpm mech -> rad/s el */
+static float rpmPerEl = 1.0f / (MCF_RPM_TO_RADS * MCF_POLE_PAIRS);
+
+static void MotParUpdate(void)
+{
+    float pp = mcf.mot.polePairs;
+    if (!(pp >= 1.0f)) pp = 1.0f;                  /* also catches NaN */
+    if (pp > 100.0f)   pp = 100.0f;
+    elPerRpm = MCF_RPM_TO_RADS * pp;
+    rpmPerEl = 1.0f / elPerRpm;
+}
+
 static inline float sqrtPos(float x)
 {
     return (x > 0.0f) ? __builtin_sqrtf(x) : 0.0f;
@@ -222,14 +235,14 @@ static void EstimatorReset(void)
 static void EstimatorStep(void)
 {
     const MCF_AB *ia = &mcf.meas.iab;
-    const bool lowSpeed = absf(mcf.est.omega) < MCF_PLL_LS_THRESHOLD;
+    const bool lowSpeed = absf(mcf.est.omega) < mcf.mot.lsThreshold;
     const float n  = lowSpeed ? (float)MCF_PLL_LS_DECIM : 1.0f;
     const uint16_t oldIdx = lowSpeed ? ((mcf.est.histIdx + 1u) & (MCF_PLL_LS_DECIM - 1u))
                                      : mcf.est.histIdx;
     const MCF_AB *old = &mcf.est.iabHist[oldIdx];
 
     const float dtN   = n * MCF_TS;
-    const float dLim  = MCF_PLL_DI_LIMIT * dtN;
+    const float dLim  = mcf.mot.diLimit * dtN;
     const float dIa   = clampf(ia->alpha - old->alpha, -dLim, dLim);
     const float dIb   = clampf(ia->beta  - old->beta,  -dLim, dLim);
 
@@ -258,13 +271,13 @@ static void EstimatorStep(void)
     mcf.est.esdqF.q += kE * (mcf.est.esdq.q - mcf.est.esdqF.q);
 
     /* sign selection: above base speed use the sign of e_q, below use the sign of speed */
-    const bool negateEsd = (absf(mcf.est.omega) > MCF_PLL_BASE_SPEED)
+    const bool negateEsd = (absf(mcf.est.omega) > mcf.mot.baseSpeed)
                          ? (mcf.est.esdqF.q > 0.0f)
                          : (mcf.est.omega   > 0.0f);
     const float deltaEs = negateEsd ? (mcf.est.esdqF.q - mcf.est.esdqF.d)
                                     : (mcf.est.esdqF.q + mcf.est.esdqF.d);
 
-    const float flux = (mcf.estPar.flux > 1.0e-3f) ? mcf.estPar.flux : MCF_FLUX_E;
+    const float flux = (mcf.estPar.flux > 1.0e-6f) ? mcf.estPar.flux : MCF_FLUX_E;   /* guards against 0 / garbage only */
     mcf.est.omegaMr = deltaEs / flux;                       /* rad/s electrical */
     mcf.est.rho     = wrapPi(mcf.est.rho + mcf.est.omegaMr * MCF_TS);
     mcf.est.theta   = mcf.est.rho;
@@ -281,15 +294,15 @@ static void StartupReset(int8_t direction)
     memset(&mcf.start, 0, sizeof(mcf.start));
     mcf.start.state    = MCF_SU_BOOTSTRAP;
     mcf.start.theta    = MCF_ST_RAMPUP_ANGLE;
-    mcf.start.iNominal = MCF_ST_CURRENT * (float)direction;
+    mcf.start.iNominal = mcf.mot.stCurrent * (float)direction;
 }
 
 static float StartupDamping(float nominal, bool force)
 {
-    if (force || (absf(mcf.start.omega) > MCF_ST_DAMP_THRESH))
+    if (force || (absf(mcf.start.omega) > mcf.mot.stDampThresh))
     {
-        const float d = clampf((mcf.start.omega - mcf.est.omega) * MCF_ST_DAMP_GAIN,
-                               -MCF_ST_DAMP_IQMAX, MCF_ST_DAMP_IQMAX);
+        const float lim = mcf.mot.stDampIqMax;
+        const float d = clampf((mcf.start.omega - mcf.est.omega) * mcf.mot.stDampGain, -lim, lim);
         return nominal + d;
     }
     return nominal;
@@ -312,7 +325,8 @@ static bool StartupStep(float *iqCmd, int8_t direction)
     case MCF_SU_RAMPUP:
     {
         const float d = mcf.start.iNominal - *iqCmd;
-        if (absf(d) <= MCF_ST_RAMP_A_PER_ISR)
+        const float rampStep = mcf.mot.stRamp * MCF_TS;
+        if (absf(d) <= rampStep)
         {
             iqNext = mcf.start.iNominal;
             mcf.start.state = MCF_SU_ALIGN;
@@ -320,7 +334,7 @@ static bool StartupStep(float *iqCmd, int8_t direction)
         }
         else
         {
-            iqNext = *iqCmd + ((d > 0.0f) ? MCF_ST_RAMP_A_PER_ISR : -MCF_ST_RAMP_A_PER_ISR);
+            iqNext = *iqCmd + ((d > 0.0f) ? rampStep : -rampStep);
         }
         break;
     }
@@ -330,18 +344,18 @@ static bool StartupStep(float *iqCmd, int8_t direction)
         break;
 
     case MCF_SU_ACCEL0:
-        if (absf(mcf.start.omega) >= MCF_ST_VEL_THRESH0) mcf.start.state = MCF_SU_ACCEL1;
-        else mcf.start.omega += MCF_ST_ACCEL0 * dir * MCF_TS;
+        if (absf(mcf.start.omega) >= mcf.mot.stOmega0) mcf.start.state = MCF_SU_ACCEL1;
+        else mcf.start.omega += mcf.mot.stAccel0 * dir * MCF_TS;
         iqNext = StartupDamping(mcf.start.iNominal, false);
         break;
 
     case MCF_SU_ACCEL1:
-        if (absf(mcf.start.omega) >= MCF_ST_VEL_THRESH1)
+        if (absf(mcf.start.omega) >= mcf.mot.stOmega1)
         {
             mcf.start.counter = 0;
             mcf.start.state = MCF_SU_HOLD;
         }
-        else mcf.start.omega += MCF_ST_ACCEL1 * dir * MCF_TS;
+        else mcf.start.omega += mcf.mot.stAccel1 * dir * MCF_TS;
         iqNext = StartupDamping(mcf.start.iNominal, false);
         break;
 
@@ -355,7 +369,7 @@ static bool StartupStep(float *iqCmd, int8_t direction)
     case MCF_SU_RAMPDOWN:
         mcf.start.torqueCmd -= mcf.start.torqueCmd * (MCF_ST_RAMPDOWN_RATE * MCF_TS);
         iqNext = StartupDamping(mcf.start.torqueCmd, true);
-        if ((absf(mcf.start.torqueCmd) <= MCF_ST_RAMPDOWN_END_I) ||
+        if ((absf(mcf.start.torqueCmd) <= mcf.mot.stRampdownEndI) ||
             (absf(mcf.start.thetaError) < MCF_ST_THETA_DELTA))
         {
             mcf.start.complete = true;
@@ -392,7 +406,6 @@ static bool StartupStep(float *iqCmd, int8_t direction)
 /* The table holds torque-domain current coefficients; the command is the table seen through the inverse of the
  * current loop (first order, bandwidth Kp/L, plus the 1.5 sample voltage delay), evaluated at the present speed:
  * gain sqrt(1+(w/wbw)^2) and phase lead atan(w/wbw) + 1.5*Ts*w for every harmonic. */
-#define MCF_COG_BW      (MCF_KP_IQ / MCF_LQ)
 #define MCF_COG_NH_F    ((float)MCF_COG_NH)
 static float cogGc[MCF_COG_NH], cogGs[MCF_COG_NH];     /* g*cos(lead), g*sin(lead) per harmonic */
 static float cogFade;
@@ -413,12 +426,17 @@ static void CogInit(void)
 static void CogSlowUpdate(void)
 {
     const float w   = absf(mcf.est.omega);
-    const float rpm = w * (1.0f / (MCF_RPM_TO_RADS * MCF_POLE_PAIRS));
-    cogFade = 1.0f - clampf((rpm - MCF_COG_RPM_FULL) * (1.0f / (MCF_COG_RPM_ZERO - MCF_COG_RPM_FULL)), 0.0f, 1.0f);
+    const float rpm = w * rpmPerEl;
+    const float full = mcf.mot.cogRpmFull, zero = mcf.mot.cogRpmZero;
+    cogFade = (zero > full) ? (1.0f - clampf((rpm - full) / (zero - full), 0.0f, 1.0f)) : ((rpm <= full) ? 1.0f : 0.0f);
+    /* current-loop bandwidth Kp/L of the q axis (run-time gain and estimator model) */
+    const float l0 = mcf.estPar.l0;
+    const float bw = (l0 > 1.0e-7f) ? (mcf.ctl.piQ.kp / l0) : (MCF_KP_IQ / MCF_LQ);
+    const float invBw = (bw > 1.0f) ? (1.0f / bw) : 1.0f;
     for (uint16_t i = 0u; i < MCF_COG_NH; i++)
     {
         const float om = (float)(i + 1u) * w;
-        const float x  = om * (1.0f / MCF_COG_BW);
+        const float x  = om * invBw;
         MCF_SINCOS d;
         sincosOf(om * (1.5f * MCF_TS), &d);                        /* voltage delay */
         cogGc[i] = d.cos - x * d.sin;                              /* (1 + j x) * e^{j d} = sqrt(1+x^2) e^{j (atan x + d)} */
@@ -433,7 +451,7 @@ static float CogStep(void)
     const float rd    = omega - cogWslow;
     cogWslow += (MCF_TS * 5.0f) * rd;                              /* 0.2 s time constant: removes the mean speed */
 
-    const bool use = (absf(omega) * (1.0f / (MCF_RPM_TO_RADS * MCF_POLE_PAIRS)) >= mcf.cog.minRpm);
+    const bool use = (absf(omega) * rpmPerEl >= mcf.cog.minRpm);
     const bool acc = use && (mcf.cog.acc != 0u);
     const float gain = mcf.cog.gain * cogFade;
     if (!use || (!acc && (gain == 0.0f))) return 0.0f;
@@ -467,8 +485,8 @@ static void ControlInit(void)
     mcf.ctl.piD.kp = MCF_KP_ID;  mcf.ctl.piD.ki = MCF_KI_ID;
     mcf.ctl.piQ.kp = MCF_KP_IQ;  mcf.ctl.piQ.ki = MCF_KI_IQ;
     mcf.ctl.piW.kp = MCF_KP_W;  mcf.ctl.piW.ki = MCF_KI_W;
-    mcf.ctl.piW.outMax =  MCF_IQ_MAX;
-    mcf.ctl.piW.outMin = -MCF_IQ_MAX;
+    mcf.ctl.piW.outMax =  mcf.mot.iqMax;
+    mcf.ctl.piW.outMin = -mcf.mot.iqMax;
 }
 
 static void ControlReset(void)
@@ -488,18 +506,20 @@ static void VelocityLoop(void)
 {
     /* the speed command is always limited to the configured range; a test
      * perturbation is added after the limit on purpose */
-    const float cmdRpm = clampf(mcf.ctl.speedCmdRpm, -MCF_SPEED_MAX_RPM, MCF_SPEED_MAX_RPM);
-    const float target = cmdRpm * (MCF_RPM_TO_RADS * MCF_POLE_PAIRS)
+    const float vmax   = mcf.mot.speedMaxRpm;
+    const float cmdRpm = clampf(mcf.ctl.speedCmdRpm, -vmax, vmax);
+    const float target = cmdRpm * elPerRpm
                        + MCF_TestPerturbVelocity(&mcf.test);
     const float delta  = target - mcf.ctl.omegaCmd;
     const bool slowing = (mcf.ctl.omegaCmd > 0.0f) ? (delta < 0.0f) : (delta > 0.0f);
-    const float lim    = (slowing ? MCF_SPEED_DECEL_MECH : MCF_SPEED_ACCEL_MECH) * MCF_POLE_PAIRS * MCF_VEL_TS;
+    const float lim    = (slowing ? mcf.mot.decelMech : mcf.mot.accelMech) * elPerRpm * (60.0f / MCF_TWO_PI) * MCF_VEL_TS;
     mcf.ctl.omegaCmd  += clampf(delta, -lim, lim);
 
     /* braking current only while the bus can absorb it, otherwise the motor coasts */
-    const float brakeMax = mcf.sys.regenBlock ? 0.0f : MCF_IQ_MAX;
-    mcf.ctl.piW.outMax = (mcf.ctl.direction > 0) ? MCF_IQ_MAX : brakeMax;
-    mcf.ctl.piW.outMin = (mcf.ctl.direction > 0) ? -brakeMax : -MCF_IQ_MAX;
+    const float iqMax    = mcf.mot.iqMax;
+    const float brakeMax = mcf.sys.regenBlock ? 0.0f : iqMax;
+    mcf.ctl.piW.outMax = (mcf.ctl.direction > 0) ? iqMax : brakeMax;
+    mcf.ctl.piW.outMin = (mcf.ctl.direction > 0) ? -brakeMax : -iqMax;
     mcf.ctl.idqRef.q = PiStep(&mcf.ctl.piW, mcf.ctl.omegaCmd, mcf.est.omega, MCF_VEL_TS);
     mcf.ctl.idqRef.d = 0.0f;
 }
@@ -613,7 +633,7 @@ static void ActiveStep(void)
     bool openLoop = (mcf.start.state < MCF_SU_TRANSITION);
     if (MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_COMMUTATION))
     {
-        mcf.ctl.theta = wrapPi(mcf.ctl.theta + MCF_TestOverrideOmega(&mcf.test) * MCF_TS);
+        mcf.ctl.theta = wrapPi(mcf.ctl.theta + MCF_TestOverrideOmega(&mcf.test, MCF_TS) * MCF_TS);
     }
     else
     {
@@ -707,9 +727,9 @@ static void FaultChecks(void)
 
     if (s == MCF_ST_RUNNING)
     {
-        mcf.ctl.rpmEst = mcf.est.omega * (1.0f / (MCF_RPM_TO_RADS * MCF_POLE_PAIRS));
+        mcf.ctl.rpmEst = mcf.est.omega * rpmPerEl;
 
-        if (absf(mcf.ctl.rpmEst) > MCF_FAULT_OVERSPEED_RPM)
+        if (absf(mcf.ctl.rpmEst) > mcf.mot.overspeedRpm)
             f |= MCF_FLT_OVERSPEED;
 
         if (MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_STALL_DETECTION))
@@ -726,9 +746,16 @@ static void FaultChecks(void)
             mcf.sys.stallTimer = 0u;
         }
     }
+    else if ((s == MCF_ST_TEST_ENABLE) && MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_COMMUTATION))
+    {
+        /* forced commutation: report (and limit) the speed being forced; the estimator may not be set up yet */
+        mcf.ctl.rpmEst = mcf.test.overrideOmegaNow * rpmPerEl;
+        if (absf(mcf.ctl.rpmEst) > mcf.mot.overspeedRpm)
+            f |= MCF_FLT_OVERSPEED;
+    }
     else if ((s == MCF_ST_TEST_ENABLE) || mcf.sys.coastTracking)
     {
-        mcf.ctl.rpmEst = mcf.est.omega * (1.0f / (MCF_RPM_TO_RADS * MCF_POLE_PAIRS));
+        mcf.ctl.rpmEst = mcf.est.omega * rpmPerEl;
     }
 
     if (f != 0u) EnterFault(f);
@@ -806,6 +833,7 @@ static void ActiveStatesInit(bool startupEnable)
     mcf.start.enable = startupEnable;
     mcf.ctl.theta = 0.0f;
     sincosOf(mcf.ctl.theta, &mcf.ctl.sc);
+    mcf.test.overrideOmegaNow = 0.0f;
     mcf.sys.stallTimer = 0u;
     mcf.sys.ocTimer    = 0u;
     PwmEnableMinDuty();
@@ -833,7 +861,7 @@ static void StoppingStep(void)
         const bool trackable = MCF_TestCurrentLoopActive(&mcf.test) &&
                                !MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_COMMUTATION);
         if (trackable) ActiveStep();
-        const float minOmega = MCF_STOP_TRACK_MIN_RPM * (MCF_RPM_TO_RADS * MCF_POLE_PAIRS);
+        const float minOmega = mcf.mot.stopTrackMinRpm * elPerRpm;
         if (stopNow || !trackable || (absf(mcf.est.omega) < minOmega) ||
             (++mcf.sys.timer >= (uint32_t)(MCF_STOP_TRACK_TIMEOUT / MCF_TS)))
         {
@@ -1031,19 +1059,21 @@ static bool Debounce(bool raw, uint16_t *cnt, bool *state)
 
 void MCF_TickStep(void)
 {
+    MotParUpdate();
+    const float spMin = mcf.mot.speedMinRpm, spMax = mcf.mot.speedMaxRpm;
     const bool press1 = Debounce(HAL_ButtonGp1RawInput(), &mcf.ui.db1, &mcf.ui.btn1);
     const bool press2 = Debounce(HAL_ButtonGp2RawInput(), &mcf.ui.db2, &mcf.ui.btn2);
 
     const float pot = (float)HAL_ADC_ValuePotentiometer() * (1.0f / MCF_ADC_COUNTS);
     mcf.meas.potNorm = pot;
     /* bidirectional: pot centre = 0 rpm, full scale = +- MCF_SPEED_MAX_RPM */
-    mcf.ui.speedRpm  = (pot - 0.5f) * 2.0f * MCF_SPEED_MAX_RPM;
+    mcf.ui.speedRpm  = (pot - 0.5f) * 2.0f * spMax;
 
     if (mcf.cmd.remote != 0u)
     {
         mcf.sys.runRequest = (mcf.cmd.runRemote != 0u);
         float r = mcf.cmd.speedRefRpmRemote;
-        const float m = clampf(absf(r), MCF_SPEED_MIN_RPM, MCF_SPEED_MAX_RPM);
+        const float m = clampf(absf(r), spMin, spMax);
         if (!MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_VELOCITY_COMMAND))
             mcf.ctl.speedCmdRpm = (r < 0.0f) ? -m : m;
     }
@@ -1060,14 +1090,14 @@ void MCF_TickStep(void)
          * braking) and restarted in the new direction. */
         const float u      = mcf.ui.speedRpm;
         const bool  active = (mcf.sys.state == MCF_ST_STARTING) || (mcf.sys.state == MCF_ST_RUNNING);
-        const float thr    = active ? (0.7f * MCF_SPEED_MIN_RPM) : MCF_SPEED_MIN_RPM;
+        const float thr    = active ? (0.7f * spMin) : spMin;
         bool want = mcf.ui.runEnable && (absf(u) >= thr);
         if (want && active && ((u < 0.0f) != (mcf.ctl.direction < 0)))
             want = false;                              /* reversal: coast down, then restart */
         mcf.sys.runRequest = want;
         if (!MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_VELOCITY_COMMAND))
         {
-            const float m = clampf(absf(u), MCF_SPEED_MIN_RPM, MCF_SPEED_MAX_RPM);
+            const float m = clampf(absf(u), spMin, spMax);
             mcf.ctl.speedCmdRpm = (u < 0.0f) ? -m : m;
         }
     }
@@ -1110,6 +1140,36 @@ void MCF_TickStep(void)
 /* ------------------------------------------------------------------ */
 /* Init / main loop                                                    */
 /* ------------------------------------------------------------------ */
+static void MotParInit(void)
+{
+    volatile MCF_MOT_PAR *m = &mcf.mot;
+    m->magic          = MCF_MOT_PAR_MAGIC;
+    m->polePairs      = MCF_POLE_PAIRS;
+    m->iqMax          = MCF_IQ_MAX;
+    m->speedMinRpm    = MCF_SPEED_MIN_RPM;
+    m->speedMaxRpm    = MCF_SPEED_MAX_RPM;
+    m->overspeedRpm   = MCF_FAULT_OVERSPEED_RPM;
+    m->accelMech      = MCF_SPEED_ACCEL_MECH;
+    m->decelMech      = MCF_SPEED_DECEL_MECH;
+    m->stCurrent      = MCF_ST_CURRENT;
+    m->stRamp         = MCF_ST_RAMP_A_PER_ISR / MCF_TS;
+    m->stAccel0       = MCF_ST_ACCEL0;
+    m->stAccel1       = MCF_ST_ACCEL1;
+    m->stOmega0       = MCF_ST_VEL_THRESH0;
+    m->stOmega1       = MCF_ST_VEL_THRESH1;
+    m->stDampThresh   = MCF_ST_DAMP_THRESH;
+    m->stDampGain     = MCF_ST_DAMP_GAIN;
+    m->stDampIqMax    = MCF_ST_DAMP_IQMAX;
+    m->stRampdownEndI = MCF_ST_RAMPDOWN_END_I;
+    m->lsThreshold    = MCF_PLL_LS_THRESHOLD;
+    m->baseSpeed      = MCF_PLL_BASE_SPEED;
+    m->diLimit        = MCF_PLL_DI_LIMIT;
+    m->stopTrackMinRpm= MCF_STOP_TRACK_MIN_RPM;
+    m->cogRpmFull     = MCF_COG_RPM_FULL;
+    m->cogRpmZero     = MCF_COG_RPM_ZERO;
+    MotParUpdate();
+}
+
 void MCF_Init(void)
 {
     MCAF_DelayMilliseconds(MCF_POWER_ON_DELAY_MS);
@@ -1123,6 +1183,7 @@ void MCF_Init(void)
     mcf.estPar.kEsdq = MCF_PLL_KFILT_ESDQ;
     mcf.estPar.kVel  = MCF_PLL_KFILT_VEL;
     CogInit();
+    MotParInit();
     mcf.ui.runEnable = false;
     mcf.sys.state    = MCF_ST_INIT;
     mcf.cal.gainA = mcf.cal.gainB = 1.0f;
