@@ -1,0 +1,6 @@
+est supported: True | flux 9.2823
+true speed <b>1200 rpm</b>  estimate 1200 rpm  back-EMF <b>4.95 V</b>  flux = <b>9.837 mV*s</b> (parameter 9.282)  Ke = 0.03935 V/(rad/s mech) | PLL angle error: mean <b>-3.20 deg</b>, rms 0.73 deg  speed noise 4.9 rpm, ripple at the electrical frequency 6.0 rpm | DC component of the measured curren
+flux after calibration: 9.845 mV*s
+ctrical frequency 6.0 rpm | DC component of the measured currents: i_alpha +50 mA, i_beta -30 mA  back-EMF fit residual 4.2 % | PLL filter scan (x scale: steady angle rms / dynamic peak / speed noise / cost): | x0.50: 0.27 / 4.5 / 1.7 / 2.59 | x0.70: 0.38 / 3.3 / 2.4 / 2.16 | <b>x1.00: 0.49 / 2.3 / 3.5 / 1.84</b> | x1.40: 0.61 / 2.9 / 5.3 / 2.33 | x2.00: 0.78 / 2.6 / 7.6 / 2.45
+dialog rows selected: 4 applied: 4 | MCF_KP_ID in file: 0.3256 | MCF_KE_MECH: 0.0401676
+EST GUI SMOKE: PASS

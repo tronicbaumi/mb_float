@@ -1,0 +1,21 @@
+   1.08 state STOPPED vdc 13.88 gains {'kp_d': 0.219200000166893, 'ki_d': 600.0, 'kp_q': 0.219200000166893, 'ki_q': 600.0} est {'rs': 0.2409999966621399, 'l0': 0.0001172499978565611, 'flux': 0.009282249957323074, 'k_esdq': 731.8115234375, 'k_vel': 456.5429992675781}
+   1.09 [M] bootstrap current-loop gains Kp = 0.005655 V/A, Ki = 3.393 V/A/s (stable for every winding above 3 uH)
+   1.11 entering D-axis test (rotor locked on d axis)
+   3.27 [M] D: current response too slow at Kp = 0.005655 V/A (no usable step): gains x4.0
+   4.04 [M] D: R = 0.08848 ohm, L = 103.7 uH identified at Kp = 0.02262: measurement gains Kp = 0.1955 V/A, Ki = 166.8 V/A/s (300 Hz)
+  11.82 [M] DC ramp points (A, V): (0.085, 0.0109), (0.304, 0.0579), (0.542, 0.1357), (0.912, 0.2200), (1.445, 0.3016), (1.981, 0.3714), (2.531, 0.4296), (3.071, 0.4849), (3.599, 0.5386)  up/down V: 0.0151/0.0067, 0.0573/0.0585, 0.1375/0.1340, 0.2234/0.2167, 0.3040/0.2992, 0.3722/0.3705, 0.4300/0.4292, 0.4836/0.4863, 0.5394/0.5378
+  11.82 [M] DC resistance ramp 0 - 3.60 A: R = 0.1088 ohm (dead-time knee 1.09 A, residual 5.1 mV)
+  12.49 [M] D: R = 0.1088 ohm, L = 115.5 uH identified at Kp = 0.1955: measurement gains Kp = 0.2177 V/A, Ki = 205.1 V/A/s (300 Hz)
+  13.81 [M] D capture 1: R = 0.1088 ohm, L = 115.40 uH
+  14.45 [M] D capture 2: R = 0.1088 ohm, L = 116.33 uH
+  15.11 [M] D capture 3: R = 0.1088 ohm, L = 117.09 uH
+  15.21 leaving test, back to safe state
+  15.26 entering Q-axis test (rotor locked on d axis)
+  17.19 [M] Q: R = 0.1088 ohm, L = 154.5 uH identified at Kp = 0.2177: measurement gains Kp = 0.2912 V/A, Ki = 205.1 V/A/s (300 Hz)
+  18.58 [M] Q capture 1: R = 0.1088 ohm, L = 151.60 uH
+  19.25 [M] Q capture 2: R = 0.1088 ohm, L = 152.70 uH
+  19.91 [M] Q capture 3: R = 0.1088 ohm, L = 150.59 uH
+  20.01 leaving test, back to safe state
+  20.05 [M] current-loop gains for the measured winding (300 Hz): Id Kp 0.2192 Ki 205.1, Iq Kp 0.2858 Ki 205.1
+  20.05 RL: R 0.1088 Ld 116.27 uH Lq 151.63 uH
+  20.07 final state INIT faults 0 last 0 gains {'kp_d': 0.21917279064655304, 'ki_d': 205.0874481201172, 'kp_q': 0.2858175039291382, 'ki_q': 205.0874481201172}

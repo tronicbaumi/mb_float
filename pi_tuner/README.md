@@ -200,6 +200,8 @@ estimator in the target are set up for the measured motor (the other tabs show t
 | **Measure all (about 2 minutes)** | R / L, BEMF constant, inertia, friction (in this order; cogging separately) |
 | **Apply to the other tabs** | copies R, Ld, Lq to the current-loop plant model and Rs, L0, flux to the estimator fields (*not* written to the board) |
 | **Save report...** | CSV table plus a JSON file with the raw SI values |
+| **Load motorBench XML...** | reads a motorBench motor file (`*.xml`, e.g. from `../motors`): Rs, Ld, Lq, Ke, J, B, Tf into the results, rated current / voltage / speed and pole pairs into the motor data. Units are converted (Ke as `V/rad/s` or `Vppll_per_kRPM` ..., line-to-line values halved); the log lists every conversion. Then **Apply to the other tabs** uses them like measured values, and a later measurement step replaces single values |
+| **Save motorBench XML...** | writes the results and the motor data as a motorBench motor file that motorBench Development Suite can import (asks for the motor name = handle). Values that were not measured are taken from a loaded file or left out; manufacturer fields of a loaded file are kept. The fan / propeller term of the load fit has no field in the format |
 | **Clear results** | empties the table |
 
 The results table shows phase-to-phase resistance and inductances (d, q, mean), BEMF constant (line-to-line peak
@@ -375,6 +377,7 @@ the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of
 | `pi_tuner_gui.py` | the GUI |
 | `pi_tuner_core.py` | engine: backends (hardware / simulator), safety limits, identification, design, auto-tune, turnkey |
 | `fw_source.py` | reading and updating `mcf_config.h` |
+| `motor_xml.py` | reading and writing motorBench motor files (`<pmsm>` format 2.15) |
 | `pi_tuner_settings.json` | saved GUI settings |
 | `hw_check.py` | command-line checks on the board (`guard`, `capture d`, `autotune dq 400`, `ident rl,bemf,inertia,friction port=COM3 i=8 n=6000 pp=7`) |
 | `make_doc_screenshots.py` | regenerates the screenshots in `docs/img/` from a simulator run |
@@ -389,6 +392,7 @@ python test_wide_sim.py                          # motor identification of six v
 python test_gui_turnkey_sim.py                   # turnkey: full run, then a run stopped mid-way (values must be restored)
 python test_gui_sim.py                           # current-loop GUI smoke test
 python test_fw_source.py                         # mcf_config.h updater
+python test_motor_xml.py                         # motorBench motor files: every file in ../motors, round trip, GUI load / save
 python check_visibility.py 1480 900              # every control visible and not truncated on every tab
 python test_gui_hw.py / test_gui_hw_speed.py   # the same on the board (motor runs!)
 python test_gui_hw_ident.py COM3 all i=8 n=6000 pp=7 v=24   # complete motor identification on the board from the GUI

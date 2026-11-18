@@ -1,0 +1,18 @@
+   1.11 state STOPPED vdc 13.84 gains {'kp_d': 0.21917279064655304, 'ki_d': 205.0874481201172, 'kp_q': 0.2858175039291382, 'ki_q': 205.0874481201172} est {'rs': 0.2409999966621399, 'l0': 0.0001172499978565611, 'flux': 0.009282249957323074, 'k_esdq': 731.8115234375, 'k_vel': 456.5429992675781}
+   1.39 entering D-axis test (rotor locked on d axis)
+   8.28 leaving test, back to safe state
+   8.30 ABORTED: TimeoutError('scope trigger did not fire (is the perturbation running?)')
+   8.31 Traceback (most recent call last):
+  File "C:\_data\github\mb_float\pi_tuner\dev\run2.py", line 28, in <module>
+    b = t.measure_bemf_if()
+  File "C:\_data\github\mb_float\pi_tuner\pi_tuner_core.py", line 2761, in measure_bemf_if
+    bp, cap = self._bemf_capture(w, i_drag)
+              ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "C:\_data\github\mb_float\pi_tuner\pi_tuner_core.py", line 2679, in _bemf_capture
+    cap = be.capture(chans, FW.IREF_D, 0.5 * i_drag, False, factor, pre, 3.0,
+                     start_cb=lambda: be.write(FW.IREF_D, 0.0), poll_cb=self._watch)
+  File "C:\_data\github\mb_float\pi_tuner\pi_tuner_core.py", line 753, in capture
+    raise TimeoutError("scope trigger did not fire (is the perturbation running?)")
+TimeoutError: scope trigger did not fire (is the perturbation running?)
+
+   8.35 final state INIT faults 0 last 0 gains {'kp_d': 0.21917279064655304, 'ki_d': 205.0874481201172, 'kp_q': 0.2858175039291382, 'ki_q': 205.0874481201172}

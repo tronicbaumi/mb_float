@@ -1,0 +1,117 @@
+        lam = float("nan")
+        alpha = rate                                     # forced acceleration of the ramp up (raised for the torque seed)
+        a_pts = []                                       # (alpha, extra torque current) of ramps with the rotor in sync
+        try:
+            self._enter_test("d", dict(bias_a=i_drag))
+            be.write(FW.OVR_RATE, 0.0)
+            be.write(FW.OVR_OMEGA, 0.0)
+            target = ladder[0] if ladder else w1
+            frac = (0.25, 0.4, 0.55)                      # back-EMF targets relative to the voltage limit
+            retried = False
+            k = 0
+            n_strong = 0
+            while k < (len(ladder) if ladder else 6):
+                # every point is a ramp from standstill: after the coasting capture the rotor need not re-synchronise
+                w = target
+                t_ramp = w / alpha
+                be.write(FW.OVR_RATE, float(alpha))
+                be.write(FW.OVR_OMEGA, float(w))
+                iq_r = float("nan")
+                if self.r_known and t_ramp > 0.03:
+                    try:                                  # torque current half way up the ramp
+                        f_r = int(np.clip(math.floor(0.4 * t_ramp / (scope_samples(5) * TS)), 1, 60))
+                        iq_r = self._torque_capture(0.3 * w, True, f_r)[0]
+                    except TimeoutError:
+                        pass
+                self._wait_forced(w, t_ramp + 5.0)
+                self._sleep(0.6)
+                self._watch()
+                f_d = int(np.clip(math.ceil(3.0 * 2 * math.pi / w / (scope_samples(4, False) * TS)), 1, 60))
+                iq_s, e_drive = self._torque_capture(None, factor=f_d)
+                lam_drive = e_drive / w                  # includes R / dead-time errors: only a guide for the speeds
+                bp, cap = self._bemf_capture(w, i_drag)
+                bp.sync = bp.ok and abs(bp.w_start / w - 1.0) < 0.12 and bp.w_true > 0.5 * w
+                res.points.append(bp)
+                res.capture = cap
+                d_iq = iq_r - iq_s
+                txt_ramp = f"; ramp torque current {d_iq * 1e3:+.0f} mA" if math.isfinite(d_iq) else ""
+                txt_sync = "" if bp.sync else "  (rotor not in sync / capture not usable)"
+                self.log(f"[M] I-f {w:.0f} rad/s el ({w / (MCF_RPM_TO_RADS * p):.0f} rpm, ramp {alpha:.0f} rad/s^2): "
+                         f"driven |e| {e_drive:.3f} V (~{lam_drive * 1e3:.3f} mV*s); coasting: back-EMF {bp.amp:.3f} V at "
+                         f"{bp.w_start:.0f} -> {bp.w_true:.0f} rad/s el, flux {bp.flux * 1e3:.4f} mV*s{txt_sync} "
+                         f"(fit {bp.noise_pct:.1f} %, |i| {bp.i_rms * 1e3:.0f} mA){txt_ramp}")
+                if self.on_capture:
+                    self.on_capture(res)
+                # back to standstill with the drag current on (the rotor follows, or comes to rest by itself)
+                be.write(FW.OVR_OMEGA, 0.0)
+                self._wait_forced(0.0, w / alpha + 5.0)
+                self._sleep(0.4)
+                if not bp.sync:
+                    if alpha > rate * 1.01 and not retried:
+                        alpha = max(rate, alpha / 4.0)    # lost at the faster ramp: repeat slower
+                        retried = True
+                        self.log(f"[M] repeating with the ramp {alpha:.0f} rad/s^2")
+                        continue
+                    if e_drive < 0.02 * self.vmax():
+                        self.log("[M] no back-EMF while dragging: the rotor does not turn")
+                        break
+                else:
+                    res.accel_el = max(res.accel_el, alpha)
+                    if math.isfinite(d_iq):
+                        a_pts.append((alpha, d_iq))
+                        if d_iq < 0.1 * i_drag and alpha < 2e4:   # torque too small to read: steeper ramp next time
+                            alpha = min(alpha * 4.0, 2e4)
+                retried = False
+                k += 1
+                if ladder:
+                    if k >= len(ladder):
+                        break
+                    target = ladder[k]
+                    continue
+                good = [q for q in res.points if q.sync and q.amp > 0.04 * self.vmax()]
+                lam = flux_from_points(good) if good else (lam_drive if e_drive > 0.04 * self.vmax() else float("nan"))
+                if not math.isfinite(lam):
+                    target = min(3.0 * w, w_cap)                  # back-EMF still too small to judge: speed x3
+                else:
+                    n_strong = len([q for q in good if q.amp >= 0.2 * self.vmax()])
+                    if n_strong >= len(frac):
+                        break
+                    target = frac[n_strong] * self.vmax() / lam
+                    l0 = self.l_known or 0.0
+                    rr = self.r_known or 0.0
+                    w_v = (0.8 * self.vmax() - rr * i_drag) / (lam + l0 * i_drag)   # voltage while dragging
+                    target = min(target, w_v, w_cap)
+                if target <= w * 1.05 and n_strong >= 1:
+                    break
+        finally:
+            try:
+                be.write(FW.OVR_OMEGA, 0.0)
+                be.write(FW.OVR_RATE, 0.0)
+            except Exception:                                           # noqa: BLE001
+                pass
+            self._leave_test()
+        good = [q for q in res.points if q.sync]
+        if not good:
+            raise TunerAbort("[M] back-EMF measurement failed: the rotor did not follow the rotating field "
+                             "(shaft blocked, or drag current too small)")
+        strong = [q for q in good if q.amp > 0.04 * self.vmax()] or good
+        res.flux = flux_from_points(strong)
+        res.flux_sd = float(np.std([q.flux for q in strong])) if len(strong) > 1 else float("nan")
+        res.w_max = max(q.w_true for q in good)
+        # torque gain a = alpha / extra torque current, from the steepest ramps that kept the rotor in sync
+        usable = [(al, di) for al, di in a_pts if di > 0.04 * i_drag]
+        if usable:
+            al = np.array([u[0] for u in usable])
+            di = np.array([u[1] for u in usable])
+            res.a_seed = float(np.sum(al * di) / np.sum(di * di))
+        txt_a = (f"; torque gain seed a = {res.a_seed:.0f} (rad/s el)/s per A (J ~ {1.5 * p ** 2 * res.flux / res.a_seed:.2e} kg*m^2)"
+                 if math.isfinite(res.a_seed) else "; ramp torque too small for a torque-gain seed")
+        txt_sd = f" (spread {res.flux_sd / res.flux * 100:.1f} %)" if math.isfinite(res.flux_sd) else ""
+        self.log(f"[M] flux linkage {res.flux * 1e3:.4f} mV*s from {len(strong)} speeds{txt_sd}{txt_a}")
+        if self.motor.kv_rpm_per_v > 0:
+            p_kv = 60.0 / (2 * math.pi * self.motor.kv_rpm_per_v * math.sqrt(3.0)) / res.flux
+            self.log(f"[M] nameplate Kv {self.motor.kv_rpm_per_v:.0f} rpm/V corresponds to {p_kv:.2f} pole pairs "
+                     f"for the measured flux (set: {p})")
+        self.bemf = res
+        return res
+

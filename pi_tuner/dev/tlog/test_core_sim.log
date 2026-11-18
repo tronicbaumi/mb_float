@@ -1,0 +1,32 @@
+===== d locked
+entering D-axis test (rotor locked on d axis)
+[D] step 1: capture with current gains Kp=0.2535 Ki=633.7
+[D] identified R = 0.2616 ohm, L = 100.5 uH, delay 102 us
+[D] iteration 1: BW 400 Hz -> Kp=0.2525 V/A, Ki=657.4 V/A/s
+[D]   rise 0.67 ms, overshoot 1.1 %, settle 1.05 ms, error 0.0 %
+[D] result: Kp=0.2525 V/A, Ki=657.4 V/A/s
+leaving test, back to safe state
+axis d: R=0.2612 (true 0.241), L=100.8 uH (true 102.0) -> Kp=0.2525 (ideal 0.2564) Ki=657.4 (ideal 605.7)
+   rise=0.668 ms overshoot=1.1% settle=1.05 ms err=0.0%
+===== q locked
+entering Q-axis test (rotor locked on d axis)
+[Q] step 1: capture with current gains Kp=0.2535 Ki=633.7
+[Q] identified R = 0.2612 ohm (R taken from d axis), L = 129.6 uH, delay 103 us
+[Q] iteration 1: BW 400 Hz -> Kp=0.3257 V/A, Ki=656.5 V/A/s
+[Q]   rise 0.69 ms, overshoot 1.7 %, settle 1.05 ms, error 3.1 %
+[Q] result: Kp=0.3257 V/A, Ki=656.5 V/A/s
+leaving test, back to safe state
+axis q: R=0.2612 (true 0.241), L=131.3 uH (true 132.5) -> Kp=0.3257 (ideal 0.3330) Ki=656.5 (ideal 605.7)
+   rise=0.686 ms overshoot=1.7% settle=1.05 ms err=3.1%
+===== q spinning
+entering Q-axis test (spinning)
+[Q] step 1: capture with current gains Kp=0.2535 Ki=633.7
+[Q] identified R = 0.2612 ohm (R taken from d axis), L = 118.8 uH, delay 62 us, speed back-EMF kb = 97.9 V/(A*s)
+[Q] design: BW 400 Hz -> Kp=0.2987 V/A, Ki=656.5 V/A/s; predicted rise 0.79 ms, overshoot 0.0 %, settle 1.15 ms
+[Q] verification: rise 1.43 ms, overshoot 1.2 %, settle 1.90 ms (measured, includes speed-induced disturbance)
+[Q] identified R = 0.2612 ohm (R taken from d axis), L = 113.7 uH, delay 68 us, speed back-EMF kb = 94.2 V/(A*s)
+[Q] result: Kp=0.2987 V/A, Ki=656.5 V/A/s
+leaving test, back to safe state
+axis q: R=0.2612 (true 0.241), L=113.7 uH (true 132.5) -> Kp=0.2987 (ideal 0.3330) Ki=656.5 (ideal 605.7)
+   rise=1.426 ms overshoot=1.2% settle=1.90 ms err=12.6%
+PASS

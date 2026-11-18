@@ -1,0 +1,22 @@
+   1.14 state STOPPED vdc 13.84 gains {'kp_d': 0.010907928459346294, 'ki_d': 116.63068389892578, 'kp_q': 0.01921052113175392, 'ki_q': 116.63068389892578} est {'rs': 0.061900001019239426, 'l0': 7.999999979801942e-06, 'flux': 0.005966832395642996, 'k_esdq': 179.2938232421875, 'k_vel': 111.85303497314453}
+   1.17 entering D-axis test (rotor locked on d axis)
+   6.02 [M] I-f 600 rad/s el (819 rpm, ramp 400 rad/s^2): driven |e| 0.528 V (~0.880 mV*s); coasting: back-EMF 0.586 V at 599 -> 589 rad/s el, flux 0.9953 mV*s (fit 4.6 %, |i| 166 mA); ramp torque current +80 mA
+  11.23 [M] I-f 1719 rad/s el (2345 rpm, ramp 1600 rad/s^2): driven |e| 1.476 V (~0.859 mV*s); coasting: back-EMF 1.558 V at 1711 -> 1701 rad/s el, flux 0.9163 mV*s (fit 9.6 %, |i| 686 mA); ramp torque current +410 mA
+  14.41 leaving test, back to safe state
+  14.44 ABORTED: TunerAbort('|I|=10.07 A above the abort limit')
+  14.44 Traceback (most recent call last):
+  File "C:\_data\github\mb_float\pi_tuner\dev\run2.py", line 29, in <module>
+    b = t.measure_bemf_if()
+  File "C:\_data\github\mb_float\pi_tuner\pi_tuner_core.py", line 3106, in measure_bemf_if
+    iq_r = self._torque_capture(0.55 * w, True, f_r)[0]
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "C:\_data\github\mb_float\pi_tuner\pi_tuner_core.py", line 3023, in _torque_capture
+    cap = self.be.capture(chans, FW.OVR_NOW, trigger_level, rising, factor, 0, 6.0, poll_cb=self._watch)
+  File "C:\_data\github\mb_float\pi_tuner\pi_tuner_core.py", line 790, in capture
+    poll_cb()
+    ~~~~~~~^^
+  File "C:\_data\github\mb_float\pi_tuner\pi_tuner_core.py", line 1342, in _watch
+    raise TunerAbort(f"|I|={imag:.2f} A above the abort limit")
+pi_tuner_core.TunerAbort: |I|=10.07 A above the abort limit
+
+  14.48 final state FAULT faults 1 last 1 gains {'kp_d': 0.010907928459346294, 'ki_d': 116.63068389892578, 'kp_q': 0.01921052113175392, 'ki_q': 116.63068389892578}

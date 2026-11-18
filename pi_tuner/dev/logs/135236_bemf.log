@@ -1,0 +1,14 @@
+   1.09 state STOPPED vdc 13.82 gains {'kp_d': 0.010907928459346294, 'ki_d': 116.63068389892578, 'kp_q': 0.01921052113175392, 'ki_q': 116.63068389892578} est {'rs': 0.061900001019239426, 'l0': 7.999999979801942e-06, 'flux': 0.005966832395642996, 'k_esdq': 179.2938232421875, 'k_vel': 111.85303497314453}
+   1.10 [M] firmware overspeed limit set to 11143 rpm for the measurement
+   1.13 entering D-axis test (rotor locked on d axis)
+   5.98 [M] I-f 600 rad/s el (819 rpm, ramp 400 rad/s^2): driven |e| 0.526 V (~0.877 mV*s); coasting: back-EMF 0.586 V at 599 -> 589 rad/s el, flux 0.9951 mV*s (fit 4.8 %, |i| 167 mA); ramp torque current +89 mA
+  11.18 [M] I-f 1735 rad/s el (2367 rpm, ramp 1600 rad/s^2): driven |e| 1.488 V (~0.858 mV*s); coasting: back-EMF 1.573 V at 1724 -> 1717 rad/s el, flux 0.9160 mV*s (fit 9.5 %, |i| 691 mA); ramp torque current +305 mA
+  16.68 [M] I-f 2977 rad/s el (4061 rpm, ramp 1600 rad/s^2): driven |e| 0.062 V (~0.021 mV*s); coasting: back-EMF nan V at nan -> nan rad/s el, flux nan mV*s  (rotor not in sync / capture not usable) (fit nan %, |i| nan mA); ramp torque current +2432 mA
+  18.98 [M] repeating with the ramp 400 rad/s^2
+  28.17 [M] I-f 2977 rad/s el (4061 rpm, ramp 400 rad/s^2): driven |e| 0.055 V (~0.019 mV*s); coasting: back-EMF nan V at nan -> nan rad/s el, flux nan mV*s  (rotor not in sync / capture not usable) (fit nan %, |i| nan mA); ramp torque current +3151 mA
+  36.04 [M] no back-EMF while dragging: the rotor does not turn
+  36.04 leaving test, back to safe state
+  36.08 [M] flux linkage 0.9243 mV*s from 2 speeds (spread 4.3 %); torque gain seed a = 5238 (rad/s el)/s per A (J ~ 1.30e-05 kg*m^2)
+  36.08 [M] nameplate Kv 900 rpm/V corresponds to 6.63 pole pairs for the measured flux (set: 7)
+  36.08 BEMF: flux 0.9243 mV*s a_seed 5237.604619971561
+  36.09 final state INIT faults 0 last 64 gains {'kp_d': 0.010907928459346294, 'ki_d': 116.63068389892578, 'kp_q': 0.01921052113175392, 'ki_q': 116.63068389892578}

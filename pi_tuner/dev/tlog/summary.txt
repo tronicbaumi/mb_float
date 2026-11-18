@@ -1,0 +1,4 @@
+test_fw_source exit 0
+test_gui_export_sim exit 0
+test_gui_ident_sim exit 0
+test_gui_turnkey_sim exit 0

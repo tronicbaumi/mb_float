@@ -1,0 +1,149 @@
+   1.22 [T] turnkey run: Motor parameter measurement -> Estimator model from the measurement -> Current controller (Id + Iq) -> Speed controller -> Sensorless estimator (flux + PLL filters)
+   1.22 ### STAGE measure: running (0 s) 
+   1.22 [T] ===== Motor parameter measurement =====
+   1.22 [M] --- phase resistance and inductance (rotor locked) ---
+   1.23 [M] bootstrap current-loop gains Kp = 0.005655 V/A, Ki = 3.393 V/A/s (stable for every winding above 3 uH)
+   1.25 entering D-axis test (rotor locked on d axis)
+   3.50 [M] D: current response too slow at Kp = 0.005655 V/A (no usable step): gains x4.0
+   4.31 [M] D: R = 0.09074 ohm, L = 109 uH identified at Kp = 0.02262: measurement gains Kp = 0.2055 V/A, Ki = 171 V/A/s (300 Hz)
+  12.12 [M] DC ramp points (A, V): (0.119, 0.0108), (0.335, 0.0680), (0.590, 0.1517), (1.005, 0.2380), (1.604, 0.3250), (2.194, 0.3936), (2.794, 0.4593), (3.395, 0.5167), (4.002, 0.5775)  up/down V: 0.0132/0.0085, 0.0657/0.0704, 0.1510/0.1525, 0.2349/0.2411, 0.3270/0.3231, 0.3937/0.3935, 0.4605/0.4581, 0.5166/0.5167, 0.5791/0.5760
+  12.12 [M] DC resistance ramp 0 - 4.00 A: R = 0.1047 ohm (dead-time drop 142 mV per phase, linear below 0.73 A; residual 3.3 mV)
+  13.48 [M] D capture 1: R = 0.1047 ohm, L = 116.23 uH
+  14.17 [M] D capture 2: R = 0.1047 ohm, L = 116.20 uH
+  14.87 [M] D capture 3: R = 0.1047 ohm, L = 115.36 uH
+  14.97 leaving test, back to safe state
+  15.03 entering Q-axis test (rotor locked on d axis)
+  17.02 [M] Q: R = 0.1047 ohm, L = 164 uH identified at Kp = 0.2055: measurement gains Kp = 0.3091 V/A, Ki = 197.3 V/A/s (300 Hz)
+  18.48 [M] Q capture 1: R = 0.1047 ohm, L = 161.90 uH
+  19.18 [M] Q capture 2: R = 0.1047 ohm, L = 164.31 uH
+  19.88 [M] Q capture 3: R = 0.1047 ohm, L = 162.55 uH
+  19.98 leaving test, back to safe state
+  20.02 [M] current-loop gains for the measured winding (300 Hz): Id Kp 0.2185 Ki 197.3, Iq Kp 0.3071 Ki 197.3
+  20.02 [M] --- back-EMF constant ---
+  20.05 entering D-axis test (rotor locked on d axis)
+  24.99 [M] I-f 220 rad/s el (300 rpm, ramp 147 rad/s^2): driven |e| 1.303 V (~5.923 mV*s); coasting: back-EMF 1.197 V at 233 -> 199 rad/s el, flux 5.9822 mV*s (fit 3.0 %, |i| 184 mA); ramp torque current +1 mA
+  29.67 [M] I-f 284 rad/s el (388 rpm, ramp 586 rad/s^2): driven |e| 1.680 V (~5.912 mV*s); coasting: back-EMF 1.561 V at 287 -> 262 rad/s el, flux 5.9580 mV*s (fit 2.7 %, |i| 231 mA); ramp torque current +76 mA
+  33.05 [M] I-f 460 rad/s el (628 rpm, ramp 2346 rad/s^2): driven |e| 2.731 V (~5.935 mV*s); coasting: back-EMF 2.702 V at 469 -> 452 rad/s el, flux 5.9820 mV*s (fit 2.2 %, |i| 233 mA); ramp torque current +241 mA
+  36.19 [M] I-f 634 rad/s el (865 rpm, ramp 2346 rad/s^2): driven |e| 3.765 V (~5.940 mV*s); coasting: back-EMF 3.724 V at 637 -> 622 rad/s el, flux 5.9910 mV*s (fit 2.3 %, |i| 306 mA); ramp torque current +262 mA
+  36.92 leaving test, back to safe state
+  36.96 [M] flux linkage 5.9942 mV*s from 4 speeds (spread 0.2 %); torque gain seed a = 9313 (rad/s el)/s per A (J ~ 4.73e-05 kg*m^2)
+  36.96 [M] --- configuration for sensorless running of the measured motor ---
+  36.99 [M] estimator model: Rs 0.1047 ohm, L0 139.4 uH, flux 5.994 mV*s
+  37.04 [M] firmware motor parameters: polePairs 7, iqMax 8, speedMinRpm 78.29, speedMaxRpm 1174, overspeedRpm 1527, accelMech 2661, decelMech 2661, stCurrent 2.4, stRamp 9.6, stAccel0 1173, stAccel1 1173, stOmega0 137.7, stOmega1 229.6, stDampThresh 91.82, stDampGain 0.02091, stDampIqMax 0.312, stRampdownEndI 0.12, lsThreshold 860.8, baseSpeed 82.64, diLimit 2.08e+04, stopTrackMinRpm 156.6, cogRpmFull 293.6, cogRpmZero 587.2
+  37.04 [M] speed PI for the torque gain a = 9313: Kp 0.005398, Ki 0.04522 (8 Hz)
+  37.04 [M] --- inertia ---
+  37.05 entering speed test: motor runs at 705 rpm, step +-41 rad/s el (+-56 rpm)
+  41.64 [M] speed step 1: torque gain a = 5968 (rad/s el)/s per A -> J = 7.382e-05 kg*m^2
+  43.25 [M] speed step 2: torque gain a = 5948 (rad/s el)/s per A -> J = 7.407e-05 kg*m^2
+  44.85 [M] speed step 3: torque gain a = 5896 (rad/s el)/s per A -> J = 7.473e-05 kg*m^2
+  45.05 leaving test, back to safe state
+  45.09 [M] speed PI for the measured inertia (10 Hz): Kp 0.01058, Ki 0.1108; speed slew 1696 rad/s^2 mech
+  45.09 [M] --- friction and damping ---
+  45.10 entering speed test: motor runs at 234 rpm, step +-41 rad/s el (+-56 rpm)
+  45.10 motor is coasting down (no braking) - waiting ...
+  57.23 [M] 234 rpm: iq = 0.232 A (median of 3, range 3 mA)
+  65.63 [M] 410 rpm: iq = 0.244 A (median of 3, range 2 mA)
+  74.04 [M] 586 rpm: iq = 0.241 A (median of 3, range 2 mA)
+  82.43 [M] 761 rpm: iq = 0.250 A (median of 3, range 4 mA)
+  90.79 [M] 937 rpm: iq = 0.272 A (median of 3, range 7 mA)
+  90.79 [M] iq = 0.219 A + 0.467 mA per rad/s  ->  Coulomb friction 13.78 mNm, damping 29.4 uNm*s/rad (fit residual 6 mA)
+  90.79 leaving test, back to safe state
+  90.82 ### STAGE measure: done (90 s) R 0.1047 ohm, Ld 116 / Lq 163 uH, flux 5.994 mV*s, J 7.42e-05 kg*m^2
+  90.82 ### STAGE model: running (0 s) 
+  90.82 [T] ===== Estimator model from the measurement =====
+  90.84 [T] estimator model written: rs = 0.104671, l0 = 0.000139425, flux = 0.00599419
+  90.89 [M] firmware motor parameters: polePairs 7, iqMax 8, speedMinRpm 78.29, speedMaxRpm 1174, overspeedRpm 1527, accelMech 1696, decelMech 1696, stCurrent 2.4, stRamp 9.6, stAccel0 1173, stAccel1 1173, stOmega0 137.7, stOmega1 229.6, stDampThresh 91.82, stDampGain 0.02091, stDampIqMax 0.312, stRampdownEndI 0.12, lsThreshold 860.8, baseSpeed 82.64, diLimit 2.08e+04, stopTrackMinRpm 156.6, cogRpmFull 293.6, cogRpmZero 587.2
+  90.89 ### STAGE model: done (0 s) rs 0.1047 ohm, l0 139.4 uH, flux 5.994 mV*s
+  90.89 ### STAGE current: running (0 s) 
+  90.89 [T] ===== Current controller (Id + Iq) =====
+  90.92 entering D-axis test (rotor locked on d axis)
+  90.92 motor is coasting down (no braking) - waiting ...
+  93.04 [D] step 1: capture with current gains Kp=0.2185 Ki=197.3
+  93.67 [D] identified R = 0.1186 ohm, L = 114.1 uH, delay 69 us
+  93.83 [D] iteration 1: BW 400 Hz -> Kp=0.2867 V/A, Ki=298.0 V/A/s
+  94.41 [D]   rise 0.74 ms, overshoot 4.9 %, settle 1.40 ms, error -0.0 %
+  94.41 [D] result: Kp=0.2867 V/A, Ki=298.0 V/A/s
+  94.41 leaving test, back to safe state
+  94.46 entering Q-axis test (rotor locked on d axis)
+  95.70 [Q] step 1: capture with current gains Kp=0.3071 Ki=197.3
+  96.29 [Q] identified R = 0.1203 ohm (R taken from d axis), L = 22.6 uH, delay 75 us
+  96.45 [Q] iteration 1: BW 400 Hz -> Kp=0.0568 V/A, Ki=302.3 V/A/s
+  97.06 [Q]   rise 1.21 ms, overshoot 23.6 %, settle 3.80 ms, error 2.8 %
+  97.06 [Q] identified R = 0.1203 ohm (R taken from d axis), L = 131.8 uH, delay 50 us
+  97.22 [Q] iteration 2: BW 340 Hz -> Kp=0.2816 V/A, Ki=256.9 V/A/s
+  97.83 [Q]   rise 0.82 ms, overshoot 15.9 %, settle 4.40 ms, error 13.1 %
+  97.83 [Q] identified R = 0.1203 ohm (R taken from d axis), L = 118.5 uH, delay 50 us
+  97.99 [Q] iteration 3: BW 289 Hz -> Kp=0.2151 V/A, Ki=218.4 V/A/s
+  98.88 [Q]   rise 1.04 ms, overshoot 13.8 %, settle 5.00 ms, error 16.5 %
+  98.88 [Q] identified R = 0.1203 ohm (R taken from d axis), L = 125.3 uH, delay 55 us
+  99.04 [Q] iteration 4: BW 246 Hz -> Kp=0.1933 V/A, Ki=185.6 V/A/s
+  99.66 [Q]   rise 0.91 ms, overshoot 11.5 %, settle 5.70 ms, error 17.1 %
+  99.66 [Q] identified R = 0.1203 ohm (R taken from d axis), L = 100.7 uH, delay 50 us
+  99.66 [Q] result: Kp=0.1933 V/A, Ki=185.6 V/A/s
+  99.66 leaving test, back to safe state
+  99.69 ### STAGE current: done (9 s) Id: Kp 0.2867, Ki 298.0, OS 4.9 %; Iq: Kp 0.1933, Ki 185.6, OS 11.5 %
+  99.69 ### STAGE speed: running (0 s) 
+  99.69 [T] ===== Speed controller =====
+  99.70 entering speed test: motor runs at 707 rpm, step +-41 rad/s el (+-57 rpm)
+ 102.54 [W] step 1: capture with current gains Kp=0.01058 Ki=0.1108
+ 104.34 [W] identified torque gain a = 5740 (rad/s el)/s per A, friction b = -0.60 1/s, delay 1.8 ms  (J ~ 1.19e-04 kg*m^2 for lambda_e = 9.28 mV*s)
+ 104.65 [W] iteration 1: BW 15.0 Hz -> Kp=0.01642 A/(rad/s), Ki=0.2579 A/(rad/s)/s; predicted overshoot 12.6 %, settle 94 ms
+ 106.37 [W]   rise 15.6 ms, overshoot 18.8 %, settle 189 ms, error -2.5 % (rise includes the speed-reference slew limit)
+ 106.37 [W] identified torque gain a = 5527 (rad/s el)/s per A, friction b = -0.32 1/s, delay 1.8 ms  (J ~ 1.23e-04 kg*m^2 for lambda_e = 9.28 mV*s)
+ 106.68 [W] iteration 2: BW 12.8 Hz -> Kp=0.01450 A/(rad/s), Ki=0.1935 A/(rad/s)/s; predicted overshoot 12.0 %, settle 113 ms
+ 108.35 [W]   rise 17.8 ms, overshoot 16.4 %, settle 189 ms, error -4.3 % (rise includes the speed-reference slew limit)
+ 108.66 [W] iteration 3: BW 10.8 Hz -> Kp=0.01218 A/(rad/s), Ki=0.1382 A/(rad/s)/s; predicted overshoot 11.7 %, settle 133 ms
+ 110.37 [W]   rise 20.9 ms, overshoot 14.2 %, settle 175 ms, error -4.6 % (rise includes the speed-reference slew limit)
+ 110.38 [W] result: Kp=0.01218 A/(rad/s), Ki=0.1382 A/(rad/s)/s
+ 110.38 leaving test, back to safe state
+ 110.40 ### STAGE speed: done (11 s) Kp 0.01218, Ki 0.1382, OS 14.2 %
+ 110.40 ### STAGE estimator: running (0 s) 
+ 110.40 [T] ===== Sensorless estimator (flux + PLL filters) =====
+ 110.43 entering speed test: motor runs at 702 rpm, step +-41 rad/s el (+-56 rpm)
+ 110.44 motor is coasting down (no braking) - waiting ...
+ 117.29 [E] 352 rpm: true speed 352 rpm, estimate 352 rpm, EMF 1.61 V, flux 6.238 mV*s (parameter 5.994), angle error -2.22 / 1.34 deg (mean / rms), speed noise 5.1 rpm, 1x ripple 7.1 rpm, DC in i_alpha/i_beta +58 / +9 mA
+ 120.43 [E] 528 rpm: true speed 528 rpm, estimate 528 rpm, EMF 2.39 V, flux 6.164 mV*s (parameter 5.994), angle error -1.56 / 0.68 deg (mean / rms), speed noise 3.9 rpm, 1x ripple 5.4 rpm, DC in i_alpha/i_beta +43 / -2 mA
+ 123.57 [E] 705 rpm: true speed 705 rpm, estimate 705 rpm, EMF 3.16 V, flux 6.117 mV*s (parameter 5.994), angle error -1.14 / 0.67 deg (mean / rms), speed noise 5.2 rpm, 1x ripple 7.3 rpm, DC in i_alpha/i_beta +60 / +24 mA
+ 123.57 [E] flux linkage from the three speeds: 6.173 mV*s (spread 0.8 %), Ke = 0.04321 V/(rad/s mech), parameter was 5.994 mV*s
+ 126.73 [E] after the update: true speed 704 rpm, estimate 704 rpm, EMF 3.16 V, flux 6.118 mV*s (parameter 6.173), angle error +0.55 / 0.52 deg (mean / rms), speed noise 3.8 rpm, 1x ripple 5.2 rpm, DC in i_alpha/i_beta +50 / +8 mA
+ 126.75 leaving test, back to safe state
+ 126.79 entering speed test: motor runs at 707 rpm, step +-41 rad/s el (+-57 rpm)
+ 126.79 motor is coasting down (no braking) - waiting ...
+ 131.14 [E] reference: true speed 707 rpm, estimate 707 rpm, EMF 3.17 V, flux 6.115 mV*s (parameter 6.173), angle error +0.60 / 0.70 deg (mean / rms), speed noise 5.2 rpm, 1x ripple 7.3 rpm, DC in i_alpha/i_beta +62 / +25 mA
+ 133.57 [E] filters x0.50 (e_dq 366, speed 228 rad/s): steady angle error 0.44 deg rms, dynamic peak 2.5 deg, speed noise 2.4 rpm, cost 1.82
+ 135.58 [E] filters x0.70 (e_dq 512, speed 320 rad/s): steady angle error 0.59 deg rms, dynamic peak 2.6 deg, speed noise 3.8 rpm, cost 2.09
+ 137.59 [E] filters x1.00 (e_dq 732, speed 457 rad/s): steady angle error 0.70 deg rms, dynamic peak 2.9 deg, speed noise 5.3 rpm, cost 2.40
+ 139.60 [E] filters x1.40 (e_dq 1025, speed 639 rad/s): steady angle error 0.73 deg rms, dynamic peak 2.9 deg, speed noise 5.8 rpm, cost 2.48
+ 141.56 [E] filters x2.00 (e_dq 1464, speed 913 rad/s): steady angle error 0.67 deg rms, dynamic peak 3.6 deg, speed noise 4.6 rpm, cost 2.68
+ 143.57 [E] extension: filters x0.35 (e_dq 256, speed 160 rad/s): steady angle error 0.25 deg rms, dynamic peak 2.1 deg, speed noise 1.0 rpm, cost 1.38
+ 145.59 [E] extension: filters x0.24 (e_dq 179, speed 112 rad/s): steady angle error 0.18 deg rms, dynamic peak 2.3 deg, speed noise 0.6 rpm, cost 1.35
+ 145.61 [E] best: filters x0.24 -> e_dq pole 179 rad/s, speed pole 112 rad/s
+ 147.74 leaving test, back to safe state
+ 147.77 ### STAGE estimator: done (37 s) flux 6.173 mV*s, poles e_dq 179 / speed 112 rad/s
+ 147.87 [T] turnkey run finished
+ 147.87    est_flux                 0.00598815 ->   0.00617327
+ 147.87    est_k_esdq                  731.812 ->      179.294
+ 147.87    est_k_vel                   456.543 ->      111.853
+ 147.87    est_l0                  0.000138537 ->  0.000139425
+ 147.87    est_rs                     0.105753 ->     0.104671
+ 147.87    ki_d                         199.34 ->      297.964
+ 147.87    ki_q                         199.34 ->      185.628
+ 147.87    ki_w                       0.111744 ->     0.138199
+ 147.87    kp_d                       0.215415 ->     0.286721
+ 147.87    kp_q                       0.306857 ->     0.193347
+ 147.87    kp_w                      0.0106707 ->    0.0121772
+ 147.87    mot_accelMech               1682.35 ->      1696.35
+ 147.87    mot_baseSpeed                82.944 ->      82.6389
+ 147.87    mot_cogRpmFull              294.664 ->       293.58
+ 147.87    mot_cogRpmZero              589.328 ->      587.161
+ 147.87    mot_decelMech               1682.35 ->      1696.35
+ 147.87    mot_lsThreshold                 864 ->      860.822
+ 147.87    mot_overspeedRpm            1532.25 ->      1526.62
+ 147.87    mot_speedMaxRpm             1178.66 ->      1174.32
+ 147.87    mot_speedMinRpm              78.577 ->      78.2881
+ 147.87    mot_stDampGain            0.0208333 ->    0.0209102
+ 147.87    mot_stDampThresh              92.16 ->       91.821
+ 147.87    mot_stOmega0                 138.24 ->      137.732
+ 147.87    mot_stOmega1                  230.4 ->      229.553
+ 147.87    mot_stopTrackMinRpm         157.154 ->      156.576
+ 147.87 final state STOPPING faults 0 last 0

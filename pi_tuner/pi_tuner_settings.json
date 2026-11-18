@@ -7,7 +7,7 @@
  "bw": 400.0,
  "os": 8.0,
  "delay": 75.0,
- "port": "COM22",
+ "port": "COM3",
  "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\dist\\default\\production\\mb_float.X.production.elf",
  "xdir": "C:\\_data\\github\\mb_float",
  "xname": "sensorless_foc",

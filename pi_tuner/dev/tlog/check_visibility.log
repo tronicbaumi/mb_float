@@ -1,0 +1,12 @@
+window 1480x900  (minimum 1070x896)
+tab 'Turnkey (one click)': 13 controls checked
+  [Motor identification] label 'Repeats per measurement': truncated (127 < 137px)
+  [Motor identification] label 'Cogging test speed / averaging time': truncated (127 < 186px)
+  [Motor identification] 'Compare with / without compensation': text truncated (215 < 227px)
+tab 'Motor identification': 16 controls checked
+tab 'Current loop (Id / Iq)': 31 controls checked
+tab 'Speed loop': 23 controls checked
+tab 'Sensorless estimator': 18 controls checked
+  [Parameters / firmware export] '...': text truncated (34 < 39px)
+tab 'Parameters / firmware export': 8 controls checked
+VISIBILITY: FAIL (4 problems)

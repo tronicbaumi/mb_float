@@ -1,0 +1,20 @@
+   1.11 state STOPPED vdc 13.81 gains {'kp_d': 0.21920926868915558, 'ki_d': 148.50636291503906, 'kp_q': 0.2878384590148926, 'ki_q': 148.50636291503906} est {'rs': 0.2409999966621399, 'l0': 0.0001172499978565611, 'flux': 0.009282249957323074, 'k_esdq': 731.8115234375, 'k_vel': 456.5429992675781}
+   1.12 [M] bootstrap current-loop gains Kp = 0.005655 V/A, Ki = 3.393 V/A/s (stable for every winding above 3 uH)
+   1.14 entering D-axis test (rotor locked on d axis)
+   3.28 [M] D: current response too slow at Kp = 0.005655 V/A (no usable step): gains x4.0
+   4.06 [M] D: R = 0.08856 ohm, L = 111.5 uH identified at Kp = 0.02262: measurement gains Kp = 0.2101 V/A, Ki = 166.9 V/A/s (300 Hz)
+  11.83 [M] DC ramp points (A, V): (0.071, 0.0577), (0.211, 0.0847), (0.463, 0.1513), (0.862, 0.2286), (1.402, 0.3371), (1.973, 0.3880), (2.567, 0.4417), (3.088, 0.5029), (3.551, 0.5639)  up/down V: 0.0793/0.0361, 0.0712/0.0982, 0.1754/0.1272, 0.2364/0.2207, 0.3460/0.3282, 0.3756/0.4004, 0.4415/0.4420, 0.4765/0.5293, 0.5416/0.5862
+  11.83 [M] DC resistance ramp 0 - 3.60 A: R = 0.1046 ohm (dead-time knee 1.23 A, residual 6.1 mV)
+  13.06 [M] D capture 1: R = 0.1046 ohm, L = 116.35 uH
+  13.71 [M] D capture 2: R = 0.1046 ohm, L = 116.67 uH
+  14.36 [M] D capture 3: R = 0.1046 ohm, L = 116.13 uH
+  14.46 leaving test, back to safe state
+  14.51 entering Q-axis test (rotor locked on d axis)
+  16.44 [M] Q: R = 0.1046 ohm, L = 153 uH identified at Kp = 0.2101: measurement gains Kp = 0.2883 V/A, Ki = 197.1 V/A/s (300 Hz)
+  17.81 [M] Q capture 1: R = 0.1046 ohm, L = 151.83 uH
+  18.49 [M] Q capture 2: R = 0.1046 ohm, L = 153.88 uH
+  19.16 [M] Q capture 3: R = 0.1046 ohm, L = 153.09 uH
+  19.26 leaving test, back to safe state
+  19.30 [M] current-loop gains for the measured winding (300 Hz): Id Kp 0.2194 Ki 197.1, Iq Kp 0.2883 Ki 197.1
+  19.30 RL: R 0.1046 Ld 116.38 uH Lq 152.93 uH
+  19.32 final state INIT faults 0 last 0 gains {'kp_d': 0.21937675774097443, 'ki_d': 197.08413696289062, 'kp_q': 0.2882671356201172, 'ki_q': 197.08413696289062}

@@ -1,0 +1,42 @@
+current: {'MCF_KP_ID': 0.2534880872, 'MCF_KP_W': 0.014139005, 'MCF_RS': 0.241, 'MCF_L0': 0.00011725, 'MCF_KE_MECH': 0.037129, 'MCF_FLUX_E': 0.00928225, 'MCF_PLL_KFILT_ESDQ': 731.8115}
+--- mcf_config.h (current)
++++ mcf_config.h (updated)
+@@ -88 +88 @@
+-#define MCF_RS                  0.2410f        /* ohm  line-neutral          */
++#define MCF_RS                  0.2335f        /* ohm  line-neutral          */
+@@ -91,2 +91,2 @@
+-#define MCF_L0                  1.17250e-4f    /* H  (Ld+Lq)/2               */
+-#define MCF_KE_MECH             0.037129f      /* V/(rad/s mech), peak       */
++#define MCF_L0                  0.000148f      /* H  (Ld+Lq)/2               */
++#define MCF_KE_MECH             0.03724f       /* V/(rad/s mech), peak       */
+@@ -111,6 +111,6 @@
+-#define MCF_KP_ID               0.2534880872f  /* V/A            d-axis current PI */
+-#define MCF_KI_ID               633.7202179f   /* V/A/s          d-axis current PI */
+-#define MCF_KP_IQ               0.2534880872f  /* V/A            q-axis current PI */
+-#define MCF_KI_IQ               633.7202179f   /* V/A/s          q-axis current PI */
+-#define MCF_KP_W                0.0141390050f  /* A/(rad/s elec)   speed PI (KWP_ENG / pole pairs) */
+-#define MCF_KI_W                0.2349721071f  /* A/(rad/s elec)/s speed PI (KWI_ENG / pole pairs) */
++#define MCF_KP_ID               0.3256f        /* V/A            d-axis current PI */
++#define MCF_KI_ID               587.0f         /* V/A/s          d-axis current PI */
++#define MCF_KP_IQ               0.3592f        /* V/A            q-axis current PI */
++#define MCF_KI_IQ               502.15f        /* V/A/s          q-axis current PI */
++#define MCF_KP_W                0.01709f       /* A/(rad/s elec)   speed PI (KWP_ENG / pole pairs) */
++#define MCF_KI_W                0.194f         /* A/(rad/s elec)/s speed PI (KWI_ENG / pole pairs) */
+@@ -121 +121 @@
+-#define MCF_PLL_KFILT_ESDQ      731.8115f      /* rad/s  e_dq low-pass pole        */
++#define MCF_PLL_KFILT_ESDQ      600.0f         /* rad/s  e_dq low-pass pole        */
+
+changed lines 10 of 187 | backup mcf_config.h.20261118_161931.bak
+20261118_161931  C:\Users\M91110\AppData\Local\Temp\tmpsratrrmo\mcf_config.h  backup=mcf_config.h.20261118_161931.bak  selftest
+    MCF_KP_ID: 0.253488 -> 0.3256f
+    MCF_KI_ID: 633.72 -> 587.0f
+    MCF_KP_IQ: 0.253488 -> 0.3592f
+    MCF_KI_IQ: 633.72 -> 502.15f
+    MCF_KP_W: 0.014139 -> 0.01709f
+    MCF_KI_W: 0.234972 -> 0.194f
+    MCF_RS: 0.241 -> 0.2335f
+    MCF_L0: 0.00011725 -> 0.000148f
+    MCF_PLL_KFILT_ESDQ: 731.812 -> 600.0f
+    MCF_KE_MECH: 0.037129 -> 0.03724f
+
+FW SOURCE TEST: PASS

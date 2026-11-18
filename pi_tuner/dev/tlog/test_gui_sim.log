@@ -1,0 +1,42 @@
+connected: not connected
+ure with current gains Kp=0.2535 Ki=633.7
+13:18:50  [D] identified R = 0.2660 ohm, L = 100.5 uH, delay 102 us
+13:18:50  [D] iteration 1: BW 400 Hz -> Kp=0.2525 V/A, Ki=668.5 V/A/s
+13:18:50  [D]   rise 0.67 ms, overshoot 1.2 %, settle 1.05 ms, error 0.0 %
+13:18:50  [D] result: Kp=0.2525 V/A, Ki=668.5 V/A/s
+13:18:50  leaving test, back to safe state
+13:18:50  entering Q-axis test (rotor locked on d axis)
+13:18:51  [Q] step 1: capture with current gains Kp=0.2535 Ki=633.7
+13:18:51  [Q] identified R = 0.2656 ohm (R taken from d axis), L = 129.7 uH, delay 103 us
+13:18:52  [Q] iteration 1: BW 400 Hz -> Kp=0.3259 V/A, Ki=667.6 V/A/s
+13:18:52  [Q]   rise 0.70 ms, overshoot 1.9 %, settle 1.15 ms, error 3.6 %
+13:18:52  [Q] result: Kp=0.3259 V/A, Ki=667.6 V/A/s
+13:18:52  leaving test, back to safe state
+13:18:52  auto-tune finished: Id: Kp=0.2525 V/A Ki=668.5 V/A/s, Iq: Kp=0.3259 V/A Ki=667.6 V/A/s
+after auto-tune: Id Kp=0.2525 Ki=668.5 | Iq Kp=0.3259 Ki=667.6
+live gain writes logged: 1 | live active: False | state: 1 | guard: 0
+---- log ----
+13:18:48  connecting to simulator ...
+13:18:48  connected, gains read from the target
+13:18:48  auto-tune Id + Iq at 400 Hz target bandwidth ...
+13:18:48  entering D-axis test (rotor locked on d axis)
+13:18:50  [D] step 1: capture with current gains Kp=0.2535 Ki=633.7
+13:18:50  [D] identified R = 0.2660 ohm, L = 100.5 uH, delay 102 us
+13:18:50  [D] iteration 1: BW 400 Hz -> Kp=0.2525 V/A, Ki=668.5 V/A/s
+13:18:50  [D]   rise 0.67 ms, overshoot 1.2 %, settle 1.05 ms, error 0.0 %
+13:18:50  [D] result: Kp=0.2525 V/A, Ki=668.5 V/A/s
+13:18:50  leaving test, back to safe state
+13:18:50  entering Q-axis test (rotor locked on d axis)
+13:18:51  [Q] step 1: capture with current gains Kp=0.2535 Ki=633.7
+13:18:51  [Q] identified R = 0.2656 ohm (R taken from d axis), L = 129.7 uH, delay 103 us
+13:18:52  [Q] iteration 1: BW 400 Hz -> Kp=0.3259 V/A, Ki=667.6 V/A/s
+13:18:52  [Q]   rise 0.70 ms, overshoot 1.9 %, settle 1.15 ms, error 3.6 %
+13:18:52  [Q] result: Kp=0.3259 V/A, Ki=667.6 V/A/s
+13:18:52  leaving test, back to safe state
+13:18:52  auto-tune finished: Id: Kp=0.2525 V/A Ki=668.5 V/A/s, Iq: Kp=0.3259 V/A Ki=667.6 V/A/s
+13:18:52  live mode on Id: edit Kp/Ki and watch the response. Press the button again to stop.
+13:18:52  entering D-axis test (rotor locked on d axis)
+13:18:55  live: wrote Id Kp=0.3788, Ki=668.5
+13:18:57  leaving test, back to safe state
+13:18:57  STOPPED: stopped by user
+GUI SMOKE: PASS

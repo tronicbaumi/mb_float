@@ -1,0 +1,70 @@
+   1.11 state STOPPED vdc 13.81
+   1.11 [M] --- phase resistance and inductance (rotor locked) ---
+   1.12 [M] bootstrap current-loop gains Kp = 0.005655 V/A, Ki = 3.393 V/A/s (stable for every winding above 3 uH)
+   1.14 entering D-axis test (rotor locked on d axis)
+   3.42 [M] D: current response too slow at Kp = 0.005655 V/A (no usable step): gains x4.0
+   4.24 [M] D: R = 0.08757 ohm, L = 104.4 uH identified at Kp = 0.02262: measurement gains Kp = 0.1968 V/A, Ki = 165.1 V/A/s (300 Hz)
+  12.04 [M] DC ramp points (A, V): (0.116, 0.0380), (0.314, 0.0873), (0.588, 0.1700), (0.989, 0.2480), (1.595, 0.3301), (2.195, 0.4026), (2.794, 0.4671), (3.394, 0.5283), (4.003, 0.5856)  up/down V: 0.0356/0.0403, 0.0881/0.0866, 0.1688/0.1711, 0.2461/0.2500, 0.3292/0.3309, 0.4010/0.4041, 0.4658/0.4684, 0.5270/0.5296, 0.5835/0.5877
+  12.05 [M] DC resistance ramp 0 - 4.00 A: R = 0.1058 ohm (dead-time drop 123 mV per phase, linear below 0.70 A; residual 3.6 mV)
+  13.41 [M] D capture 1: R = 0.1058 ohm, L = 114.60 uH
+  14.09 [M] D capture 2: R = 0.1058 ohm, L = 114.63 uH
+  14.81 [M] D capture 3: R = 0.1058 ohm, L = 113.61 uH
+  14.91 leaving test, back to safe state
+  14.96 entering Q-axis test (rotor locked on d axis)
+  16.96 [M] Q: R = 0.1058 ohm, L = 164.2 uH identified at Kp = 0.1968: measurement gains Kp = 0.3096 V/A, Ki = 199.3 V/A/s (300 Hz)
+  18.41 [M] Q capture 1: R = 0.1058 ohm, L = 160.72 uH
+  19.11 [M] Q capture 2: R = 0.1058 ohm, L = 163.74 uH
+  19.82 [M] Q capture 3: R = 0.1058 ohm, L = 163.93 uH
+  19.92 leaving test, back to safe state
+  19.96 [M] current-loop gains for the measured winding (300 Hz): Id Kp 0.2154 Ki 199.3, Iq Kp 0.3069 Ki 199.3
+  19.96 [M] --- back-EMF constant ---
+  19.99 entering D-axis test (rotor locked on d axis)
+  24.93 [M] I-f 220 rad/s el (300 rpm, ramp 147 rad/s^2): driven |e| 1.307 V (~5.945 mV*s); coasting: back-EMF 1.195 V at 232 -> 200 rad/s el, flux 5.9580 mV*s (fit 2.8 %, |i| 170 mA); ramp torque current +25 mA
+  29.61 [M] I-f 289 rad/s el (394 rpm, ramp 586 rad/s^2): driven |e| 1.717 V (~5.950 mV*s); coasting: back-EMF 1.613 V at 296 -> 269 rad/s el, flux 5.9885 mV*s (fit 2.3 %, |i| 211 mA); ramp torque current +64 mA
+  33.06 [M] I-f 460 rad/s el (627 rpm, ramp 2346 rad/s^2): driven |e| 2.728 V (~5.932 mV*s); coasting: back-EMF 2.679 V at 463 -> 446 rad/s el, flux 5.9996 mV*s (fit 2.3 %, |i| 252 mA); ramp torque current +317 mA
+  36.20 [M] I-f 628 rad/s el (856 rpm, ramp 2346 rad/s^2): driven |e| 3.735 V (~5.950 mV*s); coasting: back-EMF 3.697 V at 634 -> 618 rad/s el, flux 5.9829 mV*s (fit 2.2 %, |i| 287 mA); ramp torque current +264 mA
+  36.94 leaving test, back to safe state
+  36.98 [M] flux linkage 5.9882 mV*s from 4 speeds (spread 0.3 %); torque gain seed a = 8018 (rad/s el)/s per A (J ~ 5.49e-05 kg*m^2)
+  36.98 [M] --- configuration for sensorless running of the measured motor ---
+  37.00 [M] estimator model: Rs 0.1058 ohm, L0 138.5 uH, flux 5.988 mV*s
+  37.06 [M] firmware motor parameters: polePairs 7, iqMax 8, speedMinRpm 78.58, speedMaxRpm 1179, overspeedRpm 1532, accelMech 2291, decelMech 2291, stCurrent 2.4, stRamp 9.6, stAccel0 1173, stAccel1 1173, stOmega0 138.2, stOmega1 230.4, stDampThresh 92.16, stDampGain 0.02083, stDampIqMax 0.312, stRampdownEndI 0.12, lsThreshold 864, baseSpeed 82.94, diLimit 2.08e+04, stopTrackMinRpm 157.2, cogRpmFull 294.7, cogRpmZero 589.3
+  37.06 [M] speed PI for the torque gain a = 8018: Kp 0.006269, Ki 0.05252 (8 Hz)
+  37.06 [M] --- inertia ---
+  37.07 entering speed test: motor runs at 707 rpm, step +-41 rad/s el (+-57 rpm)
+  41.67 [M] speed step 1: torque gain a = 5908 (rad/s el)/s per A -> J = 7.449e-05 kg*m^2
+  43.27 [M] speed step 2: torque gain a = 5855 (rad/s el)/s per A -> J = 7.517e-05 kg*m^2
+  44.87 [M] speed step 3: torque gain a = 5901 (rad/s el)/s per A -> J = 7.458e-05 kg*m^2
+  45.07 leaving test, back to safe state
+  45.10 [M] speed PI for the measured inertia (10 Hz): Kp 0.01067, Ki 0.1117; speed slew 1682 rad/s^2 mech
+  45.10 [M] --- friction and damping ---
+  45.12 entering speed test: motor runs at 235 rpm, step +-41 rad/s el (+-56 rpm)
+  45.12 motor is coasting down (no braking) - waiting ...
+  57.25 [M] 235 rpm: iq = 0.226 A (median of 3, range 4 mA)
+  65.65 [M] 412 rpm: iq = 0.231 A (median of 3, range 8 mA)
+  74.06 [M] 589 rpm: iq = 0.249 A (median of 3, range 3 mA)
+  82.45 [M] 765 rpm: iq = 0.267 A (median of 3, range 4 mA)
+  90.86 [M] 942 rpm: iq = 0.263 A (median of 3, range 5 mA)
+  90.86 [M] iq = 0.210 A + 0.598 mA per rad/s  ->  Coulomb friction 13.23 mNm, damping 37.6 uNm*s/rad (fit residual 5 mA)
+  90.86 leaving test, back to safe state
+  90.88 [M] --- cogging / periodic torque ripple ---
+  90.91 entering speed test: motor runs at 118 rpm, step +-41 rad/s el (+-56 rpm)
+  90.91 motor is coasting down (no braking) - waiting ...
+  95.79 [M] cogging at 118 rpm: disturbance (8 s) ...
+ 105.04 [M] cogging: response to a test table ...
+ 122.51 [M] cogging pass 1: speed ripple at the harmonics 1.623 % of the speed (without compensation 5.427 %)
+ 131.76 [M] cogging pass 2: speed ripple at the harmonics 1.376 % of the speed (without compensation 5.427 %)
+ 131.76 [M] cogging / periodic torque: 19.55 mNm peak-to-peak, dominant harmonic 6 (6.90 mNm)
+ 131.76 leaving test, back to safe state
+ 131.79   Phase-to-phase resistance                                0.2115 ohm              line-to-neutral 0.1058 ohm, spread 0.0000
+ 131.79   Phase-to-phase inductance, d axis (rotor aligned)         0.229 mH               line-to-neutral 114.3 uH
+ 131.79   Phase-to-phase inductance, q axis                         0.326 mH               line-to-neutral 162.8 uH
+ 131.79   Phase-to-phase inductance, mean (Ld + Lq)                 0.277 mH               what an LCR meter shows on average
+ 131.79   BEMF constant, line-to-line peak                          7.603 V/kRPM           RMS 5.376 V/kRPM; phase peak 4.390 V/kRPM
+ 131.79   Torque constant                                           62.88 mNm/A            flux linkage 5.988 mV*s/rad el, spread 0.015
+ 131.79   Inertia                                                   74.75 x1e-6 kg*m^2     0.0000747 kg*m^2 = 747.5 g*cm^2, spread 0.30
+ 131.79   Friction (Coulomb)                                       13.228 mNm              torque at zero speed extrapolated from the unloaded run
+ 131.79   Damping (viscous)                                         37.57 uNm*s/rad        = 3.935 mNm/kRPM
+ 131.79   Cogging / periodic torque, peak-to-peak                   19.55 mNm              dominant harmonic 6 of the electrical angle (6.90 mNm), identified at 118 rpm
+ 131.79   Speed ripple at the harmonics, without / with compensation      5.427 % of speed       1.376 % with the identified table
+ 131.79   Speed ripple peak-to-peak, without compensation            9.34 rpm              1.98 rpm with compensation
+ 131.80 final state STOPPING faults 0 last 0
