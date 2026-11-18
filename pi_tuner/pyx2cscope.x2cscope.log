@@ -2101,3 +2101,49 @@ ERROR:root:ord() expected a character, but string of length 0 found
 ERROR:root:cannot convert 'NoneType' object to bytes
 ERROR:root:ord() expected a character, but string of length 0 found
 ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytearray
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytearray
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:Attempting to use a port that is not open
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:Attempting to use a port that is not open
+ERROR:root:cannot convert 'NoneType' object to bytearray
+ERROR:root:Attempting to use a port that is not open
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytearray
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytearray
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes
+ERROR:root:ord() expected a character, but string of length 0 found
+ERROR:root:cannot convert 'NoneType' object to bytes

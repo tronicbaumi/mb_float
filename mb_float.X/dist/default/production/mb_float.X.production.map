@@ -5,11 +5,11 @@ Tool Name:
 
 Command:
   -p33AK128MC106 \
-  --mdfp=C:/Users/M91110/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16 \
+  --mdfp=C:/Users/Chris/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16 \
   -o \
   dist/default/production/mb_float.X.production.elf \
   -Lc:/program files/microchip/xc-dsc/v4.00/bin/bin/.. \
-  -LC:/Users/M91110/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16/bin/../support/dsPIC33A/gld \
+  -LC:/Users/Chris/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272/xc16/bin/../support/dsPIC33A/gld \
   -Lc:/program files/microchip/xc-dsc/v4.00/bin/bin/../../lib \
   build/default/production/mcc_generated_files/adc/src/adc1.o \
   build/default/production/mcc_generated_files/adc/src/adc2.o \
@@ -43,7 +43,7 @@ Command:
   mcc_generated_files\motorBench\library\mc-library\libmotor_control_dspic-elf.a \
   mcc_generated_files\motorBench\library\x2cscope\libx2cscope-dspic-elf.a \
   --defsym=__MPLAB_BUILD=1 \
-  -Tp33AK128MC106.00000574.00 \
+  -Tp33AK128MC106.00006630.00 \
   --stack=16 \
   --check-sections \
   --data-init \

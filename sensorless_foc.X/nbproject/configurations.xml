@@ -171,8 +171,13 @@
         </logicalFolder>
       </logicalFolder>
       <logicalFolder name="mcf" displayName="mcf" projectFiles="true">
-        <itemPath>mcf/mcf.h</itemPath>
-        <itemPath>mcf/mcf_config.h</itemPath>
+        <itemPath>mcf/mcf_types.h</itemPath>
+        <itemPath>mcf/mcf_hw.h</itemPath>
+        <itemPath>mcf/mcf_motor_cfg.h</itemPath>
+        <itemPath>mcf/mcf_motor.h</itemPath>
+        <itemPath>mcf/mcf_app.h</itemPath>
+        <itemPath>mcf/mcf_app_config.h</itemPath>
+        <itemPath>mcf/mcf_config_m1.h</itemPath>
       </logicalFolder>
     </logicalFolder>
     <logicalFolder name="ExternalFiles"
@@ -272,7 +277,10 @@
         </logicalFolder>
       </logicalFolder>
       <logicalFolder name="mcf" displayName="mcf" projectFiles="true">
-        <itemPath>mcf/mcf.c</itemPath>
+        <itemPath>mcf/mcf_motor.c</itemPath>
+        <itemPath>mcf/mcf_app.c</itemPath>
+        <itemPath>mcf/mcf_hw_m1.c</itemPath>
+        <itemPath>mcf/mcf_cfg_m1.c</itemPath>
         <itemPath>mcf/mcf_traps.c</itemPath>
       </logicalFolder>
       <itemPath>main.c</itemPath>

@@ -43,12 +43,12 @@ The tuned values are written to the controller RAM and can be transferred into t
 1. Program the board with the harness firmware `mb_float.X/dist/default/production/mb_float.X.production.hex`
    (MPLAB X / IPE, onboard PKoB4). Power the board with 24 V, shaft free, no load.
 2. Start **`pi_tuner/pi_tuner_gui.exe`** (no Python needed) - or `python pi_tuner_gui.py`.
-3. Port `COM3` (the PKoB4 virtual COM port) and the ELF are preset; leave *Simulation* unchecked and press **Connect**.
+3. Port `COM3` (the PKoB4 virtual COM port) and the ELF (last tab, *Files*) are preset; leave *Simulation* unchecked and press **Connect**.
    The status line turns green: `state STOPPED   Vdc 24.0 V`.
 4. Check the **Motor data** (rated voltage, rated peak current, rated speed, pole pairs).
 5. On the **Turnkey** tab press **Run turnkey tuning** and wait about 3 minutes.
-6. Look at the before / after table. To keep the values after a reset: **Write results into the firmware source...**,
-   then **Build firmware** and program the new hex.
+6. Look at the before / after table. To keep the values after a reset: last tab, **Export** - it generates a separate
+   project with the values; build and program that. The self-commissioning project (`mb_float.X`) is never modified by the GUI.
 
 No hardware at hand? Tick **Simulation (no hardware)** (or start with `--sim`) and everything works against a simulated motor.
 
@@ -79,7 +79,7 @@ python pi_tuner_gui.py --sim           # simulator
 
 * **Firmware**: the harness build of `mb_float.X` (contains the test harness `mcf.test.*` and the run-time
   estimator parameters `mcf.estPar.*`). The GUI checks this at connect and refuses firmware that does not match the ELF.
-* **MPLAB X** (only for *Build firmware* and for programming the hex).
+* **MPLAB X** (only for building the generated project and for programming the hex).
 
 ## 3. Connecting to the board
 
@@ -91,7 +91,6 @@ The strip at the top of the window is the same on every tab.
 |---|---|
 | **Port** | Virtual COM port of the PKoB4 on the MCLV-48V-300W (usually `COM3`; the list shows all ports found; **Refresh** rescans, e.g. after plugging in the board) |
 | **Baud** | 115200 (as in the firmware) |
-| **ELF** | ELF file of the firmware that is **on the chip** - variable addresses are taken from it. `...` opens a file dialog |
 | **Simulation (no hardware)** | Use the built-in motor simulator instead of the board |
 | **Connect / Disconnect** | Connects, checks the firmware, reads all gains and estimator parameters into the GUI. Disconnect (and closing the window) applies the safe state first |
 | **Status line** | Firmware state, DC bus voltage and the active faults in plain text (overcurrent, overvoltage, undervoltage, hardware fault, calibration, stall, overspeed), refreshed every second; red on a fault |
@@ -110,7 +109,7 @@ Settings (motor data, targets, port, ELF) are saved to `pi_tuner_settings.json` 
 
 | Element | Purpose |
 |---|---|
-| Top strip | Connection, motor data, firmware source (`mcf_config.h` path, **Update firmware source...**, **Build firmware**) |
+| Top strip | Connection, motor data |
 | Tabs | **Turnkey**, **Motor identification**, **Current loop (Id / Iq)**, **Speed loop**, **Sensorless estimator** |
 | Log (bottom) | Every step, measured value and decision with a time stamp - read it when something is unclear |
 
@@ -154,7 +153,6 @@ the speed tuning, and the current loop is tuned before the speed loop that sits 
 | **Targets** | Current-loop bandwidth and max overshoot, speed-loop bandwidth and max overshoot. These are the *same* settings as on the current-loop and speed-loop tabs (changing one changes the other) |
 | **Run turnkey tuning** | Starts the sequence (green button) |
 | **STOP / SAFE STATE** | Ends the run - see below |
-| **Write results into the firmware source...** | Opens the `mcf_config.h` dialog with all tuned values ([section 10](#10-keeping-the-results-firmware-source-and-build)) |
 
 **Display**
 
@@ -279,19 +277,18 @@ A wrong flux parameter shows up as a static PLL angle error of about `(flux_para
 error - the metrics line says when a calibration is recommended. Writing needs firmware with run-time estimator
 parameters (`mcf.estPar.magic == 0xE57A`); otherwise the tab measures only and says so.
 
-## 10. Keeping the results: firmware source and build
+## 10. Keeping the results: separate project
 
-All values are written to RAM. To make them permanent:
+All values are written to RAM. To make them permanent, use the **last tab** (*Parameters / firmware export*). It is the only
+place where the GUI reads or writes files: the ELF of the firmware on the chip and the (read only) configuration of the
+self-commissioning project, the motor report (CSV / JSON), motorBench XML files, parameter sets and the generated project.
+The self-commissioning project (`mb_float.X`) is never modified by the GUI.
 
-1. **Update firmware source...** (top strip) or **Write results into the firmware source...** (turnkey tab).
-   The GUI reads the current values back from the board and shows a table of all macros (current PI d/q, speed PI,
-   estimator Rs / L0 / Ke / filter poles, Ld / Lq, and the motor setup of a measured motor: pole pairs, speed range,
-   I-f startup, estimator thresholds - see [wide parameter range](#motor-identification-over-a-wide-parameter-range))
-   with the old value in `mcf_config.h`, the new value and a diff preview.
-   Tick the ones you want and apply. Only the value of the existing `#define` changes; a timestamped backup goes to
-   `pi_tuner/backups/`, every change is logged in `pi_tuner/firmware_updates.log`.
-2. **Build firmware** runs the MPLAB X `make` for `mb_float.X` (log line *build OK* or the first errors).
-3. Program `mb_float.X/dist/default/production/mb_float.X.production.hex` (MPLAB X / IPE), reconnect the GUI.
+1. **Generate MPLAB X project** creates a standalone production project in a directory of your choice with all identified and tuned values
+   (current PI d/q, speed PI, estimator Rs / L0 / Ke / filter poles, Ld / Lq, motor setup, cogging table).
+2. **Build generated project** runs the MPLAB X `make` for it.
+3. Program the hex of the generated project (MPLAB X / IPE), reconnect the GUI to the self-commissioning firmware when you want to
+   measure again.
 
 
 ### Parameters / firmware export tab
@@ -501,9 +498,9 @@ Firmware changes behind this (`mb_float.X/mcf`): run-time motor block `mcf.mot` 
 `mcf_config.h`, at the end of `MCF_DATA`) used instead of the compile-time pole pairs, speed limits, startup and estimator
 constants; slew-limited commutation override (`overrideOmegaRate` / `overrideOmegaNow`) with an overspeed check during
 forced commutation; the estimator's flux fallback only for flux < 1 uV*s (it was 1 mV*s, which replaced the flux of
-low-flux motors such as drone motors by the default). **Update firmware source...** writes the measured setup into the
-same `mcf_config.h` macros (`MCF_POLE_PAIRS`, `MCF_ST_*`, `MCF_PLL_LS_THRESHOLD`, `MCF_SPEED_*`, ...), so the setup also
-survives a reset and goes into the exported production project.
+low-flux motors such as drone motors by the default). The firmware export writes the measured setup into the
+`mcf_config.h` macros (`MCF_POLE_PAIRS`, `MCF_ST_*`, `MCF_PLL_LS_THRESHOLD`, `MCF_SPEED_*`, ...), so the setup also
+goes into the exported production project.
 
 **Simulator** (`python test_wide_sim.py`): six motors, each starting with the firmware configured for the ACT57BLF02;
 only pole pairs, rated current, voltage and speed are given. Error of the measured values against the true ones:
@@ -571,7 +568,7 @@ below `MCF_COG_RPM_MIN` (120 rpm, estimator). `mcf.cog.gain` (0 ... 1) can be ch
 compensation, and the identified cogging torque curve in mNm; the table lists the peak-to-peak speed ripple of both. The identification
 fills them from its last pass, *Compare* re-measures both states at the same speed.
 
-The table is part of the firmware source: *Update firmware source...* (macro `MCF_COG_TABLE`) and the firmware export write it, the report
+The table (macro `MCF_COG_TABLE`) goes into the generated project with the firmware export (last tab); the report
 (CSV / JSON) contains it. The measurement needs the harness firmware with the `mcf.cog` block (build and flash the current `mb_float.X`).
 `test_cog_sim.py` checks the procedure against the simulator.
 Limits: the ripple is only visible where the estimator follows the rotor (about 250 rpm and above on this board); at high speed the cogging
@@ -625,13 +622,10 @@ Tools for the PLL back-EMF estimator (`mcf.est.*`, parameters `mcf.estPar.*`).
   the parameter 9.28 mV*s (+2.4 %), mean angle error -1.3 deg (= the 2.4 %), ripple at the electrical frequency 12 rpm /
   +-1 deg while the DC current offsets are only +52 / -27 mA, so that ripple is not an offset-calibration problem
 
-## Writing the parameters into the firmware source
+## Writing the parameters into a firmware project
 
-Button **Update firmware source...** (top right): shows a table of all tuned values (current PI d/q, speed PI, estimator
-Rs / L0 / Ke / filter poles, identified Ld / Lq) with the value in `mcf_config.h`, a unified diff preview, and writes the
-checked macros after confirmation. Only the value of the existing `#define` is replaced; a timestamped backup goes to
-`backups/`, every change is logged in `firmware_updates.log`. **Build firmware** runs the MPLAB X `make`; programming the
-hex is still done with MPLAB X. `fw_source.py` can also be used from scripts. The firmware reads the macros at start-up
+The GUI no longer writes into `mb_float.X`. The values go into a separate generated project (last tab, *Generate MPLAB X project*);
+`fw_source.py` can still be used from scripts to edit an `mcf_config.h`. The firmware reads the macros at start-up
 (`MCF_KP_ID/KI_ID/KP_IQ/KI_IQ`, `MCF_KP_W/KI_W`, `MCF_RS`, `MCF_L0`, `MCF_KE_MECH`, `MCF_PLL_KFILT_ESDQ/VEL`).
 
 ## Safety (enforced by the tool, `SafetyLimits` in `pi_tuner_core.py`)

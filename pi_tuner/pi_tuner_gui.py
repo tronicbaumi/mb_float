@@ -196,9 +196,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.baud_spin.setRange(9600, 3_000_000)
         self.baud_spin.setValue(115200)
         self.elf_edit = QtWidgets.QLineEdit(self.args.elf or DEFAULT_ELF)
-        browse = QtWidgets.QPushButton("...")
-        browse.setFixedWidth(28)
-        browse.clicked.connect(self.browse_elf)
+        self.elf_browse = QtWidgets.QPushButton("...")                 # placed in the last tab (file handling lives there)
+        self.elf_browse.setFixedWidth(34)
+        self.elf_browse.clicked.connect(self.browse_elf)
+        self.elf_edit.setReadOnly(True)
+        self.elf_edit.setToolTip("ELF of the firmware that is on the chip (read only, only used for the variable addresses)")
         self.sim_check = QtWidgets.QCheckBox("Simulation (no hardware)")
         self.connect_btn = QtWidgets.QPushButton("Connect")
         self.connect_btn.clicked.connect(self.toggle_connect)
@@ -209,11 +211,8 @@ class MainWindow(QtWidgets.QMainWindow):
         f.addLayout(port_row, 0, 1)
         f.addWidget(QtWidgets.QLabel("Baud"), 0, 2)
         f.addWidget(self.baud_spin, 0, 3)
-        f.addWidget(QtWidgets.QLabel("ELF"), 1, 0)
-        f.addWidget(self.elf_edit, 1, 1, 1, 2)
-        f.addWidget(browse, 1, 3)
-        f.addWidget(self.sim_check, 2, 0, 1, 2)
-        f.addWidget(self.connect_btn, 2, 2, 1, 2)
+        f.addWidget(self.sim_check, 1, 0, 1, 2)
+        f.addWidget(self.connect_btn, 1, 2, 1, 2)
         self.status_label = QtWidgets.QLabel("not connected")
         self.status_label.setStyleSheet("font-weight:bold")
         self.status_label.setWordWrap(True)
@@ -388,21 +387,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.metrics_label.setStyleSheet("font-family:Consolas,monospace;font-size:12px;padding:4px")
         self.metrics_label.setTextFormat(QtCore.Qt.RichText)
         right.addWidget(self.metrics_label)
-        # firmware source group (top strip)
-        g = QtWidgets.QGroupBox("Firmware source")
-        gl = QtWidgets.QGridLayout(g)
+        # the firmware source of the self-commissioning project is never written by this GUI; the path is only read
+        # (template for the generated project) and shown in the last tab
         self.src_edit = QtWidgets.QLineEdit(fw_source.DEFAULT_CONFIG)
-        self.src_edit.setToolTip("mcf_config.h of the firmware project")
-        self.src_btn = QtWidgets.QPushButton("Update firmware source...")
-        self.src_btn.setToolTip("write the tuned parameters into mcf_config.h (diff preview, backup)")
-        self.build_btn = QtWidgets.QPushButton("Build firmware")
-        self.src_btn.clicked.connect(self.do_update_source)
-        self.build_btn.clicked.connect(self.do_build)
-        gl.addWidget(QtWidgets.QLabel("mcf_config.h"), 0, 0)
-        gl.addWidget(self.src_edit, 0, 1, 1, 2)
-        gl.addWidget(self.src_btn, 1, 0, 1, 2)
-        gl.addWidget(self.build_btn, 1, 2)
-        top.addWidget(g)
+        self.src_edit.setReadOnly(True)
+        self.src_edit.setToolTip("mcf_config.h of the self-commissioning project: read only, used as the template of the generated project")
         self.log_view = QtWidgets.QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(1000)
@@ -609,7 +598,7 @@ class MainWindow(QtWidgets.QMainWindow):
             be: core.Backend = SimBackend()
         else:
             if not os.path.exists(self.elf_edit.text()):
-                QtWidgets.QMessageBox.warning(self, "ELF", "ELF file not found")
+                QtWidgets.QMessageBox.warning(self, "ELF", "ELF file not found - choose it in the last tab ('Files')")
                 return
             be = HardwareBackend(self.port_combo.currentText(), self.elf_edit.text(), self.baud_spin.value(),
                                  self.limits)
@@ -1261,24 +1250,11 @@ class MainWindow(QtWidgets.QMainWindow):
         gl = QtWidgets.QGridLayout(g)
         self.mapply_btn = QtWidgets.QPushButton("Apply to the other tabs")
         self.mapply_btn.setToolTip("R, Ld, Lq -> current-loop plant model; Rs, L0, flux -> estimator parameters (not written to the board)")
-        self.msave_btn = QtWidgets.QPushButton("Save report...")
         self.mclear_btn = QtWidgets.QPushButton("Clear results")
-        self.mxml_load_btn = QtWidgets.QPushButton("Load motorBench XML...")
-        self.mxml_load_btn.setToolTip("Reads a motorBench motor file (*.xml): Rs, Ld, Lq, Ke, J, B, Tf into the results and the "
-                                      "nameplate (rated current, voltage, speed, pole pairs) into the motor data")
-        self.mxml_save_btn = QtWidgets.QPushButton("Save motorBench XML...")
-        self.mxml_save_btn.setToolTip("Writes the results and the motor data as a motorBench motor file (*.xml) that motorBench "
-                                      "Development Suite can import")
         self.mapply_btn.clicked.connect(self.do_apply_measurement)
-        self.msave_btn.clicked.connect(self.do_save_report)
         self.mclear_btn.clicked.connect(self.do_clear_measurement)
-        self.mxml_load_btn.clicked.connect(lambda: self.do_load_motor_xml())
-        self.mxml_save_btn.clicked.connect(lambda: self.do_save_motor_xml())
-        gl.addWidget(self.mapply_btn, 0, 0, 1, 2)
-        gl.addWidget(self.msave_btn, 1, 0)
-        gl.addWidget(self.mclear_btn, 1, 1)
-        gl.addWidget(self.mxml_load_btn, 2, 0)
-        gl.addWidget(self.mxml_save_btn, 2, 1)
+        gl.addWidget(self.mapply_btn, 0, 0)
+        gl.addWidget(self.mclear_btn, 0, 1)
         col.addWidget(g)
         col.addStretch(1)
         self.ident_btns = [self.mrl_btn, self.mbemf_btn, self.mfric_btn, self.minert_btn, self.mall_btn, self.mfault_btn]
@@ -1706,13 +1682,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tk_stop_btn.clicked.connect(self.do_stop)
         self.tk_fault_btn = QtWidgets.QPushButton("Clear fault")
         self.tk_fault_btn.clicked.connect(self.do_clear_fault)
-        self.tk_src_btn = QtWidgets.QPushButton("Write results into the firmware source...")
-        self.tk_src_btn.setToolTip("mcf_config.h: diff preview and backup (same as 'Update firmware source...')")
-        self.tk_src_btn.clicked.connect(self.do_update_source)
         gl.addWidget(self.tk_run_btn, 0, 0, 1, 2)
         gl.addWidget(self.tk_stop_btn, 1, 0)
         gl.addWidget(self.tk_fault_btn, 1, 1)
-        gl.addWidget(self.tk_src_btn, 2, 0, 1, 2)
         col.addWidget(g)
         col.addStretch(1)
         self.tk_btns = [self.tk_run_btn, self.tk_fault_btn]
@@ -2102,6 +2074,29 @@ class MainWindow(QtWidgets.QMainWindow):
         info.setWordWrap(True)
         info.setStyleSheet("color:#9ab")
         col.addWidget(info)
+
+        g = QtWidgets.QGroupBox("Files (the only place where this GUI reads or writes files)")
+        gl = QtWidgets.QGridLayout(g)
+        self.msave_btn = QtWidgets.QPushButton("Save motor report...")
+        self.msave_btn.setToolTip("CSV table and JSON of the identification results (saved where you choose)")
+        self.mxml_load_btn = QtWidgets.QPushButton("Load motorBench XML...")
+        self.mxml_load_btn.setToolTip("Reads a motorBench motor file (*.xml): Rs, Ld, Lq, Ke, J, B, Tf into the results and the "
+                                      "nameplate (rated current, voltage, speed, pole pairs) into the motor data")
+        self.mxml_save_btn = QtWidgets.QPushButton("Save motorBench XML...")
+        self.mxml_save_btn.setToolTip("Writes the results and the motor data as a motorBench motor file (*.xml) that motorBench "
+                                      "Development Suite can import")
+        self.msave_btn.clicked.connect(self.do_save_report)
+        self.mxml_load_btn.clicked.connect(lambda: self.do_load_motor_xml())
+        self.mxml_save_btn.clicked.connect(lambda: self.do_save_motor_xml())
+        gl.addWidget(QtWidgets.QLabel("Self-commissioning firmware ELF (read only)"), 0, 0, 1, 2)
+        gl.addWidget(self.elf_edit, 1, 0, 1, 2)
+        gl.addWidget(self.elf_browse, 1, 2)
+        gl.addWidget(QtWidgets.QLabel("Self-commissioning project configuration (read only, template of the generated project)"), 2, 0, 1, 3)
+        gl.addWidget(self.src_edit, 3, 0, 1, 3)
+        gl.addWidget(self.msave_btn, 4, 0)
+        gl.addWidget(self.mxml_load_btn, 4, 1, 1, 2)
+        gl.addWidget(self.mxml_save_btn, 5, 0, 1, 3)
+        col.addWidget(g)
 
         g = QtWidgets.QGroupBox("Generated project")
         gl = QtWidgets.QGridLayout(g)
@@ -2605,104 +2600,6 @@ class MainWindow(QtWidgets.QMainWindow):
             self._live_est_timer.start()
 
     # ================================================================ firmware source
-    def _source_candidates(self) -> list:
-        """(macro, description, new value) from the GUI fields."""
-        pp = self.pp.value()
-        out = [("MCF_KP_ID", "current PI d: Kp [V/A]", self.kp["d"].value()),
-               ("MCF_KI_ID", "current PI d: Ki [V/A/s]", self.ki["d"].value()),
-               ("MCF_KP_IQ", "current PI q: Kp [V/A]", self.kp["q"].value()),
-               ("MCF_KI_IQ", "current PI q: Ki [V/A/s]", self.ki["q"].value()),
-               ("MCF_KP_W", "speed PI: Kp [A/(rad/s el)]", self.kp_w.value()),
-               ("MCF_KI_W", "speed PI: Ki [A/(rad/s el)/s]", self.ki_w.value()),
-               ("MCF_RS", "estimator / motor: Rs [ohm]", self.e_rs.value()),
-               ("MCF_L0", "estimator: L0 [H]", self.e_l0.value() * 1e-6),
-               ("MCF_KE_MECH", "estimator: Ke = flux * pole pairs [V/(rad/s mech)]", self.e_flux.value() * 1e-3 * pp),
-               ("MCF_PLL_KFILT_ESDQ", "estimator: e_dq filter pole [rad/s]", self.e_kesdq.value()),
-               ("MCF_PLL_KFILT_VEL", "estimator: speed filter pole [rad/s]", self.e_kvel.value()),
-               ("MCF_LD", "motor: Ld [H] (identified)", self.ld_spin.value() * 1e-6),
-               ("MCF_LQ", "motor: Lq [H] (identified)", self.lq_spin.value() * 1e-6)]
-        c = self.meas.cogging
-        if c is not None and c.coef is not None:
-            out.append(("MCF_COG_TABLE", f"cogging compensation table, {c.pp_nm * 1e3:.2f} mNm pp at {c.speed_rpm:.0f} rpm [A]", c.table()))
-        cfg = getattr(self, "motor_cfg", None) or {}
-        if not cfg:
-            out.append(("MCF_POLE_PAIRS", "motor: pole pairs", float(pp)))
-        for name, val in fw_source.motor_config_updates(cfg).items():
-            desc = next(d for k, (n, _, d) in fw_source.MOT_MACROS.items() if n == name)
-            out.append((name, f"motor (measured setup): {desc}", val))
-        return out
-
-    def do_update_source(self):
-        if self.connected and self.tuner and not self.busy:
-            t = self.tuner
-
-            def work():
-                g, gw = t.read_gains(), t.read_speed_gains()
-                ep = t.read_est_params() if t.has_est_params() else None
-                return g, gw, ep, t.read_motor_config()
-
-            def done(res):
-                g, gw, ep, cfg = res
-                if cfg:
-                    self.motor_cfg = cfg
-                self._show_gains(g)
-                self._show_speed_gains(gw)
-                if ep:
-                    self._show_est_params(ep)
-                self.append_log("values read back from the target for the firmware update")
-                self._open_source_dialog()
-            self.run_job(work, done)
-        else:
-            self._open_source_dialog()
-
-    def _open_source_dialog(self):
-        try:
-            src = fw_source.FirmwareSource(self.src_edit.text())
-        except Exception as exc:                                       # noqa: BLE001
-            QtWidgets.QMessageBox.warning(self, "Firmware source", f"cannot read {self.src_edit.text()}:\n{exc}")
-            return
-        dlg = SourceDialog(self, src, self._source_candidates())
-        dlg.exec_()
-        if dlg.applied:
-            self.append_log(f"firmware source updated ({dlg.applied} macros), backup: {dlg.backup}. "
-                            f"Build and flash the firmware to use the new values.")
-
-    def do_build(self):
-        proj = os.path.normpath(os.path.join(os.path.dirname(self.src_edit.text()), ".."))
-        import glob
-        import subprocess
-        makes = sorted(glob.glob("C:/Program Files/Microchip/MPLABX/*/gnuBins/GnuWin32/bin/make.exe"))
-        if not makes or not os.path.exists(os.path.join(proj, "nbproject", "Makefile-default.mk")):
-            QtWidgets.QMessageBox.warning(self, "Build", "make.exe (MPLAB X) or the project makefile was not found")
-            return
-        self.append_log("building the firmware ...")
-        self.build_btn.setEnabled(False)
-
-        def work():
-            r = subprocess.run([makes[-1], "-f", "nbproject/Makefile-default.mk", "SUBPROJECTS=", ".build-conf"],
-                               cwd=proj, capture_output=True, text=True, timeout=600)
-            return r.returncode, (r.stdout + r.stderr)
-
-        job = Job(work, self)
-        self._build_job = job
-
-        def finished(ok, msg, res):
-            self.build_btn.setEnabled(True)
-            if not ok:
-                self.append_log(f"build failed to run: {msg}")
-                return
-            rc, out = res
-            errs = [l for l in out.splitlines() if "error" in l.lower()][:6]
-            warn = sum(1 for l in out.splitlines() if "warning" in l.lower())
-            if rc == 0:
-                hexf = os.path.join(proj, "dist", "default", "production", "mb_float.X.production.hex")
-                self.append_log(f"build OK ({warn} warnings). Flash {hexf} (MPLAB X) to use the new values.")
-            else:
-                self.append_log("build FAILED: " + " | ".join(errs))
-        job.done.connect(finished)
-        job.start()
-
-    # --------------------------------------------------------- safety
     def do_stop(self):
         if self.tuner is None:
             return
@@ -2759,94 +2656,6 @@ class MainWindow(QtWidgets.QMainWindow):
             except Exception:                                       # noqa: BLE001
                 pass
         ev.accept()
-
-
-class SourceDialog(QtWidgets.QDialog):
-    """Preview and apply parameter changes to mcf_config.h (with backup)."""
-
-    def __init__(self, parent, src: "fw_source.FirmwareSource", candidates: list):
-        super().__init__(parent)
-        self.setWindowTitle("Update firmware source")
-        self.resize(980, 720)
-        self.src = src
-        self.applied = 0
-        self.backup = ""
-        self.rows = []
-        lay = QtWidgets.QVBoxLayout(self)
-        lay.addWidget(QtWidgets.QLabel(
-            f"File: {src.path}\nThe values come from the GUI fields (use 'Read from target' to take over what the board runs). "
-            f"Only the value of the checked #define lines is replaced; a backup is stored in the backups folder."))
-        self.table = QtWidgets.QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["write", "macro", "meaning", "in the file", "new value"])
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.setColumnWidth(0, 50)
-        self.table.setColumnWidth(1, 170)
-        self.table.setColumnWidth(2, 330)
-        self.table.setColumnWidth(3, 140)
-        lay.addWidget(self.table, 3)
-        for name, desc, new in candidates:
-            if name not in src.defs:
-                continue
-            old = src.value(name)
-            is_tab = isinstance(new, (list, tuple))
-            differs = True if is_tab else (old is None or abs(new - old) > 1e-3 * max(abs(old), 1e-12))
-            r = self.table.rowCount()
-            self.table.insertRow(r)
-            cb = QtWidgets.QCheckBox()
-            cb.setChecked(differs and name not in ("MCF_LD", "MCF_LQ"))
-            cb.toggled.connect(self._refresh)
-            self.table.setCellWidget(r, 0, cb)
-            for c, text in ((1, name), (2, desc), (3, "{...}" if is_tab else ("?" if old is None else f"{old:.6g}")), (4, f"24 values, max {max(abs(v) for v in new):.3f} A" if is_tab else f"{new:.7g}")):
-                it = QtWidgets.QTableWidgetItem(text)
-                it.setFlags(it.flags() & ~QtCore.Qt.ItemIsEditable)
-                if not differs:
-                    it.setForeground(QtGui.QBrush(QtGui.QColor(130, 130, 130)))
-                self.table.setItem(r, c, it)
-            self.rows.append((name, new, cb))
-        self.diff_view = QtWidgets.QPlainTextEdit()
-        self.diff_view.setReadOnly(True)
-        self.diff_view.setStyleSheet("font-family:Consolas,monospace;font-size:11px")
-        lay.addWidget(QtWidgets.QLabel("Preview (diff of the changes):"))
-        lay.addWidget(self.diff_view, 2)
-        btns = QtWidgets.QHBoxLayout()
-        self.apply_btn = QtWidgets.QPushButton("Apply to the source file")
-        self.apply_btn.clicked.connect(self.apply)
-        close = QtWidgets.QPushButton("Close")
-        close.clicked.connect(self.accept)
-        btns.addStretch(1)
-        btns.addWidget(self.apply_btn)
-        btns.addWidget(close)
-        lay.addLayout(btns)
-        self._refresh()
-
-    def _selected(self):
-        return {n: v for n, v, cb in self.rows if cb.isChecked()}
-
-    def _refresh(self, *_):
-        sel = self._selected()
-        if not sel:
-            self.diff_view.setPlainText("(nothing selected)")
-            self.apply_btn.setEnabled(False)
-            return
-        self.apply_btn.setEnabled(True)
-        self.diff_view.setPlainText(self.src.diff(self.src.plan(sel)))
-
-    def apply(self):
-        sel = self._selected()
-        changes = self.src.plan(sel)
-        if QtWidgets.QMessageBox.question(self, "Apply", f"Write {len(changes)} values into\n{self.src.path}\n(a backup is made)?") \
-                != QtWidgets.QMessageBox.Yes:
-            return
-        try:
-            self.backup = self.src.apply(changes, note="pi_tuner GUI")
-        except Exception as exc:                                       # noqa: BLE001
-            QtWidgets.QMessageBox.critical(self, "Apply", str(exc))
-            return
-        self.applied = len(changes)
-        QtWidgets.QMessageBox.information(
-            self, "Done", f"{len(changes)} values written.\nBackup: {self.backup}\n\nRebuild and flash the firmware "
-                          f"(button 'Build firmware', then program the hex) to use the new values.")
-        self.accept()
 
 
 def main():
