@@ -36,6 +36,8 @@ The tuned values are written to the controller RAM and can be transferred into t
 13. [Files, tests and command line](#13-files-tests-and-command-line)
 14. [Technical reference](#technical-reference) (methods, measured results, limits)
 
+**Algorithm documentation with block diagrams and measurement data: [docs/ALGORITHMS.md](docs/ALGORITHMS.md).**
+
 ---
 
 ## 1. Quick start
@@ -54,7 +56,16 @@ No hardware at hand? Tick **Simulation (no hardware)** (or start with `--sim`) a
 
 ## 2. Installation
 
-### Executable (recommended for users)
+### Installer (recommended for users)
+
+`installer/output/PI_Tuner_Setup.exe` (built with `python installer/build_installer.py`, needs `pi_tuner_gui.exe` from `build_exe.ps1`
+and MPLAB X for the firmware) is a self-extracting setup (Windows IExpress). It installs for the current user - no administrator rights - into
+`%LOCALAPPDATA%\Programs\PI Tuner` (or a folder you choose; `PI_Tuner_Setup.exe /Q` installs silently): the GUI, this guide and the
+algorithm documentation, the harness firmware (`mb_float.X` source project **and** the built `dist\default\production\*.hex / *.elf`)
+and the motor files, with Start menu and desktop shortcuts and an entry in *Apps & features* (uninstaller keeps your reports,
+settings and generated projects if you ask it to). The folder layout is the one of the repository, which the tool relies on.
+
+### Executable (from the repository)
 
 `pi_tuner/pi_tuner_gui.exe` is a single Windows executable that contains Python and all libraries.
 
@@ -373,7 +384,11 @@ the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of
 | `pi_tuner_gui.exe` | the GUI as a single executable (built with `build_exe.ps1`) |
 | `pi_tuner_gui.py` | the GUI |
 | `pi_tuner_core.py` | engine: backends (hardware / simulator), safety limits, identification, design, auto-tune, turnkey |
-| `fw_source.py` | reading and updating `mcf_config.h` |
+| `fw_source.py` | reading and updating `mcf_config.h` (used by the export; the GUI itself never writes into `mb_float.X`) |
+| `fw_export.py`, `fw_template/` | generated production project (last tab) |
+| `prune_project.py` | reduces an MPLAB X project to the compiled sources and the headers they include |
+| `docs/ALGORITHMS.md`, `docs/make_algorithm_figures.py` | algorithm documentation and the script that draws its figures from simulator and board data |
+| `installer/` | `build_installer.py` (setup exe with IExpress), `install.ps1`, `uninstall.ps1` |
 | `motor_xml.py` | reading and writing motorBench motor files (`<pmsm>` format 2.15) |
 | `pi_tuner_settings.json` | saved GUI settings |
 | `hw_check.py` | command-line checks on the board (`guard`, `capture d`, `autotune dq 400`, `ident rl,bemf,inertia,friction port=COM3 i=8 n=6000 pp=7`) |
@@ -383,7 +398,8 @@ the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of
 ```
 python test_core_sim.py                          # current-loop algorithm against the simulator
 python test_speed_sim.py / test_gui_speed_sim.py # speed loop
-python test_est_sim.py / test_gui_est_sim.py     # estimator tab, firmware source dialog
+python test_est_sim.py / test_gui_est_sim.py     # estimator tab
+python test_cog_sim.py / test_gui_cog_sim.py     # cogging identification, A/B comparison, live switch
 python test_ident_sim.py / test_gui_ident_sim.py # motor identification
 python test_wide_sim.py                          # motor identification of six very different simulated motors (drone ... servo)
 python test_gui_turnkey_sim.py                   # turnkey: full run, then a run stopped mid-way (values must be restored)
@@ -398,6 +414,9 @@ python test_gui_hw_ident.py COM3 all i=8 n=6000 pp=7 v=24   # complete motor ide
 ---
 
 # Technical reference
+
+The full description of every algorithm (models, fits, designs, safety, results) with block diagrams and measured data is in
+[docs/ALGORITHMS.md](docs/ALGORITHMS.md); this section is the short form.
 
 ## Current loop - method
 

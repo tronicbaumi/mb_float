@@ -20,8 +20,6 @@
         </logicalFolder>
         <logicalFolder name="motorBench" displayName="motorBench" projectFiles="true">
           <logicalFolder name="commutation" displayName="commutation" projectFiles="true">
-            <itemPath>mcc_generated_files/motorBench/commutation/common.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/commutation/pll.h</itemPath>
           </logicalFolder>
           <logicalFolder name="hal" displayName="hal" projectFiles="true">
             <itemPath>mcc_generated_files/motorBench/hal/hardware_access_functions.h</itemPath>
@@ -31,98 +29,21 @@
           </logicalFolder>
           <logicalFolder name="library" displayName="library" projectFiles="true">
             <logicalFolder name="mc-library" displayName="mc-library" projectFiles="true">
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_declarations.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_dsp.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_inline_declarations.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_inline_dspic.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_inline_dspic_33A.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_inline_internal.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_inline_internal_33A.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_mapping.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_types.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_util.h</itemPath>
-              <itemPath>mcc_generated_files/motorBench/library/mc-library/motor_control_util_33A.h</itemPath>
             </logicalFolder>
             <logicalFolder name="x2cscope" displayName="x2cscope" projectFiles="true">
               <itemPath>mcc_generated_files/motorBench/library/x2cscope/X2Cscope.h</itemPath>
             </logicalFolder>
           </logicalFolder>
           <logicalFolder name="math" displayName="math" projectFiles="true">
-            <itemPath>mcc_generated_files/motorBench/math/sqrt.h</itemPath>
           </logicalFolder>
           <logicalFolder name="parameters" displayName="parameters" projectFiles="true">
-            <itemPath>mcc_generated_files/motorBench/parameters/adc_params.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/fault_detect_params.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/foc_params.h</itemPath>
             <itemPath>mcc_generated_files/motorBench/parameters/hal_params.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/init_params.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/mcapi_params.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/motor_params.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/operating_params.h</itemPath>
             <itemPath>mcc_generated_files/motorBench/parameters/options.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/outerloop_params.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/pll_params.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/recover_params.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/sat_PI_params.h</itemPath>
-            <itemPath>mcc_generated_files/motorBench/parameters/startup_params.h</itemPath>
             <itemPath>mcc_generated_files/motorBench/parameters/timing_params.h</itemPath>
           </logicalFolder>
-          <itemPath>mcc_generated_files/motorBench/adc_compensation.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/adc_compensation_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/board_service.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/board_service_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/gate_drive.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/gate_drive_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/commutation.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/commutation_excitation.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/commutation_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/current_measure.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/current_measure_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/deadtimecomp.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/deadtimecomp_types.h</itemPath>
           <itemPath>mcc_generated_files/motorBench/diagnostics.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/dyn_current.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/dyn_current_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/error_codes.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/fault_detect.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/fault_detect_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/fault_handle.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/fault_handle_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/filter.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/filter_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/flux_control.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/flux_control_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/foc.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/foc_types.h</itemPath>
           <itemPath>mcc_generated_files/motorBench/hal.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/math_asm.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/mcaf_sample_application.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/mcaf_main.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/mcaf_traps.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/mcaf_watchdog.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/mcapi.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/mcapi_internal.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/mcapi_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/monitor.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/monitor_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/motor_control_function_mapping.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/motor_control_noinline.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/recover.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/sat_PI.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/sat_PI_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/stall_detect.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/stall_detect_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/startup.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/startup_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/state_machine.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/state_machine_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/system_init.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/system_state.h</itemPath>
           <itemPath>mcc_generated_files/motorBench/timing.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/ui.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/ui_types.h</itemPath>
-          <itemPath>mcc_generated_files/motorBench/units.h</itemPath>
           <itemPath>mcc_generated_files/motorBench/util.h</itemPath>
           <itemPath>mcc_generated_files/motorBench/util_dspic_32bit.h</itemPath>
           <itemPath>mcc_generated_files/motorBench/util_types.h</itemPath>
@@ -209,10 +130,6 @@
         </logicalFolder>
         <logicalFolder name="motorBench" displayName="motorBench" projectFiles="true">
           <logicalFolder name="aux-files" displayName="aux-files" projectFiles="true">
-            <itemPath>mcc_generated_files/motorBench/aux-files/parameters.html</itemPath>
-            <itemPath>mcc_generated_files/motorBench/aux-files/parameters.json</itemPath>
-            <itemPath>mcc_generated_files/motorBench/aux-files/report.html</itemPath>
-            <itemPath>mcc_generated_files/motorBench/aux-files/report.json</itemPath>
           </logicalFolder>
           <logicalFolder name="commutation" displayName="commutation" projectFiles="true">
           </logicalFolder>

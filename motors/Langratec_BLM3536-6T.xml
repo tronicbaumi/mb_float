@@ -1,0 +1,47 @@
+<!--WE DO NOT RECOMMEND MANUAL EDITING OF THIS FILE. THIS IS A GENERATED FILE. EDITING THIS FILE MAY CAUSE ITS IMPORT INTO motorBench® Development Suite TO FAIL WITHOUT ANY WARNING OR NOTIFICATION.-->
+<pmsm>
+<pmsmMotorState>
+   <handle>Langratec BLM3536-6T</handle>
+   <nickname>Langratec BLM3536-6T</nickname>
+   <mfrCompanyName/>
+   <mfrMotorName>Langratec BLM3536-6T</mfrMotorName>
+   <mfrPartNumber/>
+   <mfrAdditionalInfo>measured with the PI tuner (MCLV-48V-300W) on 2026-11-18</mfrAdditionalInfo>
+   <mchpDirectPartNumber/>
+   <nameplate>
+      <namePlateRatedCurrentContinuous>18.0 A</namePlateRatedCurrentContinuous>
+      <namePlateRatedPeakCurrent>18.0 A</namePlateRatedPeakCurrent>
+      <namePlateRatedVoltage>13.0 V</namePlateRatedVoltage>
+      <namePlateBaseSpeed>1151.9173063162575 rad/s</namePlateBaseSpeed>
+      <namePlateRatedSpeed>1151.9173063162575 rad/s</namePlateRatedSpeed>
+   </nameplate>
+   <other>
+      <fullscaleBaseRatio>1.5 one</fullscaleBaseRatio>
+      <polePairs>7 one</polePairs>
+   </other>
+   <version>2.15</version>
+</pmsmMotorState>
+<motorParameters>
+   <Rs>
+      <active>0.03137144409664613 Ω_line_to_neutral</active>
+   </Rs>
+   <Ld>
+      <active>3.635330361487762e-06 H_line_to_neutral</active>
+   </Ld>
+   <Lq>
+      <active>4.0571522411627775e-06 H_line_to_neutral</active>
+   </Lq>
+   <Ke>
+      <active>0.004265471862382772 V/rad/s</active>
+   </Ke>
+   <B>
+      <active>-2.4335946800452697e-06 one</active>
+   </B>
+   <Tf>
+      <active>0.0028204810953547555 one</active>
+   </Tf>
+   <J>
+      <active>1.0636730357468683e-05 one</active>
+   </J>
+</motorParameters>
+</pmsm>
