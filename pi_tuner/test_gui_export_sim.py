@@ -52,7 +52,7 @@ win.x_dir.setText(tmp); win.x_name.setText("foc_gui_test")
 win.x_gen_btn.click(); wait_for(win.x_gen_btn)
 proj = os.path.join(tmp, "foc_gui_test.X")
 print(win.x_status.text().replace("<br>", " | "))
-cfg = fs.FirmwareSource(os.path.join(proj, "mcf", "mcf_config.h"))
+cfg = fs.FirmwareSource(os.path.join(proj, "mcf", "mcf_config_m1.h"))
 chk = {"MCF_RS": 0.2312, "MCF_LD": 98e-6, "MCF_LQ": 131e-6, "MCF_L0": 114.5e-6, "MCF_KE_MECH": 9.21e-3 * 4, "MCF_KP_ID": 0.2711,
        "MCF_KI_ID": 612.5, "MCF_PLL_KFILT_ESDQ": 700.0, "MCF_PLL_KFILT_VEL": 430.0, "MCF_POLE_PAIRS": 4.0}
 for k, v in chk.items():
@@ -64,7 +64,9 @@ for k, v in chk.items():
 ok &= not os.path.exists(os.path.join(proj, "mcf", "mcf_test.c")) and not os.path.exists(os.path.join(proj, "mcf", "mcf_test.h"))
 conf = open(os.path.join(proj, "nbproject", "configurations.xml"), encoding="utf-8").read()
 ok &= "mcf_test" not in conf and "mb_float" not in conf and 'key="optimization-level" value="2"' in conf
-body = open(os.path.join(proj, "mcf", "mcf.c")).read() + open(os.path.join(proj, "mcf", "mcf.h")).read()
+body = "".join(open(os.path.join(proj, "mcf", f)).read() for f in os.listdir(os.path.join(proj, "mcf")) if f.endswith((".c", ".h")))
+ok &= "MCF_NUM_MOTORS          1u" in open(os.path.join(proj, "mcf", "mcf_app_config.h")).read()
+ok &= not os.path.exists(os.path.join(proj, "mcf", "mcf_hw_m2.c")) and "mcf/mcf_cfg_m1.c" in conf and "mcf/mcf_motor.c" in conf
 ok &= not re.search(r"MCF_TEST|mcf_test|systest|MCF_Test|\.test\.|timestamps\[|estPar\.", body)
 ok &= os.path.exists(os.path.join(proj, "mcc_generated_files", "motorBench", "library", "x2cscope", "libx2cscope-dspic-elf.a"))
 ok &= os.path.exists(os.path.join(proj, "README.md")) and os.path.exists(os.path.join(proj, "parameters.json"))
@@ -85,6 +87,31 @@ if fx.find_make() and fx.find_prj_makefiles_generator():
     ok &= "build OK" in win.x_status.text() and os.path.exists(os.path.join(proj, "dist", "default", "production", "foc_gui_test.X.production.hex"))
 else:
     print("MPLAB X not found: build step skipped")
+# ---- multi-motor: motor 2 from a saved parameter set (another motor), motor 3 = copy of motor 1
+set_path = os.path.join(tmp, "set_m2.json")
+macros, table = win._export_macros()
+m2 = dict(macros, MCF_POLE_PAIRS=7.0, MCF_RS=0.0615, MCF_KE_MECH=0.000876 * 7)
+fx.save_parameter_set(set_path, "drone 3110", m2, table)
+win._export_load_set(2, set_path)
+win.x_nmot.setValue(3); drain(0.2)
+ok &= "drone 3110" in win.x_slot_lbl[2].text() and win.x_slot_lbl[3].text() == "same as motor 1" and not win.x_slot_load[4].isEnabled()
+win.x_name.setText("foc_gui_multi"); win.x_gen_btn.click(); wait_for(win.x_gen_btn)
+pm = os.path.join(tmp, "foc_gui_multi.X")
+print(win.x_status.text().replace("<br>", " | "))
+c1, c2, c3 = (fs.FirmwareSource(os.path.join(pm, "mcf", f"mcf_config_m{k}.h")) for k in (1, 2, 3))
+ok &= abs(c2.value("MCF_POLE_PAIRS") - 7.0) < 1e-9 and abs(c2.value("MCF_RS") - 0.0615) < 1e-9
+ok &= abs(c1.value("MCF_POLE_PAIRS") - 4.0) < 1e-9 and abs(c3.value("MCF_RS") - c1.value("MCF_RS")) < 1e-12
+ok &= all(os.path.exists(os.path.join(pm, "mcf", f)) for f in ("mcf_hw_m2.c", "mcf_hw_m3.c", "mcf_cfg_m3.c")) and not os.path.exists(os.path.join(pm, "mcf", "mcf_hw_m4.c"))
+ok &= "MCF_NUM_MOTORS          3u" in open(os.path.join(pm, "mcf", "mcf_app_config.h")).read()
+import json
+pj = json.load(open(os.path.join(pm, "parameters.json")))
+ok &= [m["name"] for m in pj["motors"]] == ["motor 1", "drone 3110", "motor 3 (copy of motor 1)"]
+ok &= len(fx.load_parameter_set(os.path.join(pm, "parameters.json"))) == 3
+print("multi-motor project OK so far:", ok)
+if fx.find_make() and fx.find_prj_makefiles_generator():
+    win.x_build_btn.click(); wait_for(win.x_build_btn, 600)
+    print(win.x_status.text().replace("<br>", " | ")[:300])
+    ok &= "build OK" in win.x_status.text() and os.path.exists(os.path.join(pm, "dist", "default", "production", "foc_gui_multi.X.production.hex"))
 if OUT:
     win.grab().save(OUT)
 win.close(); shutil.rmtree(tmp, ignore_errors=True)

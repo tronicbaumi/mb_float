@@ -304,8 +304,29 @@ the estimator parameters are compile-time constants (no divide in the ISR), sin/
 with -O2 (selectable: -O3, -Os, -O1). The PI gains stay writable over X2Cscope. Unused MCAF sources are left out. The source
 project (`mb_float.X`, taken from the `mcf_config.h` path) is not modified; all other settings (ADC scaling, startup, protection
 thresholds) are taken over from its `mcf_config.h` - review them for another motor. *Build generated project* runs MPLAB X's make.
-The template of the production firmware is in `fw_template/` (`mcf.c`, `mcf.h`, `main.c`), the generator is `fw_export.py`,
-test: `python test_gui_export_sim.py`.
+
+**Multi-motor structure** (up to 4 motors per core). The generated code is organised per motor, so further motors can be added
+without touching the control code:
+
+| file (in `mcf/`) | content |
+|---|---|
+| `mcf_motor.c/.h` | the control of one motor; all state in `MCF_MOTOR`, constants in its `MCF_MOTOR_CFG`, peripherals through its `MCF_MOTOR_HW` - no configuration macro, HAL call or static state, the same code serves every motor |
+| `mcf_config_mK.h`, `mcf_cfg_mK.c` | motor K's configuration (same macro names for every motor) and the only file that includes it, turning it into the constant `mcfCfgMK` |
+| `mcf_hw_m1.c` | motor 1 bound to the MCLV-48V-300W (PG1-PG3, ADC, CMP3) with its own ADC interrupt |
+| `mcf_hw_mK.c` (K > 1) | skeleton binding: the motor stays in INIT until it is ported to its own PWM generators / ADC channels (`#warning` in the build) |
+| `mcf_app.c/.h`, `mcf_app_config.h` | start-up of the board and every motor, main loop, 1 ms tick; `MCF_NUM_MOTORS`; the global `mcf` with `mcf.motor[k]` (X2Cscope: `mcf.motor[0].ctl.piD.kp` ...) |
+
+One ISR per motor at the same priority; the generated README explains how to stagger the PWM of the motors and how to read
+the CPU load of one motor step (`mcf.motor[k].sys.isrTicks` / `isrPeriodTicks`). The dsPIC33AK128MC106 has 4 PWM generators, so
+on the MCLV-48V-300W only motor 1 drives an inverter; more motors need a device or board with three PWM generators per motor.
+
+On the tab: **Motors in the project** (1-4) and the name of motor 1 (= the values of this tab); motors 2-4 take a parameter set
+loaded with **Load...** (a file written with **Save parameter set...**, or a generated project's `parameters.json`), otherwise a copy
+of motor 1. Measure the motors one after the other, save each one's parameter set, then combine them. `parameters.json` of the
+generated project lists every motor's macros. Size: 38.4 kB flash / 6.4 kB RAM with one motor (as the single-motor layout before),
+about +0.8 kB RAM and +0.7 kB flash per further motor.
+The template of the production firmware is in `fw_template/`, the generator is `fw_export.py`, test: `python test_gui_export_sim.py`
+(exports and builds a 1-motor and a 3-motor project).
 
 ## 11. Safety
 
