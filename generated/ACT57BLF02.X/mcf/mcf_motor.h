@@ -34,6 +34,8 @@ typedef struct
         MCF_AB iab;               /* alpha/beta currents [A]             */
         MCF_DQ idq;               /* d/q currents [A]                    */
         float iMag;               /* |idq| [A]                           */
+        float pElec;              /* electrical power [W] = 1.5 (v_alpha i_alpha + v_beta i_beta), amplitude-invariant Clarke;
+                                     v = voltage applied in the previous cycle, i = current measured now */
         uint16_t rawIa, rawIb, rawVdc;   /* raw ADC counts (diagnostics) */
     } meas;
 

@@ -435,6 +435,7 @@ static void ControlReset(MCF_MOTOR *m)
     m->ctl.omegaCmd = 0.0f;
     m->ctl.velDiv   = 0u;
     m->ctl.vabApplied.alpha = m->ctl.vabApplied.beta = 0.0f;
+    m->meas.pElec = 0.0f;
 }
 
 static void VelocityLoop(MCF_MOTOR *m)
@@ -537,6 +538,8 @@ static void ActiveStep(MCF_MOTOR *m)
     ClarkeAB(m->meas.ia, m->meas.ib, &m->meas.iab);
     Park(&m->meas.iab, &m->ctl.sc, &m->meas.idq);
     m->meas.iMag = sqrtPos(m->meas.idq.d * m->meas.idq.d + m->meas.idq.q * m->meas.idq.q);
+    /* electrical power from the alpha/beta quantities: amplitude-invariant transform -> factor 3/2 */
+    m->meas.pElec = 1.5f * (m->ctl.vabApplied.alpha * m->meas.iab.alpha + m->ctl.vabApplied.beta * m->meas.iab.beta);
 
     EstimatorStep(m);
     m->ctl.omegaEst = m->est.omega;

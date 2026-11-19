@@ -47,8 +47,8 @@ The tuned values are written to the controller RAM and can be transferred into t
 2. Start **`pi_tuner/pi_tuner_gui.exe`** (no Python needed) - or `python pi_tuner_gui.py`.
 3. Port `COM3` (the PKoB4 virtual COM port) and the ELF (last tab, *Files*) are preset; leave *Simulation* unchecked and press **Connect**.
    The status line turns green: `state STOPPED   Vdc 24.0 V`.
-4. Check the **Motor data** (rated voltage, rated peak current, rated speed, pole pairs).
-5. On the **Turnkey** tab press **Run turnkey tuning** and wait about 3 minutes.
+4. On the **Turnkey** tab press **Run turnkey tuning**: a **Motor data** popup asks for rated voltage, rated speed, rated peak
+   current, pole pairs and (optional) Kv - confirm with OK (Cancel aborts), then wait about 3 minutes.
 6. Look at the before / after table. To keep the values after a reset: last tab, **Export** - it generates a separate
    project with the values; build and program that. The self-commissioning project (`mb_float.X`) is never modified by the GUI.
 
@@ -114,6 +114,11 @@ voltage - back-EMF at most 75 % of the voltage limit - and by 1 kHz electrical).
 electrically; they only convert electrical to mechanical speed (rpm, inertia, torque constant). **Kv** is only used for a
 plausibility check: the log shows which pole-pair number the measured back-EMF constant corresponds to.
 
+Pressing **Run turnkey tuning** opens the same values (without the derived-value hint) in a **Motor data** popup first, prefilled from these
+fields; OK writes them back here and starts the run, Cancel starts nothing.
+
+The GUI uses a compact 8 pt font and Qt high-DPI scaling, so it fits a Full HD screen at 125 - 175 % Windows scaling.
+
 Settings (motor data, targets, port, ELF) are saved to `pi_tuner_settings.json` when you connect and when you close the window.
 
 ## 4. The main window
@@ -162,7 +167,7 @@ the speed tuning, and the current loop is tuned before the speed loop that sits 
 |---|---|
 | **Sequence** check boxes | Deselect stages you do not want. With stage 1 off, stage 2 uses the result shown on the *Motor identification* tab |
 | **Targets** | Current-loop bandwidth and max overshoot, speed-loop bandwidth and max overshoot. These are the *same* settings as on the current-loop and speed-loop tabs (changing one changes the other) |
-| **Run turnkey tuning** | Starts the sequence (green button) |
+| **Run turnkey tuning** | Opens the **Motor data** popup (voltage, speed, rated current, pole pairs, Kv), then starts the sequence (green button) |
 | **STOP / SAFE STATE** | Ends the run - see below |
 
 **Display**
@@ -295,9 +300,10 @@ place where the GUI reads or writes files: the ELF of the firmware on the chip a
 self-commissioning project, the motor report (CSV / JSON), motorBench XML files, parameter sets and the generated project.
 The self-commissioning project (`mb_float.X`) is never modified by the GUI.
 
-1. **Generate MPLAB X project** creates a standalone production project in a directory of your choice with all identified and tuned values
+1. **1. Generate MPLAB X project** (green, top left) creates a standalone production project in a directory of your choice with all identified and tuned values
    (current PI d/q, speed PI, estimator Rs / L0 / Ke / filter poles, Ld / Lq, motor setup, cogging table).
-2. **Build generated project** runs the MPLAB X `make` for it.
+2. **2. Build generated project** (blue, top right) runs the MPLAB X `make` for it. Below: *Open folder*, *Refresh values*,
+   *Reset edited values*, *Save table (CSV)...*, *Save parameter set...*.
 3. Program the hex of the generated project (MPLAB X / IPE), reconnect the GUI to the self-commissioning firmware when you want to
    measure again.
 
@@ -353,7 +359,14 @@ without touching the control code:
 | `mcf_app.c/.h`, `mcf_app_config.h` | start-up of the board and every motor, main loop, 1 ms tick; `MCF_NUM_MOTORS`; the global `mcf` with `mcf.motor[k]` (X2Cscope: `mcf.motor[0].ctl.piD.kp` ...) |
 
 One ISR per motor at the same priority; the generated README explains how to stagger the PWM of the motors and how to read
-the CPU load of one motor step (`mcf.motor[k].sys.isrTicks` / `isrPeriodTicks`). The dsPIC33AK128MC106 has 4 PWM generators, so
+the CPU load of one motor step (`mcf.motor[k].sys.isrTicks` / `isrPeriodTicks`). Two ready-made X2Cscope variables:
+
+| Variable | Meaning |
+|---|---|
+| `cpu_load` (global, float) | CPU load of the motor-1 control algorithm in %: duration of the ADC interrupt (profiling timer read at its start and end) relative to the PWM period (time between two interrupts); value of the last interrupt |
+| `mcf.motor[k].meas.pElec` (float) | electrical power in W: `1.5 (v_alpha i_alpha + v_beta i_beta)` from the alpha/beta currents and the applied (duty-derived) alpha/beta voltage of the previous cycle; negative when braking |
+
+The dsPIC33AK128MC106 has 4 PWM generators, so
 on the MCLV-48V-300W only motor 1 drives an inverter; more motors need a device or board with three PWM generators per motor.
 
 On the tab: **Motors in the project** (1-4) and the name of motor 1 (= the values of this tab); motors 2-4 take a parameter set

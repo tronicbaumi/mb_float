@@ -1881,7 +1881,41 @@ class MainWindow(QtWidgets.QMainWindow):
                     it.setForeground(QtGui.QBrush(QtGui.QColor(110, 210, 110)))
                 self.tk_table.setItem(r, c, it)
 
+    def _ask_motor_data(self) -> bool:
+        """Popup for the nameplate data before a turnkey run; OK writes the values back to the motor data fields."""
+        dlg = QtWidgets.QDialog(self)
+        dlg.setWindowTitle("Motor data")
+        lay = QtWidgets.QFormLayout(dlg)
+        v = spin(1, 100, self.v_rated.value(), 1, 1, " V")
+        n = spin(100, 30000, self.n_rated.value(), 0, 100, " rpm")
+        i = spin(0.1, 50, self.i_rated.value(), 2, 0.5, " A")
+        pp = QtWidgets.QSpinBox()
+        pp.setRange(1, 50)
+        pp.setValue(self.pp.value())
+        kv = spin(0, 20000, self.kv.value(), 0, 10, " rpm/V")
+        kv.setSpecialValueText("unknown")
+        kv.setToolTip(self.kv.toolTip())
+        lay.addRow("Rated voltage (DC)", v)
+        lay.addRow("Rated speed", n)
+        lay.addRow("Rated current (peak)", i)
+        lay.addRow("Pole pairs", pp)
+        lay.addRow("Kv (optional)", kv)
+        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        lay.addRow(bb)
+        if dlg.exec_() != QtWidgets.QDialog.Accepted:
+            return False
+        self.v_rated.setValue(v.value())
+        self.n_rated.setValue(n.value())
+        self.i_rated.setValue(i.value())
+        self.pp.setValue(pp.value())
+        self.kv.setValue(kv.value())
+        return True
+
     def do_turnkey(self):
+        if not self._ask_motor_data():
+            return
         try:
             rpms = self.ident_speeds()
         except TunerAbort as exc:
@@ -2129,9 +2163,9 @@ class MainWindow(QtWidgets.QMainWindow):
         gl.addWidget(self.elf_browse, 1, 2)
         gl.addWidget(QtWidgets.QLabel("Self-commissioning project configuration (read only, template of the generated project)"), 2, 0, 1, 3)
         gl.addWidget(self.src_edit, 3, 0, 1, 3)
-        gl.addWidget(self.msave_btn, 4, 0)
-        gl.addWidget(self.mxml_load_btn, 4, 1, 1, 2)
-        gl.addWidget(self.mxml_save_btn, 5, 0, 1, 3)
+        gl.addWidget(self.mxml_load_btn, 4, 0)
+        gl.addWidget(self.mxml_save_btn, 4, 1, 1, 2)
+        gl.addWidget(self.msave_btn, 5, 0, 1, 3)
         col.addWidget(g)
 
         g = QtWidgets.QGroupBox("Generated project")
@@ -2211,13 +2245,20 @@ class MainWindow(QtWidgets.QMainWindow):
         self.x_reset_edit_btn = QtWidgets.QPushButton("Reset edited values")
         self.x_reset_edit_btn.setToolTip("Back to the identified / tuned values for every value changed by hand in the table")
         self.x_reset_edit_btn.clicked.connect(self._export_reset_edits)
-        gl.addWidget(self.x_reset_edit_btn, 3, 0)
-        gl.addWidget(self.x_refresh_btn, 0, 0)
-        gl.addWidget(self.x_csv_btn, 0, 1)
-        gl.addWidget(self.x_saveset_btn, 1, 0)
-        gl.addWidget(self.x_open_btn, 1, 1)
-        gl.addWidget(self.x_gen_btn, 2, 0)
-        gl.addWidget(self.x_build_btn, 2, 1)
+        # main actions big on top (generate -> build), helper actions in rows below
+        self.x_gen_btn.setStyleSheet("background:#2a7a3a;color:white;font-weight:bold;font-size:13px;padding:8px")
+        self.x_build_btn.setStyleSheet("background:#2a5a9a;color:white;font-weight:bold;font-size:13px;padding:8px")
+        self.x_gen_btn.setText("1. Generate MPLAB X project")
+        self.x_build_btn.setText("2. Build generated project")
+        gl.addWidget(self.x_gen_btn, 0, 0)
+        gl.addWidget(self.x_build_btn, 0, 1)
+        gl.addWidget(self.x_open_btn, 1, 0, 1, 2)
+        gl.addWidget(self.x_refresh_btn, 2, 0)
+        gl.addWidget(self.x_reset_edit_btn, 2, 1)
+        gl.addWidget(self.x_csv_btn, 3, 0)
+        gl.addWidget(self.x_saveset_btn, 3, 1)
+        gl.setHorizontalSpacing(8)
+        gl.setVerticalSpacing(8)
         col.addWidget(g)
         self.x_status = QtWidgets.QLabel("")
         self.x_status.setWordWrap(True)
@@ -2243,6 +2284,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self.x_table.verticalHeader().setDefaultSectionSize(24)
         self.x_table.setStyleSheet("font-size:12px")
         root.addWidget(self.x_table, 1)
+
+        # buttons never shrink below their text (fixed widths of the small "..." / "x" buttons were too narrow)
+        self.x_browse.setFixedWidth(44)
+        self.elf_browse.setFixedWidth(44)
+        for k in self.x_slot_clear:
+            self.x_slot_clear[k].setFixedWidth(44)
+        for b in page.findChildren(QtWidgets.QPushButton):
+            b.setMinimumHeight(34 if b in (self.x_gen_btn, self.x_build_btn) else 28)
+            b.setMinimumWidth(max(b.minimumWidth(), b.fontMetrics().horizontalAdvance(b.text()) + 28))
 
         self.x_browse.clicked.connect(self._export_browse)
         self.x_refresh_btn.clicked.connect(self._export_refresh)
@@ -2877,7 +2927,14 @@ def main():
     ap.add_argument("--elf", default=None)
     ap.add_argument("--screenshot", default=None, help="(testing) save a screenshot after the sim demo and exit")
     args = ap.parse_args()
+    QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling, True)
+    QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps, True)
     app = QtWidgets.QApplication(sys.argv)
+    # compact UI font: Full HD screens often run at 125-150 % Windows scaling, the default 9 pt then gets too big
+    f = app.font()
+    f.setFamily("Segoe UI")
+    f.setPointSizeF(8.0)
+    app.setFont(f)
     win = MainWindow(args)
     win.show()
     if args.screenshot:

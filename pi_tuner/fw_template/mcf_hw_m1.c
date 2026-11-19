@@ -96,6 +96,11 @@ const MCF_MOTOR_HW mcfHwM1 = {
     .init = Init, .start = Start,
 };
 
+/* CPU load of the motor control algorithm [%]: duration of the ADC interrupt (profiling timer read at its start and
+ * end) in percent of the PWM period (= time between two interrupts).  Instantaneous value of the last interrupt;
+ * watch it with X2Cscope. */
+volatile float cpu_load = 0.0f;
+
 /* motor 1's own interrupt: end of its phase-current conversion */
 void __attribute__((interrupt, auto_psv)) HAL_ADC_ISR(void)
 {
@@ -108,6 +113,8 @@ void __attribute__((interrupt, auto_psv)) HAL_ADC_ISR(void)
     m->sys.isrTicks = (uint16_t)(HAL_ProfilingCounter_Get() - t0);   /* control step duration (profiling ticks) */
     m->sys.isrPeriodTicks = (uint16_t)(t0 - tLast);                   /* = one ISR period in the same ticks      */
     tLast = t0;
+    if (m->sys.isrPeriodTicks != 0u)
+        cpu_load = 100.0f * (float)m->sys.isrTicks / (float)m->sys.isrPeriodTicks;
     MCAF_DiagnosticsStepIsr();            /* X2Cscope sampling (motor 1's interrupt only) */
     HAL_WATCHDOG_Timer_Clear();
     HAL_TestpointGp1_Deactivate();

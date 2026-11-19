@@ -229,6 +229,8 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
               "   period) so their ADC triggers and interrupts are spread over the period. Every ISR step must fit into the gap to",
               "   the next motor's interrupt: `mcf.motor[0].sys.isrTicks` is the duration of motor 1's step, `isrPeriodTicks` the",
               "   ISR period in the same timer ticks (ratio = CPU load of one motor).",
+              "   The global `cpu_load` (float, %) is that ratio for motor 1 (ISR duration / PWM period).",
+              "   `mcf.motor[k].meas.pElec` is the electrical power in W: 1.5 (v_alpha i_alpha + v_beta i_beta).",
               "4. X2Cscope samples in motor 1's interrupt; the trap handler (`mcf_traps.c`) switches motor 1's outputs off - add the",
               "   other inverters there.",
               "",

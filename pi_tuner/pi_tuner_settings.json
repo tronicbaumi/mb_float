@@ -1,7 +1,7 @@
 {
  "v": 24.0,
  "i": 8.0,
- "n": 4000.0,
+ "n": 3000.0,
  "pp": 4,
  "kv": 0.0,
  "bw": 1000.0,
@@ -10,7 +10,7 @@
  "port": "COM3",
  "elf": "C:/_data/github/mb_float/mb_float.X/dist/default/production/mb_float.X.production.elf",
  "xdir": "C:\\_data\\github\\mb_float\\generated",
- "xname": "EBM_ECI63_20",
+ "xname": "ACT57BLF02",
  "xopt": "2",
  "xoc": 21.2
 }

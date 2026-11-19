@@ -34,4 +34,4 @@ MP_CC_DIR="C:\Program Files\Microchip\xc-dsc\v4.00\bin"
 MP_AS_DIR="C:\Program Files\Microchip\xc-dsc\v4.00\bin"
 MP_LD_DIR="C:\Program Files\Microchip\xc-dsc\v4.00\bin"
 MP_AR_DIR="C:\Program Files\Microchip\xc-dsc\v4.00\bin"
-DFP_DIR=C:/Users/M91110/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272
+DFP_DIR=C:/Users/Chris/.mchp_packs/Microchip/dsPIC33AK-MC_DFP/1.6.272
