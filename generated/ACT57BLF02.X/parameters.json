@@ -1,0 +1,125 @@
+{
+ "generated": "2026-11-19T09:21:30",
+ "optimisation": "2",
+ "motors": [
+  {
+   "name": "motor 1",
+   "macros": {
+    "MCF_POLE_PAIRS": 4.0,
+    "MCF_I_RATED": 8.0,
+    "MCF_RS": 0.2274,
+    "MCF_LD": 0.00012404,
+    "MCF_LQ": 0.00017347999999999997,
+    "MCF_L0": 0.00014875999999999998,
+    "MCF_KE_MECH": 0.038637200000000003,
+    "MCF_FAULT_I_PEAK": 16.0,
+    "MCF_KP_ID": 0.31141,
+    "MCF_KI_ID": 571.6,
+    "MCF_KP_IQ": 0.31204,
+    "MCF_KI_IQ": 412.98,
+    "MCF_KP_W": 0.015465,
+    "MCF_KI_W": 0.1619,
+    "MCF_PLL_KFILT_ESDQ": 179.3,
+    "MCF_PLL_KFILT_VEL": 111.9
+   },
+   "rows": [
+    [
+     "Pole pairs",
+     "4",
+     "",
+     "MCF_POLE_PAIRS"
+    ],
+    [
+     "Rated current (peak)",
+     "8.00",
+     "A",
+     "MCF_I_RATED"
+    ],
+    [
+     "Stator resistance Rs (line-neutral)",
+     "0.2274",
+     "ohm",
+     "MCF_RS"
+    ],
+    [
+     "Inductance Ld",
+     "124.0",
+     "uH",
+     "MCF_LD"
+    ],
+    [
+     "Inductance Lq",
+     "173.5",
+     "uH",
+     "MCF_LQ"
+    ],
+    [
+     "Mean inductance L0 = (Ld+Lq)/2",
+     "148.8",
+     "uH",
+     "MCF_L0"
+    ],
+    [
+     "BEMF constant Ke (mechanical)",
+     "0.03864",
+     "V/(rad/s)",
+     "MCF_KE_MECH"
+    ],
+    [
+     "Overcurrent trip, phase peak (software + CMP3)",
+     "16.0",
+     "A",
+     "MCF_FAULT_I_PEAK"
+    ],
+    [
+     "Current PI d: Kp",
+     "0.3114",
+     "V/A",
+     "MCF_KP_ID"
+    ],
+    [
+     "Current PI d: Ki",
+     "571.6",
+     "V/A/s",
+     "MCF_KI_ID"
+    ],
+    [
+     "Current PI q: Kp",
+     "0.3120",
+     "V/A",
+     "MCF_KP_IQ"
+    ],
+    [
+     "Current PI q: Ki",
+     "413.0",
+     "V/A/s",
+     "MCF_KI_IQ"
+    ],
+    [
+     "Speed PI: Kp",
+     "0.01546",
+     "A/(rad/s el)",
+     "MCF_KP_W"
+    ],
+    [
+     "Speed PI: Ki",
+     "0.1619",
+     "A/(rad/s el)/s",
+     "MCF_KI_W"
+    ],
+    [
+     "Estimator: e_dq filter pole",
+     "179",
+     "rad/s",
+     "MCF_PLL_KFILT_ESDQ"
+    ],
+    [
+     "Estimator: speed filter pole",
+     "112",
+     "rad/s",
+     "MCF_PLL_KFILT_VEL"
+    ]
+   ]
+  }
+ ]
+}

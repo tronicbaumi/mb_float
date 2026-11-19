@@ -30,7 +30,7 @@ import pi_tuner_core as core
 import fw_source
 import fw_export
 import motor_xml
-from pi_tuner_core import (CoggingResult, FW, MCF_FLUX_E, MCF_RPM_TO_RADS, AxisResult, EstResult, EstTuner, FrictionResult, HardwareBackend,
+from pi_tuner_core import (CoggingResult, FW, MCF_FLUX_E, MCF_RPM_TO_RADS, VLIM_PER_VDC, ke_text, ke_v_per_krpm, run_bandwidth, AxisResult, EstResult, EstTuner, FrictionResult, HardwareBackend,
                            MotorIdTuner, MotorMeasurement, MotorParams,
                            SafetyLimits, SimBackend, SpeedResult, SpeedTuneParams, SpeedTuner, State, TuneParams, Tuner, TunerAbort,
                            TURNKEY_STAGES, TurnkeyResult,
@@ -1101,13 +1101,26 @@ class MainWindow(QtWidgets.QMainWindow):
             rows.append(f"<span style='color:#9c9'>design prediction (ideal plant, no slew): overshoot "
                         f"{pm.overshoot_pct:.1f} %, settling {pm.settling_time_s * 1e3:.0f} ms</span>")
         if i and i.ok:
-            j = i.inertia_hint(self.motor(), MCF_FLUX_E)
+            flux, src = self._flux_hint()
+            j = i.inertia_hint(self.motor(), flux)
             rows.append(f"identified a = <b>{i.a:.0f}</b> (rad/s el)/s per A &nbsp; b = <b>{i.b:.2f}</b> 1/s &nbsp; "
                         f"delay {i.delay_s * 1e3:.1f} ms &nbsp; J ~ {j:.2e} kg*m^2")
             self.a_spin.setValue(i.a)
             self.b_spin.setValue(max(i.b, 0.0))
-            self.j_label.setText(f"rotor inertia ~ {j:.2e} kg*m^2 (assuming flux linkage {MCF_FLUX_E * 1e3:.2f} mV*s)")
+            self.j_label.setText(f"rotor inertia ~ {j:.2e} kg*m^2 (flux linkage {flux * 1e3:.3f} mV*s, {src})")
         self.s_metrics_label.setText("<br>".join(rows))
+
+    def _flux_hint(self):
+        """Flux linkage for derived values (no target access - runs in the GUI thread): measured, else the estimator
+        parameter read from the target, else the compiled-in default motor."""
+        t = self.tuner
+        if t is not None and t.flux_known and t.flux_known > 0:
+            return float(t.flux_known), "measured"
+        if math.isfinite(self.meas.flux_e) and self.meas.flux_e > 0:
+            return float(self.meas.flux_e), "measured"
+        if self.est_supported and self.e_flux.value() > 0:
+            return self.e_flux.value() * 1e-3, "estimator parameter"
+        return MCF_FLUX_E, "compiled-in default"
 
     def do_capture_speed(self):
         t, sp = self.tuner, self.speed_params()
@@ -1349,7 +1362,8 @@ class MainWindow(QtWidgets.QMainWindow):
             cap = res.capture
             q = res.points[-1] if res.points else None
             self.plot_m1.setTitle("back-EMF with zero current after the I-f drag" +
-                                  (f" ({q.w_true:.0f} rad/s el, {q.flux * 1e3:.4f} mV*s)" if q is not None and q.sync else ""))
+                                  (f" ({q.w_true:.0f} rad/s el, {q.flux * 1e3:.4f} mV*s = "
+                                   f"{ke_v_per_krpm(q.flux, self.pp.value())[0]:.3f} V/krpm L-L peak)" if q is not None and q.sync else ""))
             self.plot_m1.setLabel("left", "Voltage", "V")
             self.curve_m1a.setData(cap.t * 1e3, cap.data[FW.ES_A])
             self.curve_m1b.setData(cap.t * 1e3, cap.data[FW.ES_B])
@@ -1422,10 +1436,22 @@ class MainWindow(QtWidgets.QMainWindow):
             self._show_speed_gains(gw)
             if ep:
                 self._show_est_params(ep)
+            self._bw_from_measurement(res)
             self.append_log("motor identification finished (current / speed PI and estimator in the target are now "
                             "set up for the measured motor; values shown on the other tabs)")
         cog_rpm, cog_t = (self.m_cog_rpm.value() or None), self.m_cog_time.value()
         self.run_job(work, done)
+
+    def _bw_from_measurement(self, m: MotorMeasurement):
+        """Raise the current-loop bandwidth target to what the measured winding needs (as the measurement and the
+        turnkey run do), so a later auto-tune on the current-loop tab does not slow the loop down again."""
+        if not (math.isfinite(m.r_phase) and math.isfinite(m.ld) and math.isfinite(m.lq)):
+            return
+        bw = run_bandwidth(m.r_phase, 0.5 * (m.ld + m.lq))
+        if bw > self.bw_spin.value() + 1.0:
+            self.append_log(f"current-loop bandwidth target raised from {self.bw_spin.value():.0f} to {bw:.0f} Hz "
+                            f"(winding corner R/L of the measured motor)")
+            self.bw_spin.setValue(min(math.ceil(bw / 25.0) * 25.0, self.bw_spin.maximum()))
 
     def _show_cogging(self, c):
         """curves of an identification / comparison result"""
@@ -1531,7 +1557,7 @@ class MainWindow(QtWidgets.QMainWindow):
                              inertia=mx.j, tf=mx.tf, b=mx.b)
         self._show_measurement(m)
         self.append_log(f"motorBench motor '{mx.handle}' loaded from {path}: Rs {mx.rs:.4g} ohm, Ld / Lq {mx.ld * 1e6:.4g} / "
-                        f"{mx.lq * 1e6:.4g} uH, flux {mx.flux_e * 1e3:.4g} mV*s, J {mx.j:.3g} kg*m^2; motor data set from the "
+                        f"{mx.lq * 1e6:.4g} uH, flux {mx.flux_e * 1e3:.4g} mV*s ({ke_text(mx.flux_e, self.pp.value())}), J {mx.j:.3g} kg*m^2; motor data set from the "
                         f"nameplate. 'Apply to the other tabs' copies the values to the controller / estimator tabs")
         for n in mx.notes:
             self.append_log(f"   {n}")
@@ -1832,6 +1858,12 @@ class MainWindow(QtWidgets.QMainWindow):
             b = f"{before[key] * scale:.{dig}f}" if key in before else "-"
             a = f"{after[key] * scale:.{dig}f}" if key in after else "-"
             rows.append((label, b, a, unit, key in before and key in after and abs(after[key] - before[key]) > 1e-12 * max(1, abs(before[key]))))
+            if key == "est_flux":
+                pp = self.pp.value()
+                for k_i, name in ((0, "line-to-line peak"), (1, "line-to-line RMS")):
+                    b = f"{ke_v_per_krpm(before[key], pp)[k_i]:.3f}" if key in before else "-"
+                    a = f"{ke_v_per_krpm(after[key], pp)[k_i]:.3f}" if key in after else "-"
+                    rows.append((f"Estimator: BEMF constant, {name}", b, a, "V/krpm", rows[-1][4]))
         if m is not None:
             for label, val, unit, _ in m.rows():
                 rows.append((f"Measured: {label}", "", val, unit, False))
@@ -1889,6 +1921,9 @@ class MainWindow(QtWidgets.QMainWindow):
             m = res.measurement
             if "measure" in stages:
                 self._show_measurement(m)
+                self._bw_from_measurement(m)
+                if m.config:                       # motor setup (startup, estimator thresholds) for the export
+                    self.motor_cfg = dict(m.config)
                 if math.isfinite(m.r_phase):
                     self.r_spin.setValue(m.r_phase)
                 if math.isfinite(m.ld) and math.isfinite(m.lq):
@@ -1968,6 +2003,7 @@ class MainWindow(QtWidgets.QMainWindow):
         gl.addWidget(QtWidgets.QLabel("Speed filter pole"), r + 1, 0)
         gl.addWidget(self.e_kvel, r + 1, 1)
         self.e_flux.valueChanged.connect(self._est_changed)
+        self.pp.valueChanged.connect(self._est_changed)
         self.e_status = QtWidgets.QLabel("")
         self.e_status.setWordWrap(True)
         gl.addWidget(self.e_status, r + 2, 0, 1, 4)
@@ -2172,6 +2208,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.x_build_btn = QtWidgets.QPushButton("Build generated project")
         self.x_open_btn = QtWidgets.QPushButton("Open folder")
         self.x_csv_btn = QtWidgets.QPushButton("Save table (CSV)...")
+        self.x_reset_edit_btn = QtWidgets.QPushButton("Reset edited values")
+        self.x_reset_edit_btn.setToolTip("Back to the identified / tuned values for every value changed by hand in the table")
+        self.x_reset_edit_btn.clicked.connect(self._export_reset_edits)
+        gl.addWidget(self.x_reset_edit_btn, 3, 0)
         gl.addWidget(self.x_refresh_btn, 0, 0)
         gl.addWidget(self.x_csv_btn, 0, 1)
         gl.addWidget(self.x_saveset_btn, 1, 0)
@@ -2193,7 +2233,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.x_table.setColumnWidth(1, 110)
         self.x_table.setColumnWidth(2, 130)
         self.x_table.setColumnWidth(3, 130)
-        self.x_table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+        self.x_table.setEditTriggers(QtWidgets.QAbstractItemView.DoubleClicked | QtWidgets.QAbstractItemView.EditKeyPressed
+                                     | QtWidgets.QAbstractItemView.AnyKeyPressed)
+        self.x_table.setToolTip("Double-click a value to change it by hand, in the unit shown. Edited values are marked in "
+                                "the Source column and go into the generated project and the saved parameter set.")
+        self.x_overrides: dict = {}                       # macro -> value edited by hand (firmware unit)
+        self.x_table.itemChanged.connect(self._export_item_edited)
         self.x_table.verticalHeader().setVisible(False)
         self.x_table.verticalHeader().setDefaultSectionSize(24)
         self.x_table.setStyleSheet("font-size:12px")
@@ -2208,9 +2253,53 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.currentChanged.connect(lambda i: self._export_refresh() if self.tabs.widget(i) is page else None)
         self._export_refresh()
 
-    def export_rows(self) -> list:
+    def export_rows(self, edited: bool = True) -> list:
         """(parameter, value, unit, source, macro, number) for every identified / tuned parameter.
-        number is the value written into the firmware (None: informational only)."""
+        number is the value written into the firmware (None: informational only).  With edited, the values changed by
+        hand in the table replace the identified / tuned ones."""
+        rows = self._export_base_rows()
+        return self._apply_export_edits(rows) if edited else rows
+
+    # display unit of a table value -> firmware unit of the macro (number = shown value x scale)
+    X_SCALE = {"MCF_LD": 1e-6, "MCF_LQ": 1e-6, "MCF_L0": 1e-6}
+
+    def _export_scale(self, macro: str) -> float:
+        if macro in self.X_SCALE:
+            return self.X_SCALE[macro]
+        for name, fac, _d in fw_source.MOT_MACROS.values():
+            if name == macro:
+                return fac
+        return 1.0
+
+    @staticmethod
+    def _export_editable(row) -> bool:
+        num = row[5]
+        return isinstance(num, (int, float)) and not isinstance(num, bool) and row[4] != "MCF_FAULT_I_PEAK"
+
+    def _apply_export_edits(self, rows: list) -> list:
+        ov = getattr(self, "x_overrides", None) or {}
+        if not ov:
+            return rows
+        out = []
+        for row in rows:
+            name, val, unit, src, macro, num = row
+            if macro in ov and self._export_editable(row):
+                new = ov[macro]
+                row = (name, f"{new / self._export_scale(macro):.6g}", unit, f"edited (was {val})", macro, new)
+            out.append(row)
+        if "MCF_KE_MECH" in ov:                     # derived displays follow an edited Ke
+            pp = ov.get("MCF_POLE_PAIRS", float(self.pp.value()))
+            flux = ov["MCF_KE_MECH"] / pp
+            ll, rms, ph = ke_v_per_krpm(flux, pp)
+            for i, row in enumerate(out):
+                if row[0].startswith("Flux linkage"):
+                    out[i] = (row[0], f"{flux * 1e3:.4f}", row[2], "from the edited Ke", row[4], row[5])
+                elif row[0] == "BEMF constant, line-to-line peak":
+                    out[i] = (row[0], f"{ll:.3f}", row[2], f"RMS {rms:.3f} V/krpm, phase peak {ph:.3f} V/krpm (edited Ke)",
+                              row[4], row[5])
+        return out
+
+    def _export_base_rows(self) -> list:
         m = self.meas
 
         def src(a, measured):
@@ -2227,6 +2316,9 @@ class MainWindow(QtWidgets.QMainWindow):
                  src(self.e_flux.value() * 1e-3, m.flux_e), "(derived, see Ke)", None),
                 ("BEMF constant Ke (mechanical)", f"{self.e_flux.value() * 1e-3 * pp:.5f}", "V/(rad/s)", "= flux x pole pairs",
                  "MCF_KE_MECH", self.e_flux.value() * 1e-3 * pp),
+                ("BEMF constant, line-to-line peak", f"{ke_v_per_krpm(self.e_flux.value() * 1e-3, pp)[0]:.3f}", "V/krpm",
+                 f"RMS {ke_v_per_krpm(self.e_flux.value() * 1e-3, pp)[1]:.3f} V/krpm, phase peak "
+                 f"{ke_v_per_krpm(self.e_flux.value() * 1e-3, pp)[2]:.3f} V/krpm", "(derived, see Ke)", None),
                 ("Overcurrent trip, phase peak (software + CMP3)", f"{self.x_oc.value():.1f}", "A", "board maximum 22 A" if self.x_oc.value() >= 21.95 else "entered",
                  "MCF_FAULT_I_PEAK", self.x_oc.value()),
                 ("Current PI d: Kp", f"{self.kp['d'].value():.4f}", "V/A", "tuned", "MCF_KP_ID", self.kp["d"].value()),
@@ -2252,10 +2344,60 @@ class MainWindow(QtWidgets.QMainWindow):
                          f"dominant harmonic {h}", "MCF_COG_TABLE", c.table()))
         cfg = getattr(self, "motor_cfg", None) or {}
         for k, val in cfg.items():
-            if k in fw_source.MOT_MACROS and k != "polePairs":
+            if k in fw_source.MOT_MACROS and k not in ("polePairs",) + self.RUN_LIMIT_KEYS:
                 name, fac, desc = fw_source.MOT_MACROS[k]
                 rows.append((f"Setup: {desc}", f"{val:.5g}", "", "measured motor", name, val * fac))
+        rows += self.run_limit_rows()
         return rows
+
+    # the measurement sets these to its test envelope (75 % back-EMF, 1 kHz electrical, abort current); the generated
+    # project runs the motor in its application, so they follow the nameplate instead
+    RUN_LIMIT_KEYS = ("speedMaxRpm", "overspeedRpm", "iqMax")
+    OVERSPEED_RATIO = 1.3
+
+    def run_limits(self) -> dict:
+        """Run-time limits for the generated project: rated speed / current from the motor data, the |idq| fault above
+        the current limit and below the overcurrent trip, plus the no-load speed the rated voltage allows.
+        *_base: from the motor data; the others include values edited by hand (dependent limits follow them)."""
+        ov = getattr(self, "x_overrides", None) or {}
+        pp = ov.get("MCF_POLE_PAIRS", float(self.pp.value()))
+        oc = self.x_oc.value()
+        n0, iq0 = self.n_rated.value(), min(self.i_rated.value(), 0.9 * oc)
+        n, iq = ov.get("MCF_SPEED_MAX_RPM", n0), ov.get("MCF_IQ_MAX", iq0)
+        flux = ov["MCF_KE_MECH"] / pp if "MCF_KE_MECH" in ov else self.e_flux.value() * 1e-3
+        n_v = VLIM_PER_VDC * self.v_rated.value() / flux / (MCF_RPM_TO_RADS * pp) if flux > 0 else float("inf")
+        return dict(speed_max_base=n0, iq_max_base=iq0, speed_max=n, overspeed=self.OVERSPEED_RATIO * n, iq_max=iq,
+                    i_mag=min(oc, max(1.2 * iq, iq + 0.5)), n_noload=n_v)
+
+    def run_limit_rows(self) -> list:
+        lim = self.run_limits()
+        hint = (f"rated speed; no-load speed at {self.v_rated.value():.1f} V is {lim['n_noload']:.0f} rpm"
+                if math.isfinite(lim["n_noload"]) else "rated speed")
+        return [("Run: maximum speed (pot full scale / remote limit)", f"{lim['speed_max_base']:.0f}", "rpm", hint,
+                 "MCF_SPEED_MAX_RPM", lim["speed_max_base"]),
+                ("Run: overspeed fault", f"{lim['overspeed']:.0f}", "rpm", f"{self.OVERSPEED_RATIO:.1f} x maximum speed",
+                 "MCF_FAULT_OVERSPEED_RPM", lim["overspeed"]),
+                ("Run: speed-PI current limit", f"{lim['iq_max_base']:.2f}", "A",
+                 "rated current" if lim["iq_max_base"] >= self.i_rated.value() - 1e-9 else "90 % of the overcurrent trip",
+                 "MCF_IQ_MAX", lim["iq_max_base"]),
+                ("Run: |idq| fault (10 ms)", f"{lim['i_mag']:.2f}", "A", "above the current limit, at most the overcurrent trip",
+                 "MCF_FAULT_I_MAG", lim["i_mag"])]
+
+    def export_warnings(self) -> list:
+        """Plausibility of what the generated project will do with the motor (shown before generating)."""
+        w = []
+        lim = self.run_limits()
+        if not (getattr(self, "motor_cfg", None) or {}):
+            w.append("no motor setup from a measurement in this session: startup (I-f current, handover speed) and estimator "
+                     "thresholds come from the source project's mcf_config.h - run the motor identification (or turnkey) first")
+        if math.isfinite(lim["n_noload"]) and lim["speed_max"] > lim["n_noload"]:
+            w.append(f"maximum speed {lim['speed_max']:.0f} rpm is above the no-load speed {lim['n_noload']:.0f} rpm the rated "
+                     f"voltage {self.v_rated.value():.1f} V allows (back-EMF = voltage limit, no field weakening): the motor "
+                     f"stops accelerating where the voltage runs out")
+        if self.i_rated.value() > 0.9 * self.x_oc.value() and "MCF_IQ_MAX" not in (getattr(self, "x_overrides", None) or {}):
+            w.append(f"speed-PI current limit set to {lim['iq_max']:.1f} A (90 % of the overcurrent trip "
+                     f"{self.x_oc.value():.1f} A) instead of the rated {self.i_rated.value():.1f} A")
+        return w
 
     def _export_slots(self, *_):
         n = self.x_nmot.value()
@@ -2318,10 +2460,21 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _export_refresh(self, *_):
         rows = self.export_rows()
+        self.x_rows_shown = rows
+        self.x_table.blockSignals(True)
         self.x_table.setRowCount(len(rows))
-        for r, (name, val, unit, source, macro, num) in enumerate(rows):
+        for r, row in enumerate(rows):
+            name, val, unit, source, macro, num = row
+            editable = self._export_editable(row)
             for c, text in enumerate((name, val, unit, source, macro)):
                 it = QtWidgets.QTableWidgetItem(text)
+                flags = it.flags() & ~QtCore.Qt.ItemIsEditable
+                if c == 1 and editable:
+                    flags |= QtCore.Qt.ItemIsEditable
+                    it.setToolTip("double-click to change (unit: " + (unit or "-") + ")")
+                elif c == 1 and macro == "MCF_FAULT_I_PEAK":
+                    it.setToolTip("set with 'Overcurrent trip' above")
+                it.setFlags(flags)
                 if c == 1:
                     ft = it.font()
                     ft.setBold(True)
@@ -2331,7 +2484,60 @@ class MainWindow(QtWidgets.QMainWindow):
                     it.setForeground(QtGui.QBrush(QtGui.QColor(150, 150, 150)))
                 if c == 3 and source == "measured":
                     it.setForeground(QtGui.QBrush(QtGui.QColor(120, 220, 120)))
+                if source.startswith("edited") and c in (1, 3):
+                    it.setForeground(QtGui.QBrush(QtGui.QColor(240, 190, 90)))
                 self.x_table.setItem(r, c, it)
+        self.x_table.blockSignals(False)
+        if hasattr(self, "x_reset_edit_btn"):
+            self.x_reset_edit_btn.setEnabled(bool(self.x_overrides))
+
+    def set_export_value(self, macro: str, shown: float) -> str:
+        """Change one firmware value by hand (in the unit shown in the table). Returns '' or the reason it was refused."""
+        base = {r[4]: r for r in self.export_rows(edited=False)}
+        if macro not in base or not self._export_editable(base[macro]):
+            return f"{macro} cannot be edited here"
+        if not math.isfinite(shown):
+            return "not a number"
+        num = shown * self._export_scale(macro)
+        trial = dict(self.x_overrides)
+        if abs(num - base[macro][5]) <= 1e-9 * max(abs(base[macro][5]), 1e-12):
+            trial.pop(macro, None)                          # back to the identified / tuned value
+        else:
+            trial[macro] = num
+        old = self.x_overrides
+        self.x_overrides = trial
+        try:
+            macros, _t = self._export_macros()
+            fw_export.check_updates(dict(macros, MCF_FAULT_I_PEAK=self.x_oc.value()))
+        except ValueError as exc:
+            self.x_overrides = old
+            return str(exc)
+        self.append_log(f"export: {macro} = {num:.6g}" +
+                        (" (edited by hand)" if macro in trial else " (back to the identified / tuned value)"))
+        return ""
+
+    def _export_item_edited(self, it):
+        if it.column() != 1:
+            return
+        rows = getattr(self, "x_rows_shown", None) or []
+        if it.row() >= len(rows):
+            return
+        macro = rows[it.row()][4]
+        try:
+            v = float(it.text().strip().replace(",", "."))
+        except ValueError:
+            v = float("nan")
+        err = self.set_export_value(macro, v)
+        QtCore.QTimer.singleShot(0, self._export_refresh)        # not inside the item's own signal
+        if err:
+            self.append_log(f"export: {macro} not changed - {err}")
+            QtWidgets.QMessageBox.warning(self, "Parameter", f"{macro}: {err}")
+
+    def _export_reset_edits(self):
+        if self.x_overrides:
+            self.append_log("export: values edited by hand reset (" + ", ".join(self.x_overrides) + ")")
+        self.x_overrides = {}
+        self._export_refresh()
 
     def _export_browse(self):
         d = QtWidgets.QFileDialog.getExistingDirectory(self, "Output directory", self.x_dir.text() or HERE)
@@ -2371,6 +2577,9 @@ class MainWindow(QtWidgets.QMainWindow):
         updates, table = self._export_macros()
         more = self._export_more_motors(updates, table)
         m1name = self.x_m1name.text().strip() or "motor 1"
+        pre_warn = self.export_warnings()
+        for w in pre_warn:
+            self.append_log(f"firmware export: {w}")
         proj = self._export_project_dir()
         overwrite = False
         if os.path.isdir(proj) and os.listdir(proj):
@@ -2404,7 +2613,7 @@ class MainWindow(QtWidgets.QMainWindow):
                         if res.motors > 1 else "1 motor (bound to the board)"),
                      "makefiles generated, ready to build" if res.makefiles_generated
                      else "open the project in MPLAB X (it creates the makefiles)"]
-            lines += [f"<span style='color:#e9a'>{n}</span>" for n in res.notes]
+            lines += [f"<span style='color:#e9a'>{n}</span>" for n in list(pre_warn) + list(res.notes)]
             self.x_status.setText("<br>".join(lines))
             self.append_log(f"firmware project exported: {res.project_dir}")
         job.done.connect(finished)
@@ -2441,7 +2650,8 @@ class MainWindow(QtWidgets.QMainWindow):
         job.start()
 
     def _est_changed(self, *_):
-        self.e_ke.setText(f"Ke = {self.e_flux.value() * 1e-3 * self.pp.value():.5f} V/(rad/s mech)")
+        flux, pp = self.e_flux.value() * 1e-3, self.pp.value()
+        self.e_ke.setText(f"Ke = {flux * pp:.5f} V/(rad/s mech) = {ke_text(flux, pp)}")
 
     def _update_est_derived(self, *_):
         if self.e_base_auto.isChecked():
@@ -2518,7 +2728,9 @@ class MainWindow(QtWidgets.QMainWindow):
             flux_p = res.params["flux"] if res.params else float("nan")
             rows.append(f"true speed <b>{abs(d.omega_true) * conv:.0f} rpm</b> &nbsp; estimate {abs(d.omega_est) * conv:.0f} rpm "
                         f"&nbsp; back-EMF <b>{d.emf_amp:.2f} V</b> &nbsp; flux = <b>{d.flux_suggest * 1e3:.3f} mV*s</b> "
-                        f"(parameter {flux_p * 1e3:.3f}) &nbsp; Ke = {d.flux_suggest * self.pp.value():.5f} V/(rad/s mech)")
+                        f"(parameter {flux_p * 1e3:.3f}) &nbsp; Ke = {d.flux_suggest * self.pp.value():.5f} V/(rad/s mech) "
+                        f"= <b>{ke_v_per_krpm(d.flux_suggest, self.pp.value())[0]:.3f} V/krpm</b> (line-to-line peak), "
+                        f"RMS {ke_v_per_krpm(d.flux_suggest, self.pp.value())[1]:.3f} V/krpm")
             rows.append(f"PLL angle error: mean <b>{d.angle_mean_deg:+.2f} deg</b>, rms {d.angle_rms_deg:.2f} deg &nbsp; "
                         f"speed noise {d.noise_rpm:.1f} rpm, ripple at the electrical frequency {d.ripple_rpm_1x:.1f} rpm")
             rows.append(f"DC component of the measured currents: i_alpha {d.dc_alpha_a * 1e3:+.0f} mA, "

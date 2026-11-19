@@ -1,0 +1,11 @@
+entering speed test: motor runs at 1200 rpm, step +-40 rad/s el (+-96 rpm)
+[W] step 1: capture with current gains Kp=0.01410 Ki=0.2350
+[W] identified torque gain a = 7854 (rad/s el)/s per A, friction b = 1.32 1/s, delay 2.3 ms  (J ~ 2.84e-05 kg*m^2 for lambda_e = 9.282 mV*s, estimator parameter)
+[W] iteration 1: BW 15.0 Hz -> Kp=0.01200 A/(rad/s), Ki=0.1885 A/(rad/s)/s; predicted overshoot 11.4 %, settle 87 ms
+[W]   rise 13.6 ms, overshoot 12.1 %, settle 85 ms, error -1.9 % (rise includes the speed-reference slew limit)
+[W] result: Kp=0.01200 A/(rad/s), Ki=0.1885 A/(rad/s)/s
+leaving test, back to safe state
+
+identified a=7836 (true 7424), b=1.29 (true 1.53)
+gains Kp=0.01200 Ki=0.1885; measured overshoot 12.1% settle 85 ms err -1.9%
+PASS

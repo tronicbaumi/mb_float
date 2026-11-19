@@ -149,7 +149,7 @@ Common rules on all tabs:
 |---|---|---|---|
 | 1 | **Motor parameter measurement** | R, Ld, Lq (current steps, rotor locked), BEMF constant (3 speeds), friction and damping (5 speeds), inertia (speed steps) | held, then spinning 1000-2000 rpm |
 | 2 | **Estimator model from the measurement** | measured Rs, L0 = (Ld+Lq)/2 and flux linkage are written to the estimator | stopped |
-| 3 | **Current controller (Id + Iq)** | auto-tune of both current PIs (identify, design, verify, lower the bandwidth until the overshoot target is met) | held (rotor locked) |
+| 3 | **Current controller (Id + Iq)** | auto-tune of both current PIs (identify, design, verify, lower the bandwidth until the overshoot target is met); the target is raised to what the measured winding needs (up to 1 kHz for a low-resistance winding, logged) | held (rotor locked) |
 | 4 | **Speed controller** | auto-tune of the speed PI with speed steps around the test speed | spinning |
 | 5 | **Sensorless estimator** | flux linkage calibration at three speeds, then a scan of the PLL filter poles; the best set is written | spinning |
 
@@ -282,7 +282,7 @@ The rise time includes the speed-reference slew limit of the firmware.
 | **Capture diagnostics** | true speed (from the back-EMF rotation), estimated speed, back-EMF amplitude, flux, PLL angle error, speed noise and ripple, DC part of the currents |
 | **Live diagnostics** | repeats the diagnostics; parameter edits are written immediately |
 | **Calibrate flux linkage** | flux from three speeds, written in small steps, then verified |
-| **Auto-tune PLL filters** | scales both filter poles together (x0.5 ... x2), judges angle error and speed noise during speed steps, writes the best |
+| **Auto-tune PLL filters** | scales both filter poles together (x0.5 ... x2), judges angle error and speed noise during speed steps, writes the best; the speed filter pole stays at least 4 x the speed-loop crossover |
 
 A wrong flux parameter shows up as a static PLL angle error of about `(flux_param / flux_true - 1)` rad, not as a speed
 error - the metrics line says when a calibration is recommended. Writing needs firmware with run-time estimator
@@ -306,7 +306,33 @@ The self-commissioning project (`mb_float.X`) is never modified by the GUI.
 
 The last tab (after *Sensorless estimator*) lists every identified and tuned parameter (Rs, Ld, Lq, L0, flux linkage / Ke, the
 three PI controllers, the estimator filter poles, pole pairs, rated current; inertia, friction and damping for information) with
-its source (*measured* when it equals the Motor identification result) and the firmware macro it is written to.
+its source (*measured* when it equals the Motor identification result) and the firmware macro it is written to. The BEMF
+constant is listed as flux linkage, as `Ke` in V/(rad/s) and in **V/krpm** (line-to-line peak, line-to-line RMS and phase peak); the
+estimator tab and the turnkey before / after table show V/krpm as well.
+
+**Changing values by hand**: double-click a value in the table (every row that is written into the firmware) and type the new
+value in the unit shown (inductances in uH, the startup ramp in A/s ...). The row turns orange and its source shows
+`edited (was ...)`; dependent values follow (overspeed fault = 1.3 x an edited maximum speed, |idq| fault from an edited current
+limit, flux linkage and V/krpm from an edited Ke). Each edit is checked like the export itself (finite, positive where required,
+|idq| fault between current limit and overcurrent trip, overspeed above maximum speed) and refused with a message otherwise.
+Typing the original value back, or **Reset edited values**, returns to the identified / tuned values. Edited values go into the
+generated project, the saved parameter set and the CSV; they stay until reset (also when a new measurement changes the others),
+but are not kept after the GUI is closed. The overcurrent trip is set with its own field above the table.
+
+**Run-time limits** (rows *Run: ...*): the measurement limits the motor to its test envelope (back-EMF at most 75 % of the voltage
+limit, 1 kHz electrical, the abort current); the generated project instead runs the motor in its application, so
+
+| macro | value |
+|---|---|
+| `MCF_SPEED_MAX_RPM` | the **rated speed** of the motor data - full scale of the pot and limit of the X2Cscope speed command |
+| `MCF_FAULT_OVERSPEED_RPM` | 1.3 x the rated speed |
+| `MCF_IQ_MAX` | the **rated current** (at most 90 % of the overcurrent trip) |
+| `MCF_FAULT_I_MAG` | 1.2 x that current (at least +0.5 A), at most the overcurrent trip - instead of the fixed 11 A of `mcf_config.h` |
+
+Before generating, the GUI warns if the rated speed is above the no-load speed the rated voltage allows (back-EMF = voltage
+limit; the firmware has no field weakening, the motor simply stops accelerating there) and if there is no measured motor setup
+in the session (the startup and estimator thresholds would then be the ones of the source project's `mcf_config.h`, made for the
+ACT57 motor: run the identification or the turnkey tuning first - both provide the setup).
 
 **Generate MPLAB X project** creates `<output directory>\<name>.X`: a standalone project for dsPIC33AK128MC106 / MCLV-48V-300W with
 X2Cscope and **without** the test harness. Compared with `mb_float.X` the production firmware has no harness code or test states,
@@ -391,7 +417,7 @@ the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of
 | `installer/` | `build_installer.py` (setup exe with IExpress), `install.ps1`, `uninstall.ps1` |
 | `motor_xml.py` | reading and writing motorBench motor files (`<pmsm>` format 2.15) |
 | `pi_tuner_settings.json` | saved GUI settings |
-| `hw_check.py` | command-line checks on the board (`guard`, `capture d`, `autotune dq 400`, `ident rl,bemf,inertia,friction port=COM3 i=8 n=6000 pp=7`) |
+| `hw_check.py` | command-line checks on the board (`guard`, `capture d`, `autotune dq 400`, `ident rl,bemf,inertia,friction port=COM3 i=8 n=6000 pp=7`, `sweep 1500,3000,4500,5500` = closed-loop run held at each speed: speed estimate, angle error, current tracking, voltage margin) |
 | `make_doc_screenshots.py` | regenerates the screenshots in `docs/img/` from a simulator run |
 | `test_*.py`, `check_visibility.py` | tests (simulator, headless) |
 
@@ -409,6 +435,7 @@ python test_motor_xml.py                         # motorBench motor files: every
 python check_visibility.py 1480 900              # every control visible and not truncated on every tab
 python test_gui_hw.py / test_gui_hw_speed.py   # the same on the board (motor runs!)
 python test_gui_hw_ident.py COM3 all i=8 n=6000 pp=7 v=24   # complete motor identification on the board from the GUI
+python test_gui_hw_turnkey.py COM3 i=8 n=6000 pp=7 v=24     # turnkey run on the board, then closed-loop checks on every tab
 ```
 
 ---
@@ -633,7 +660,9 @@ Tools for the PLL back-EMF estimator (`mcf.est.*`, parameters `mcf.estPar.*`).
 * **Calibrate flux linkage**: three speeds, mean flux, ramped write (<= 4 % per step), verification. A flux error shows up as a
   static angle error of about `(flux_param / flux_true - 1)` rad, not as a speed error (the PLL locks to the true speed).
 * **Auto-tune PLL filters**: both filter poles are scaled together (x0.5 ... x2); each candidate is judged during speed steps by
-  steady angle error, dynamic angle-error peak and speed noise; the best one is written.
+  steady angle error, dynamic angle-error peak and speed noise; the best one is written. The speed filter pole is kept at
+  least 4 x the speed-loop crossover: the filtered speed is the speed-loop feedback, and its noise always looks lower with
+  lower poles, so without the bound the scan trades speed-loop phase margin for a quieter reading.
 * **Rs / L0** can be taken from the current-loop tab; all parameters can be edited live while the diagnostics repeat.
 * The run-time parameters exist only in firmware built after this feature (`mcf.estPar.magic == 0xE57A`); with older firmware
   the tab measures but refuses to write (the struct sits at the end of `MCF_DATA`, so older flashes stay compatible with the ELF).

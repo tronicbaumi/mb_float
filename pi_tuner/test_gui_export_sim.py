@@ -36,7 +36,7 @@ ok = (i_exp == i_est + 1)
 print("tabs:", names, "| export tab right after estimator:", ok)
 
 # parameters as if identified / tuned
-win.pp.setValue(4); win.i_rated.setValue(9.01)
+win.pp.setValue(4); win.i_rated.setValue(9.01); win.n_rated.setValue(5000); win.v_rated.setValue(24.0)
 win.e_rs.setValue(0.2312); win.ld_spin.setValue(98.0); win.lq_spin.setValue(131.0); win.e_l0.setValue(114.5)
 win.e_flux.setValue(9.21); win.kp["d"].setValue(0.2711); win.ki["d"].setValue(612.5)
 win.e_kesdq.setValue(700.0); win.e_kvel.setValue(430.0)
@@ -47,6 +47,9 @@ print("rows:", len(rows), "| table rows:", win.x_table.rowCount())
 ok &= win.x_table.rowCount() == len(rows) >= 16
 srcs = {r[0]: r[3] for r in rows}
 ok &= srcs["Stator resistance Rs (line-neutral)"] == "measured" and srcs["Current PI d: Kp"] == "tuned"
+vals = {r[0]: r[1] for r in rows}
+ok &= vals["BEMF constant, line-to-line peak"] == f"{9.21e-3 * 4 * 3 ** 0.5 * 2 * 3.141592653589793 / 60 * 1000:.3f}"   # V/krpm
+print("V/krpm:", vals["BEMF constant, line-to-line peak"], "| warnings:", win.export_warnings())
 
 win.x_dir.setText(tmp); win.x_name.setText("foc_gui_test")
 win.x_gen_btn.click(); wait_for(win.x_gen_btn)
@@ -54,7 +57,9 @@ proj = os.path.join(tmp, "foc_gui_test.X")
 print(win.x_status.text().replace("<br>", " | "))
 cfg = fs.FirmwareSource(os.path.join(proj, "mcf", "mcf_config_m1.h"))
 chk = {"MCF_RS": 0.2312, "MCF_LD": 98e-6, "MCF_LQ": 131e-6, "MCF_L0": 114.5e-6, "MCF_KE_MECH": 9.21e-3 * 4, "MCF_KP_ID": 0.2711,
-       "MCF_KI_ID": 612.5, "MCF_PLL_KFILT_ESDQ": 700.0, "MCF_PLL_KFILT_VEL": 430.0, "MCF_POLE_PAIRS": 4.0}
+       "MCF_KI_ID": 612.5, "MCF_PLL_KFILT_ESDQ": 700.0, "MCF_PLL_KFILT_VEL": 430.0, "MCF_POLE_PAIRS": 4.0,
+       # run-time limits follow the nameplate (rated speed / current), not the measurement's test envelope
+       "MCF_SPEED_MAX_RPM": 5000.0, "MCF_FAULT_OVERSPEED_RPM": 6500.0, "MCF_IQ_MAX": 9.01, "MCF_FAULT_I_MAG": 1.2 * 9.01}
 for k, v in chk.items():
     got = cfg.value(k)
     good = got is not None and abs(got - v) <= 1e-5 * max(abs(v), 1e-9) + 1e-12
@@ -112,6 +117,48 @@ if fx.find_make() and fx.find_prj_makefiles_generator():
     win.x_build_btn.click(); wait_for(win.x_build_btn, 600)
     print(win.x_status.text().replace("<br>", " | ")[:300])
     ok &= "build OK" in win.x_status.text() and os.path.exists(os.path.join(pm, "dist", "default", "production", "foc_gui_multi.X.production.hex"))
+# ---- values changed by hand in the table (motor 1 only)
+win.x_nmot.setValue(1); win.tabs.setCurrentIndex(i_exp); drain(0.3)
+
+
+def row_of(macro):
+    return next(r for r in range(win.x_table.rowCount()) if win.x_table.item(r, 4).text() == macro)
+
+
+def edit_cell(macro, text):                 # as the user does: type into the value cell
+    it = win.x_table.item(row_of(macro), 1)
+    ok_flag = bool(it.flags() & g.QtCore.Qt.ItemIsEditable)
+    it.setText(text); drain(0.2)
+    return ok_flag
+
+
+ed = True
+ed &= edit_cell("MCF_KP_ID", "0.3125")
+ed &= edit_cell("MCF_LD", "101.5")                                 # shown in uH, written in H
+ed &= edit_cell("MCF_SPEED_MAX_RPM", "4200")
+ed &= edit_cell("MCF_IQ_MAX", "7.5")
+ed &= not bool(win.x_table.item(row_of("MCF_FAULT_I_PEAK"), 1).flags() & g.QtCore.Qt.ItemIsEditable)
+mac, _ = win._export_macros()
+ed &= abs(mac["MCF_KP_ID"] - 0.3125) < 1e-12 and abs(mac["MCF_LD"] - 101.5e-6) < 1e-15
+ed &= abs(mac["MCF_FAULT_OVERSPEED_RPM"] - 1.3 * 4200) < 1e-9 and abs(mac["MCF_FAULT_I_MAG"] - 9.0) < 1e-9   # dependents follow
+ed &= win.x_table.item(row_of("MCF_KP_ID"), 3).text().startswith("edited")
+ed &= edit_cell("MCF_KE_MECH", f"{9.0e-3 * 4:.6g}")
+ed &= win.x_table.item(row_of("(derived, see Ke)"), 1).text() == "9.0000"       # flux display follows Ke
+before = dict(win.x_overrides)
+ed &= win.set_export_value("MCF_IQ_MAX", 30.0) != "" and win.x_overrides == before   # |idq| fault would be below: refused
+ed &= win.set_export_value("MCF_KP_IQ", float("nan")) != ""
+edit_cell("MCF_KP_ID", win.x_table.item(row_of("MCF_KP_ID"), 3).text().split("was ")[1].rstrip(")"))   # typed back
+ed &= "MCF_KP_ID" not in win.x_overrides
+print("edits:", {k: round(v, 9) for k, v in win.x_overrides.items()}, "| ok:", ed)
+win.x_name.setText("foc_gui_edit"); win.x_gen_btn.click(); wait_for(win.x_gen_btn)
+ce = fs.FirmwareSource(os.path.join(tmp, "foc_gui_edit.X", "mcf", "mcf_config_m1.h"))
+ed &= abs(ce.value("MCF_LD") - 101.5e-6) < 1e-12 and abs(ce.value("MCF_SPEED_MAX_RPM") - 4200) < 1e-6
+ed &= abs(ce.value("MCF_IQ_MAX") - 7.5) < 1e-6 and abs(ce.value("MCF_FAULT_I_MAG") - 9.0) < 1e-6
+ed &= abs(ce.value("MCF_KP_ID") - 0.2711) < 1e-9
+win.x_reset_edit_btn.click(); drain(0.2)
+ed &= not win.x_overrides and not win.x_reset_edit_btn.isEnabled()
+print("manual edits in the export table:", ed)
+ok &= ed
 if OUT:
     win.grab().save(OUT)
 win.close(); shutil.rmtree(tmp, ignore_errors=True)

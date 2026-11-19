@@ -1,0 +1,22 @@
+entering speed test: motor runs at 300 rpm, step +-40 rad/s el (+-96 rpm)
+[M] cogging at 300 rpm: disturbance (2 s) ...
+[M] cogging: response to a test table ...
+[M] cogging pass 1: speed ripple at the harmonics 0.253 % of the speed (without compensation 1.529 %)
+[M] cogging pass 2: speed ripple at the harmonics 0.235 % of the speed (without compensation 1.529 %)
+[M] cogging / periodic torque: 15.14 mNm peak-to-peak, dominant harmonic 6 (6.07 mNm)
+leaving test, back to safe state
+
+   ('Cogging / periodic torque, peak-to-peak', '15.14', 'mNm', 'dominant harmonic 6 of the electrical angle (6.07 mNm), identified at 300 rpm')
+   ('Speed ripple at the harmonics, without / with compensation', '1.529', '% of speed', '0.235 % with the identified table')
+   ('Speed ripple peak-to-peak, without compensation', '7.47', 'rpm', '0.76 rpm with compensation')
+   harmonic  2: identified   0.97 mNm, true  1.00 mNm
+   harmonic  6: identified   6.07 mNm, true  6.00 mNm
+   harmonic 12: identified   1.91 mNm, true  2.00 mNm
+   peak-to-peak identified 15.14 mNm, true 14.20 mNm; table 24 values
+entering speed test: motor runs at 300 rpm, step +-40 rad/s el (+-96 rpm)
+[M] speed ripple without compensation: 1.503 % of the speed
+[M] speed ripple with compensation: 0.353 % of the speed
+[M] speed ripple peak-to-peak 7.42 rpm -> 0.98 rpm with compensation
+leaving test, back to safe state
+   comparison: speed ripple 7.42 rpm pp without, 0.98 rpm pp with compensation
+COGGING SIM TEST: PASS

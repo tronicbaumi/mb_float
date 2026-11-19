@@ -1,0 +1,47 @@
+<!--WE DO NOT RECOMMEND MANUAL EDITING OF THIS FILE. THIS IS A GENERATED FILE. EDITING THIS FILE MAY CAUSE ITS IMPORT INTO motorBench® Development Suite TO FAIL WITHOUT ANY WARNING OR NOTIFICATION.-->
+<pmsm>
+<pmsmMotorState>
+   <handle>ACT57BLF02</handle>
+   <nickname>ACT57BLF02</nickname>
+   <mfrCompanyName/>
+   <mfrMotorName>ACT57BLF02</mfrMotorName>
+   <mfrPartNumber/>
+   <mfrAdditionalInfo>measured with the PI tuner (MCLV-48V-300W) on 2026-11-19</mfrAdditionalInfo>
+   <mchpDirectPartNumber/>
+   <nameplate>
+      <namePlateRatedCurrentContinuous>8.0 A</namePlateRatedCurrentContinuous>
+      <namePlateRatedPeakCurrent>8.0 A</namePlateRatedPeakCurrent>
+      <namePlateRatedVoltage>24.0 V</namePlateRatedVoltage>
+      <namePlateBaseSpeed>314.1592653589793 rad/s</namePlateBaseSpeed>
+      <namePlateRatedSpeed>314.1592653589793 rad/s</namePlateRatedSpeed>
+   </nameplate>
+   <other>
+      <fullscaleBaseRatio>1.5 one</fullscaleBaseRatio>
+      <polePairs>4 one</polePairs>
+   </other>
+   <version>2.15</version>
+</pmsmMotorState>
+<motorParameters>
+   <Rs>
+      <active>0.22743424716427343 Ω_line_to_neutral</active>
+   </Rs>
+   <Ld>
+      <active>0.00012404281282411215 H_line_to_neutral</active>
+   </Ld>
+   <Lq>
+      <active>0.00017347960625907133 H_line_to_neutral</active>
+   </Lq>
+   <Ke>
+      <active>0.037384458819665865 V/rad/s</active>
+   </Ke>
+   <B>
+      <active>2.7542425385978465e-05 one</active>
+   </B>
+   <Tf>
+      <active>0.014305589571219787 one</active>
+   </Tf>
+   <J>
+      <active>5.520947042124498e-05 one</active>
+   </J>
+</motorParameters>
+</pmsm>

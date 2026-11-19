@@ -25,7 +25,7 @@ from __future__ import annotations
 import math
 import time
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -150,6 +150,7 @@ OM_NORMAL, OM_FORCE_CURRENT = 3, 2
 OVR_COMMUTATION = 2
 MOT_PAR_MAGIC = 0x307A
 PLL_KESDQ_DEFAULT, PLL_KVEL_DEFAULT = 731.8115, 456.543   # mcf_config.h MCF_PLL_KFILT_ESDQ / _VEL [rad/s]
+PLL_KVEL_MIN_RATIO = 4.0     # speed filter pole >= this x speed-loop crossover (the filtered speed is the loop feedback)
 VLIM_PER_VDC = 0.95 * (4666.0 - 129.0) / 5000.0 / math.sqrt(3.0)   # firmware MCF_VLIM_PER_VDC: phase-voltage limit / Vdc
 SCOPE_BYTES = 4900           # X2Cscope sample buffer of the firmware
 
@@ -269,6 +270,20 @@ def nameplate_estimate(m: MotorParams) -> Tuple[float, float]:
     """Very rough R, L guess from nameplate data: R*I_rated ~ 10 % of the phase voltage, tau = 0.5 ms."""
     r = 0.10 * (m.rated_voltage / math.sqrt(3.0)) / max(m.rated_current, 1e-3)
     return r, r * 0.5e-3
+
+
+def ke_v_per_krpm(flux_e: float, pole_pairs: float) -> Tuple[float, float, float]:
+    """BEMF constant from the flux linkage [V*s/rad el]: (line-to-line peak, line-to-line RMS, phase peak) in V/krpm."""
+    ph = flux_e * pole_pairs * (2.0 * math.pi / 60.0) * 1000.0
+    return math.sqrt(3.0) * ph, math.sqrt(1.5) * ph, ph
+
+
+def ke_text(flux_e: float, pole_pairs: float) -> str:
+    """'1.120 V/krpm (line-to-line peak), RMS 0.792 V/krpm' for labels and logs."""
+    if not (math.isfinite(flux_e) and flux_e > 0):
+        return "n/a V/krpm"
+    ll, rms, _ = ke_v_per_krpm(flux_e, pole_pairs)
+    return f"{ll:.3f} V/krpm (line-to-line peak), RMS {rms:.3f} V/krpm"
 
 
 def run_bandwidth(r: float, l: float) -> float:
@@ -1324,6 +1339,7 @@ class Tuner:
         self.refine = True                        # closed-loop refinement of the identification
         self._mot_par: Optional[bool] = None      # firmware has mcf.mot (checked once)
         self.flux_known: Optional[float] = None   # measured flux linkage [V*s/rad el]: caps the test speeds
+        self.speed_a: Optional[float] = None      # identified speed-loop torque gain a [(rad/s el)/s per A]
         self._flux_measuring = False              # back-EMF measurement running: no flux parameter for the limits
 
     # ---- low level -------------------------------------------------
@@ -1384,6 +1400,20 @@ class Tuner:
         if flux and flux > 0:                                  # back-EMF at most 75 % of the voltage limit
             cap = min(cap, 0.75 * self.vmax() / flux / (MCF_RPM_TO_RADS * max(m.pole_pairs, 1)))
         return float(cap)
+
+    def flux_hint(self):
+        """(flux linkage [V*s/rad el], source) for derived quantities such as J from the speed-loop gain a:
+        the measured value, else the run-time estimator parameter in the target, else the compiled-in motor."""
+        if self.flux_known and self.flux_known > 0:
+            return float(self.flux_known), "measured"
+        try:
+            if int(self.be.read(FW.EP_MAGIC)) == 0xE57A:
+                f = float(self.be.read(FW.EP_FLUX))
+                if f > 0:
+                    return f, "estimator parameter"
+        except Exception:                                      # noqa: BLE001
+            pass
+        return MCF_FLUX_E, "compiled-in default"
 
     def rpm_abort_limit(self) -> float:
         if not self.has_mot_par():
@@ -2001,6 +2031,16 @@ class SpeedTuner(Tuner):
     """Speed-loop tuning while the motor runs (sensorless closed loop, NORMAL operating mode)."""
 
     # ---- gains --------------------------------------------------------
+    def speed_crossover(self, sp: Optional[SpeedTuneParams] = None) -> float:
+        """Speed-loop crossover [rad/s]: the target bandwidth, or Kp_w * a with the identified torque gain if higher."""
+        wc = 2.0 * math.pi * (sp.bandwidth_hz if sp is not None else SpeedTuneParams().bandwidth_hz)
+        if self.speed_a:
+            try:
+                wc = max(wc, float(self.be.read(FW.KP_W)) * self.speed_a)
+            except Exception:                                  # noqa: BLE001
+                pass
+        return wc
+
     def read_speed_gains(self) -> dict:
         return dict(kp_w=self.be.read(FW.KP_W), ki_w=self.be.read(FW.KI_W))
 
@@ -2187,9 +2227,12 @@ class SpeedTuner(Tuner):
             self._leave_test()
 
     def _log_speed_ident(self, i: SpeedIdent):
-        j = i.inertia_hint(self.motor, MCF_FLUX_E)
+        if i.ok and math.isfinite(i.a) and i.a > 0:
+            self.speed_a = float(i.a)
+        flux, src = self.flux_hint()
+        j = i.inertia_hint(self.motor, flux)
         self.log(f"[W] identified torque gain a = {i.a:.0f} (rad/s el)/s per A, friction b = {i.b:.2f} 1/s, "
-                 f"delay {i.delay_s * 1e3:.1f} ms  (J ~ {j:.2e} kg*m^2 for lambda_e = {MCF_FLUX_E * 1e3:.2f} mV*s)")
+                 f"delay {i.delay_s * 1e3:.1f} ms  (J ~ {j:.2e} kg*m^2 for lambda_e = {flux * 1e3:.3f} mV*s, {src})")
 
 
 # ---------------------------------------------------------------------------
@@ -2451,6 +2494,19 @@ class EstTuner(SpeedTuner):
     def tune_pll(self, sp: SpeedTuneParams, scales=(0.5, 0.7, 1.0, 1.4, 2.0), apply: bool = True) -> EstResult:
         """Scan the two PLL filter poles together, judge by angle error (steady / dynamic) and speed noise."""
         orig = self.read_est_params()
+        wc = self.speed_crossover(sp)
+        kv_min = PLL_KVEL_MIN_RATIO * wc
+        # the scan judges the filtered speed estimate, which always looks quieter with lower poles; the same signal is
+        # the speed-loop feedback, so poles near the speed crossover cost phase margin the scan cannot see
+        allowed = [s for s in scales if orig["k_vel"] * s >= kv_min * 0.999]
+        if len(allowed) < len(scales):
+            self.log(f"[E] speed filter pole kept >= {kv_min:.0f} rad/s ({PLL_KVEL_MIN_RATIO:.0f} x the speed-loop "
+                     f"crossover {wc:.0f} rad/s): " + (f"scales below x{min(allowed):.2f} skipped" if allowed else
+                                                       "all scales raised"))
+        if not allowed:
+            s0 = kv_min / orig["k_vel"]
+            allowed = [s0, 1.4 * s0, 2.0 * s0]
+        scales = allowed
         try:
             prm = self._est_params(sp)
             self._enter_speed_test(prm)
@@ -2488,6 +2544,9 @@ class EstTuner(SpeedTuner):
                     break
                 ke, kv = orig["k_esdq"] * s, orig["k_vel"] * s
                 lim = self.lim.write
+                if kv < kv_min * 0.999:
+                    self.log(f"[E] lower filter poles would slow down the speed loop (speed pole >= {kv_min:.0f} rad/s)")
+                    break
                 if ke < lim[FW.EP_KESDQ][0] or kv < lim[FW.EP_KVEL][0] or ke > lim[FW.EP_KESDQ][1] or kv > lim[FW.EP_KVEL][1]:
                     self.log("[E] the optimum is at the limit of the allowed filter range")
                     break
@@ -2725,11 +2784,11 @@ class MotorMeasurement:
     @property
     def l_pp_mean_mh(self) -> float: return (self.ld + self.lq) * 1e3
     @property
-    def ke_phase_peak_per_krpm(self) -> float: return self.flux_e * self.pole_pairs * (2.0 * math.pi / 60.0) * 1000.0
+    def ke_phase_peak_per_krpm(self) -> float: return ke_v_per_krpm(self.flux_e, self.pole_pairs)[2]
     @property
-    def ke_ll_peak_per_krpm(self) -> float: return math.sqrt(3.0) * self.ke_phase_peak_per_krpm
+    def ke_ll_peak_per_krpm(self) -> float: return ke_v_per_krpm(self.flux_e, self.pole_pairs)[0]
     @property
-    def ke_ll_rms_per_krpm(self) -> float: return self.ke_ll_peak_per_krpm / math.sqrt(2.0)
+    def ke_ll_rms_per_krpm(self) -> float: return ke_v_per_krpm(self.flux_e, self.pole_pairs)[1]
     @property
     def kt(self) -> float: return 1.5 * self.pole_pairs * self.flux_e
 
@@ -3830,7 +3889,15 @@ class MotorIdTuner(EstTuner):
                 elif key == "model":
                     text = self._apply_model(res.measurement)
                 elif key == "current":
-                    res.current = self.autotune(["d", "q"], tp)
+                    tpc, m = tp, res.measurement
+                    if math.isfinite(m.r_phase) and math.isfinite(m.ld) and math.isfinite(m.lq):
+                        bw_run = run_bandwidth(m.r_phase, 0.5 * (m.ld + m.lq))
+                        if bw_run > tp.bandwidth_hz + 1.0:
+                            # a slower loop on a low-resistance winding has too little low-frequency gain
+                            self.log(f"[T] current-loop target raised from {tp.bandwidth_hz:.0f} to {bw_run:.0f} Hz: "
+                                     f"winding corner R/L of the measured motor (see the measurement)")
+                            tpc = replace(tp, bandwidth_hz=bw_run)
+                    res.current = self.autotune(["d", "q"], tpc)
                     text = "; ".join(f"I{a}: Kp {r.kp:.4f}, Ki {r.ki:.1f}"
                                      + (f", OS {r.metrics.overshoot_pct:.1f} %" if r.metrics and r.metrics.ok else "")
                                      for a, r in res.current.items())

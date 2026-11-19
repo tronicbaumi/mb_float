@@ -339,6 +339,12 @@ theta = integral(w_mr),   w = lowpass(w_mr)
   If the minimum lies on the grid edge, the search continues one step further (twice) within the allowed range. Changes above
   4 % are written in small steps so the speed does not jump.
 
+  The speed pole is kept at `kVel >= 4 x` the speed-loop crossover (the target bandwidth, or `Kp_w * a` with the identified
+  torque gain if higher): the filtered speed is both what the noise term judges - it always looks quieter with lower poles -
+  and the speed-loop feedback, so a pole near the crossover costs phase margin that the scan cannot see. On the 3110 drone
+  motor (prop load, 15 Hz speed loop) the unbounded scan walked down to x0.24 (`kVel` 112 rad/s) on an almost flat cost
+  (4.00 against 4.01 at x0.35) and the speed-step overshoot rose from 11 % to 16 %.
+
 ### 4.4 Cogging compensation at run time
 
 The identified table is applied as a torque-current feedforward while the estimator is in control:
@@ -358,7 +364,10 @@ The 12 harmonics also cancel other speed-synchronous torque ripple such as the 1
 ### 4.5 Turnkey sequence
 
 `MotorIdTuner.turnkey()` chains the stages (figure above): measurement -> estimator model -> current PIs (Id, Iq) -> speed PI ->
-flux calibration and PLL filters. A snapshot of all gains, estimator parameters and motor-setup values is taken first; any
+flux calibration and PLL filters. The current-PI stage uses at least the bandwidth the measured winding needs (`run_bandwidth`,
+300 Hz ... 1 kHz from the corner R / L, the same value the measurement designs with) even if the target on the tab is lower -
+otherwise the turnkey run would undo the measurement's design: on the 3110 drone motor a 400 Hz loop gave 12 rpm speed noise
+and 1.4 deg rms angle error at 1500 rpm, 1 kHz 0.8 rpm and 0.15 deg. A snapshot of all gains, estimator parameters and motor-setup values is taken first; any
 error, a safety trip or STOP stops the motor and writes the snapshot back (ignoring the STOP flag for those writes). A stage
 that cannot run on the target is reported as *skipped*. The GUI shows before / after values.
 

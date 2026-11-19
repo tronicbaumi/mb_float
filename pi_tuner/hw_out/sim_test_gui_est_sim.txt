@@ -1,0 +1,6 @@
+est supported: True | flux 9.2823
+true speed <b>790 rpm</b>  estimate 790 rpm  back-EMF <b>5.70 V</b>  flux = <b>9.842 mV*s</b> (parameter 9.282)  Ke = 0.06890 V/(rad/s mech) = <b>12.497 V/krpm</b> (line-to-line peak), RMS 8.836 V/krpm | PLL angle error: mean <b>-3.20 deg</b>, rms 0.73 deg  speed noise 3.3 rpm, ripple at the electri
+flux after calibration: 9.8495 mV*s
+0.08 deg</b>, rms 0.68 deg  speed noise 3.0 rpm, ripple at the electrical frequency 3.6 rpm | DC component of the measured currents: i_alpha +49 mA, i_beta -29 mA  back-EMF fit residual 3.8 % | PLL filter scan (x scale: steady angle rms / dynamic peak / speed noise / cost): | <b>x1.00: 0.46 / 2.4 / 2.3 / 1.77</b> | x1.40: 0.67 / 2.6 / 3.0 / 2.14 | x2.00: 0.85 / 3.1 / 4.2 / 2.61
+no firmware-source writing in the GUI: True
+EST GUI SMOKE: PASS

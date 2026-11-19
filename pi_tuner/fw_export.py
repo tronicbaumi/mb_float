@@ -94,6 +94,14 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
     neg = [k for k in must_pos if k in updates and updates[k] <= 0.0]
     if neg:
         raise ValueError("must be > 0: " + ", ".join(neg))
+    iq, imag, ipk = updates.get("MCF_IQ_MAX"), updates.get("MCF_FAULT_I_MAG"), updates.get("MCF_FAULT_I_PEAK")
+    if iq is not None and imag is not None and imag <= iq:
+        raise ValueError(f"the |idq| fault MCF_FAULT_I_MAG ({imag:.2f} A) must be above the current limit MCF_IQ_MAX ({iq:.2f} A)")
+    if imag is not None and ipk is not None and imag > ipk + 1e-9:
+        raise ValueError(f"the |idq| fault MCF_FAULT_I_MAG ({imag:.2f} A) must not exceed the overcurrent trip MCF_FAULT_I_PEAK ({ipk:.2f} A)")
+    smax, ovs = updates.get("MCF_SPEED_MAX_RPM"), updates.get("MCF_FAULT_OVERSPEED_RPM")
+    if smax is not None and ovs is not None and ovs <= smax:
+        raise ValueError(f"the overspeed fault ({ovs:.0f} rpm) must be above the maximum speed ({smax:.0f} rpm)")
     warn: List[str] = []
     pp = updates.get("MCF_POLE_PAIRS")
     if pp is not None and (abs(pp - round(pp)) > 1e-6 or pp < 1 or pp > 50):
@@ -101,7 +109,7 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
     ir = updates.get("MCF_I_RATED")
     if updates.get("MCF_FAULT_I_PEAK", 0.0) <= (ir or 0.0):
         raise ValueError("the overcurrent trip must be above the rated current")
-    if ir is not None and ir >= 10.0:
+    if ir is not None and ir >= 10.0 and "MCF_FAULT_I_MAG" not in updates:
         warn.append(f"rated current {ir:.1f} A is close to the fixed |idq| fault threshold MCF_FAULT_I_MAG (11 A) / "
                     f"MCF_FAULT_I_PEAK (15 A) in mcf_config.h - review the protection thresholds")
     for k in ("MCF_PLL_KFILT_ESDQ", "MCF_PLL_KFILT_VEL"):

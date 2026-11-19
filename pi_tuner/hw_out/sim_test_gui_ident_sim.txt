@@ -1,0 +1,13 @@
+first tab: Turnkey (one click) | current: Turnkey (one click)
+  Phase-to-phase resistance                               0.4826 ohm
+  Phase-to-phase inductance, d axis (rotor aligned)        0.202 mH
+  Phase-to-phase inductance, q axis                        0.263 mH
+  Phase-to-phase inductance, mean (Ld + Lq)                0.233 mH
+  BEMF constant, line-to-line peak                        12.493 V/kRPM
+  Torque constant                                         103.32 mNm/A
+  Inertia                                                  91.99 x1e-6 kg*m^2
+  Friction (Coulomb)                                      22.505 mNm
+  Damping (viscous)                                       139.98 uNm*s/rad
+  Inverter dead-time / semiconductor drop (per phase)        226 mV
+applied: r_spin 0.2413 ld 101.0 e_flux 9.84
+IDENT GUI SMOKE: PASS

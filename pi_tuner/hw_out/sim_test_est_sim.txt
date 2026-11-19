@@ -1,0 +1,20 @@
+has est params: True
+entering speed test: motor runs at 1200 rpm, step +-40 rad/s el (+-96 rpm)
+[E] 691 rpm: true speed 691 rpm, estimate 691 rpm, EMF 2.85 V, flux 9.851 mV*s (parameter 9.282), angle error -3.20 / 0.73 deg (mean / rms), speed noise 2.7 rpm, 1x ripple 3.4 rpm, DC in i_alpha/i_beta +51 / -31 mA
+[E] 1037 rpm: true speed 1037 rpm, estimate 1037 rpm, EMF 4.27 V, flux 9.835 mV*s (parameter 9.282), angle error -3.24 / 0.75 deg (mean / rms), speed noise 4.2 rpm, 1x ripple 5.3 rpm, DC in i_alpha/i_beta +49 / -29 mA
+[E] 1382 rpm: true speed 1382 rpm, estimate 1383 rpm, EMF 5.70 V, flux 9.836 mV*s (parameter 9.282), angle error -3.26 / 0.78 deg (mean / rms), speed noise 5.8 rpm, 1x ripple 7.2 rpm, DC in i_alpha/i_beta +49 / -30 mA
+[E] flux linkage from the three speeds: 9.841 mV*s (spread 0.1 %), Ke = 0.03936 V/(rad/s mech), parameter was 9.282 mV*s
+[E] after the update: true speed 1383 rpm, estimate 1382 rpm, EMF 5.71 V, flux 9.858 mV*s (parameter 9.841), angle error -0.01 / 0.72 deg (mean / rms), speed noise 6.0 rpm, 1x ripple 7.4 rpm, DC in i_alpha/i_beta +49 / -31 mA
+leaving test, back to safe state
+
+flux parameter after calibration 9.8406 mV*s (true 9.8392); speed error after: -0.02 %
+[E] speed filter pole kept >= 377 rad/s (4 x the speed-loop crossover 94 rad/s): scales below x1.00 skipped
+entering speed test: motor runs at 1200 rpm, step +-40 rad/s el (+-96 rpm)
+[E] reference: true speed 1200 rpm, estimate 1201 rpm, EMF 4.95 V, flux 9.853 mV*s (parameter 9.841), angle error -0.03 / 0.76 deg (mean / rms), speed noise 5.0 rpm, 1x ripple 6.1 rpm, DC in i_alpha/i_beta +50 / -30 mA
+[E] filters x1.00 (e_dq 732, speed 456 rad/s): steady angle error 0.49 deg rms, dynamic peak 3.1 deg, speed noise 3.3 rpm, cost 2.20
+[E] filters x1.40 (e_dq 1025, speed 639 rad/s): steady angle error 0.57 deg rms, dynamic peak 2.7 deg, speed noise 4.7 rpm, cost 2.18
+[E] filters x2.00 (e_dq 1464, speed 913 rad/s): steady angle error 0.91 deg rms, dynamic peak 3.1 deg, speed noise 6.2 rpm, cost 2.79
+[E] best: filters x1.40 -> e_dq pole 1025 rad/s, speed pole 639 rad/s
+leaving test, back to safe state
+scan: [(1.0, 2.2), (1.4, 2.18), (2.0, 2.79)] best 1.4
+EST SIM TEST: PASS

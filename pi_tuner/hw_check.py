@@ -5,6 +5,9 @@
     python hw_check.py autotune d|q|dq  # full automated tuning
     python hw_check.py ident rl,bemf,inertia,friction port=COM22 i=8 n=6000 pp=7 v=13.8
                                         # motor identification of any motor (pole pairs, rated current / speed given)
+    python hw_check.py sweep 1500,3000,4500,5500 port=COM22 i=8 n=6000 pp=7
+                                        # closed-loop sensorless run held at each speed (values in the target RAM):
+                                        # speed estimate, PLL angle error, current tracking, voltage margin
 Optional key=value arguments: port (default COM3), v, i, n, pp, kv (motor data).  Plots/CSV go to ./hw_out/.
 """
 import csv
@@ -132,6 +135,46 @@ def main():
                 fig.tight_layout(); fig.savefig(os.path.join(OUT, f"est_{sub}_{int(time.time())}.png"), dpi=90)
             except Exception as exc:
                 print("plot failed:", exc)
+        elif mode == "sweep":
+            # closed-loop sensorless running with the values in the target RAM, held at each speed:
+            # estimator quality (angle error, speed noise) and current-loop tracking at each speed
+            rpms = [float(x) for x in sys.argv[2].split(",")] if len(sys.argv) > 2 else [1500, 3000, 4500, 5500]
+            hi = t.rpm_test_max()
+            if max(rpms) > hi:
+                print(f"  speeds above the test limit {hi:.0f} rpm (75 % back-EMF / rated speed) clipped")
+            rpms = [min(r, hi) for r in rpms]
+            print("  current gains", {k: round(v, 4) for k, v in t.read_gains().items()},
+                  "| speed gains", {k: round(v, 5) for k, v in t.read_speed_gains().items()},
+                  "| est", {k: round(v, 6) for k, v in t.read_est_params().items()})
+            prm = t._est_params(SpeedTuneParams(base_rpm=rpms[0]))
+            rows = []
+            try:
+                t._enter_speed_test(prm)
+                for rpm in rpms:
+                    be.write(FW.SPEED, rpm)
+                    t._sleep(2.0 + abs(rpm - prm["base_rpm"]) / 2000.0)
+                    t._watch()
+                    prm["base_rpm"] = rpm
+                    d = t._capture_diag(prm).diag
+                    cap = be.capture([FW.IREF_D, FW.I_D, FW.IREF_Q, FW.I_Q, FW.V_Q], None, 0.0, True, 2, 0, 6.0,
+                                     poll_cb=t._watch)
+                    eq = cap.data[FW.I_Q] - cap.data[FW.IREF_Q]
+                    ed = cap.data[FW.I_D] - cap.data[FW.IREF_D]
+                    vdc = float(be.read(FW.VDC))
+                    row = (rpm, d.omega_true / (2 * np.pi / 60 * motor.pole_pairs), d.speed_err_pct, d.angle_mean_deg,
+                           d.angle_rms_deg, d.noise_rpm, float(np.mean(cap.data[FW.IREF_Q])), float(np.std(eq)),
+                           float(np.std(ed)), float(np.max(np.abs(cap.data[FW.V_Q]))) / (vdc / np.sqrt(3)))
+                    rows.append(row)
+                    print("  %5.0f rpm: true %6.0f rpm (est err %+.2f %%), angle %+.2f / %.2f deg, noise %.1f rpm, "
+                          "iq ref %.2f A, iq err rms %.3f A, id err rms %.3f A, |vq| %.0f %% of Vdc/sqrt3" % (
+                              row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9] * 100))
+            finally:
+                t._leave_test()
+            with open(os.path.join(OUT, f"sweep_{int(time.time())}.csv"), "w", newline="") as fh:
+                w = csv.writer(fh)
+                w.writerow(["rpm_cmd", "rpm_true", "est_err_pct", "angle_mean_deg", "angle_rms_deg", "noise_rpm",
+                            "iq_ref_a", "iq_err_rms_a", "id_err_rms_a", "vq_frac"])
+                w.writerows(rows)
         elif mode == "speed":
             sub = sys.argv[2]
             if sub == "capture":

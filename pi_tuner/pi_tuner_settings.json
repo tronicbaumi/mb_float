@@ -1,16 +1,16 @@
 {
- "v": 12.0,
- "i": 21.0,
- "n": 11000.0,
- "pp": 7,
+ "v": 24.0,
+ "i": 8.0,
+ "n": 4000.0,
+ "pp": 4,
  "kv": 0.0,
- "bw": 400.0,
+ "bw": 1000.0,
  "os": 8.0,
  "delay": 75.0,
  "port": "COM3",
- "elf": "C:\\_data\\work\\mb_float\\mb_float.X\\dist\\default\\production\\mb_float.X.production.elf",
- "xdir": "C:\\_data\\work\\mb_float",
- "xname": "sensorless_foc",
+ "elf": "C:/_data/github/mb_float/mb_float.X/dist/default/production/mb_float.X.production.elf",
+ "xdir": "C:\\_data\\github\\mb_float\\generated",
+ "xname": "EBM_ECI63_20",
  "xopt": "2",
- "xoc": 16.0
+ "xoc": 21.2
 }

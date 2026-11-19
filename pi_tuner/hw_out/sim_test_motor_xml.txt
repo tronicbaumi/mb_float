@@ -1,0 +1,12 @@
+ACT57BLF02.xml                 pp 4 Rs 0.2274 ohm Ld/Lq 124.0/173.5 uH flux 9.346 mV*s J 5.52e-05
+Langratec_BLM3536-6T.xml       pp 7 Rs 0.0314 ohm Ld/Lq 3.6/4.1 uH flux 0.609 mV*s J 1.06e-05
+Leadshine-ELM1S-400-220.xml    pp 5 Rs 2.7662 ohm Ld/Lq 5788.8/6558.3 uH flux 59.872 mV*s J 8.64e-05
+Leadshine400.xml               pp 5 Rs 1.7058 ohm Ld/Lq 2566.6/2509.5 uH flux 48.498 mV*s J 4.6e-05
+Hurst075.xml                   pp 5 Rs 2.8322 ohm Ld/Lq 2423.5/2327.8 uH flux 8.345 mV*s J 5.54e-06
+Hurst300.xml                   pp 5 Rs 0.3716 ohm Ld/Lq 368.5/349.5 uH flux 7.429 mV*s J 1.81e-05
+Leadshine-ELVM-200-24.xml      pp 5 Rs 0.1550 ohm Ld/Lq 165.5/193.4 uH flux 6.719 mV*s J 1.4e-05
+act57blf02.xml                 pp 4 Rs 0.2410 ohm Ld/Lq 102.0/132.5 uH flux 9.282 mV*s J 3.01e-05
+elra-ipm80s-24v.xml            pp 2 Rs 0.1859 ohm Ld/Lq 347.1/485.3 uH flux 15.731 mV*s J 5.55e-05
+linix-45zwn24-40.xml           pp 2 Rs 0.5692 ohm Ld/Lq 307.0/474.0 uH flux 14.181 mV*s J 3.86e-06
+GUI load / save: OK
+MOTOR XML TEST: PASS

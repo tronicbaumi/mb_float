@@ -1,0 +1,7 @@
+act57         PASS  r   +0.3%  ld   -1.0%  lq   -0.9%  flux   -0.3%  J   -0.0%  tf   -0.6%  b   +0.3%   (43 s)
+drone3110     PASS  r   +0.6%  ld   -1.7%  lq   -2.3%  flux   -0.8%  J   -0.8%  tf   -1.2%  b   +1.4%   (42 s)
+hurst075      PASS  r   -0.3%  ld   -0.3%  lq   -0.5%  flux   -0.6%  J   -0.8%  tf   +0.4%  b   -1.1%   (41 s)
+leadshine200  PASS  r   +0.1%  ld   -1.6%  lq   -1.5%  flux   -0.6%  J   +2.6%  tf   -0.3%  b   -1.5%   (42 s)
+servo_hl      PASS  r   +0.2%  ld   -0.1%  lq   -0.1%  flux   +1.7%  J   +1.7%  tf   +2.3%  b   -4.4%   (42 s)
+gimbal        PASS  r   +0.1%  ld   -1.1%  lq   -3.3%  flux   +0.5%  J   +0.6%  tf   +1.8%  b   -3.1%   (42 s)
+WIDE RANGE SIM TEST: PASS
