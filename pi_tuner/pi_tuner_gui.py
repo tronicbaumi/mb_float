@@ -212,6 +212,7 @@ class MainWindow(QtWidgets.QMainWindow):
         f.addWidget(QtWidgets.QLabel("Baud"), 0, 2)
         f.addWidget(self.baud_spin, 0, 3)
         f.addWidget(self.sim_check, 1, 0, 1, 2)
+        self.sim_check.setVisible(False)   # hidden in the GUI; still driven by --sim and the tests
         f.addWidget(self.connect_btn, 1, 2, 1, 2)
         self.status_label = QtWidgets.QLabel("not connected")
         self.status_label.setStyleSheet("font-weight:bold")
