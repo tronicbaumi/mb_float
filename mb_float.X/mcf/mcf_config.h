@@ -158,6 +158,31 @@
 #define MCF_COG_TABLE           {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f}
 
 /* ------------------------------------------------------------------ */
+/* Initial position detection + high-frequency injection (HFI) start  */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only (the PI tuner writes these values from its HFI tab).  With
+ * MCF_HFI_ENABLE = 1 the motor starts from standstill with 12 + 16 voltage pulses (rotor axis and magnet polarity) and a
+ * high-frequency voltage injection in the estimated d axis (square wave at half the PWM frequency, or a sine) up to
+ * MCF_HFI_HANDOVER_RPM, where the back-EMF estimator takes over.  It needs a salient motor (|Ld - Lq| >= 10 %).
+ * If the pulses fail the I-f startup is used.  The harness firmware (mb_float.X) has its own HFI test mode (mcf.hfi). */
+#define MCF_HFI_ENABLE          0.0f           /* 1 = start with initial position detection + HFI           */
+#define MCF_HFI_INJ_MODE        1.0f           /* 0 = square wave at half the PWM frequency, 1 = sine       */
+#define MCF_HFI_VH              2.0f           /* V   injected amplitude (estimated d axis)                  */
+#define MCF_HFI_FH              3000.0f        /* Hz  sine frequency                                         */
+#define MCF_HFI_PLL_BW          251.3274f      /* rad/s  PLL natural frequency (40 Hz)                       */
+#define MCF_HFI_PLL_ZETA        1.0f           /*     PLL damping                                            */
+#define MCF_HFI_CS_COMP         0.0f           /* rad/A  cross-saturation compensation                       */
+#define MCF_HFI_HANDOVER_RPM    600.0f         /* mech  handover to the back-EMF estimator                   */
+#define MCF_HFI_PULSE_V         3.0f           /* V   scan pulse                                             */
+#define MCF_HFI_PULSE_CYCLES    2.0f           /*     control cycles (50 us) per half pulse                  */
+#define MCF_HFI_POL_V           5.0f           /* V   polarity pulse                                         */
+#define MCF_HFI_POL_CYCLES      5.0f           /*     control cycles per half pulse                          */
+#define MCF_HFI_SETTLE_CYCLES   40.0f          /*     zero-voltage cycles after each pulse pair              */
+#define MCF_HFI_PULSE_IMAX      8.0f           /* A   pulse current limit                                    */
+#define MCF_HFI_POL_MIN         0.006f         /*     smallest accepted polarity contrast                    */
+#define MCF_HFI_POL_INVERT      0.0f           /* 1 = invert the polarity decision                           */
+
+/* ------------------------------------------------------------------ */
 /* Protection                                                          */
 /* ------------------------------------------------------------------ */
 #define MCF_FAULT_I_PEAK        22.0f          /* A  any phase, instantaneous      */

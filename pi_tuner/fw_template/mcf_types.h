@@ -69,7 +69,31 @@ enum
     MCF_FLT_HW_FAULT    = 0x0008,   /* comparator / PWM fault input */
     MCF_FLT_CAL         = 0x0010,   /* current offset calibration out of range */
     MCF_FLT_STALL       = 0x0020,
-    MCF_FLT_OVERSPEED   = 0x0040
+    MCF_FLT_OVERSPEED   = 0x0040,
+    MCF_FLT_HFI         = 0x0080    /* high-frequency injection lost the rotor */
+};
+
+/* Initial position detection + high-frequency injection (HFI) */
+#define MCF_HFI_NDIR  12         /* scan pulse directions (30 deg apart)  */
+
+typedef enum
+{
+    MCF_HFI_IDLE = 0,
+    MCF_HFI_SCAN,            /* 12 pulses: d axis                          */
+    MCF_HFI_POLARITY,        /* +d / -d pulses: magnet polarity            */
+    MCF_HFI_RUN,             /* injection + PLL, speed loop on the HFI speed */
+    MCF_HFI_FAIL,            /* pulses failed: the I-f startup is used     */
+    MCF_HFI_DONE             /* handed over to the back-EMF estimator      */
+} MCF_HFI_STATE;
+
+enum
+{
+    MCF_HFI_ERR_NONE = 0,
+    MCF_HFI_ERR_PULSE_CURRENT,   /* pulse current limit exceeded            */
+    MCF_HFI_ERR_NO_SALIENCY,     /* no usable anisotropy in the scan        */
+    MCF_HFI_ERR_POLARITY,        /* magnet polarity not detectable          */
+    MCF_HFI_ERR_SPEED,           /* speed far above the handover speed      */
+    MCF_HFI_ERR_STALL            /* observer stalled while a speed is commanded */
 };
 
 /* Cogging / periodic torque ripple compensation.  The floats are laid out as a1,b1,a2,b2,... and rc1,rs1,rc2,rs2,...

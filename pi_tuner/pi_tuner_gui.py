@@ -31,7 +31,7 @@ import fw_source
 import fw_export
 import motor_xml
 from pi_tuner_core import (CoggingResult, FW, MCF_FLUX_E, MCF_RPM_TO_RADS, VLIM_PER_VDC, ke_text, ke_v_per_krpm, run_bandwidth, AxisResult, EstResult, EstTuner, FrictionResult, HardwareBackend,
-                           MotorIdTuner, MotorMeasurement, MotorParams,
+                           HfiTuner, MotorIdTuner, MotorMeasurement, MotorParams,
                            SafetyLimits, SimBackend, SpeedResult, SpeedTuneParams, SpeedTuner, State, TuneParams, Tuner, TunerAbort,
                            TURNKEY_STAGES, TurnkeyResult,
                            design_pi, design_speed_pi, nameplate_estimate, suggest_perturbation, suggest_speed_test)
@@ -146,9 +146,9 @@ class MainWindow(QtWidgets.QMainWindow):
             cols.append(lay)
         return cols[0], cols[1]
 
-    def _one_column(self, root):
+    def _one_column(self, root, width=None):
         w = QtWidgets.QWidget()
-        w.setFixedWidth(self.COL_W)
+        w.setFixedWidth(width or self.COL_W)
         lay = QtWidgets.QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
@@ -401,6 +401,7 @@ class MainWindow(QtWidgets.QMainWindow):
         outer.addWidget(self.log_view)
         self._build_speed_page()
         self._build_est_page()
+        self._build_hfi_page()
         self._build_export_page()
         self._build_ident_page()
         self._build_turnkey_page()
@@ -429,7 +430,8 @@ class MainWindow(QtWidgets.QMainWindow):
         return dict(v=self.v_rated.value(), i=self.i_rated.value(), n=self.n_rated.value(), pp=self.pp.value(), kv=self.kv.value(),
                     bw=self.bw_spin.value(), os=self.os_spin.value(), delay=self.delay_spin.value(),
                     port=self.port_combo.currentText(), elf=self.elf_edit.text(),
-                    xdir=self.x_dir.text(), xname=self.x_name.text(), xopt=self.x_opt.currentData(), xoc=self.x_oc.value())
+                    xdir=self.x_dir.text(), xname=self.x_name.text(), xopt=self.x_opt.currentData(), xoc=self.x_oc.value(),
+                    hfi_en=self.h_enable.isChecked(), hfi_pct=self.h_pct.value())
 
     def _load_settings(self):
         try:
@@ -443,6 +445,10 @@ class MainWindow(QtWidgets.QMainWindow):
                 w.setValue(s[key])
         if "pp" in s:
             self.pp.setValue(int(s["pp"]))
+        if isinstance(s.get("hfi_pct"), (int, float)):
+            self.h_pct.setValue(float(s["hfi_pct"]))
+        if "hfi_en" in s:
+            self.h_enable.setChecked(bool(s["hfi_en"]))
         if s.get("xdir"):
             self.x_dir.setText(s["xdir"])
         if fw_export.valid_name(s.get("xname", "")):
@@ -555,6 +561,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.stop_btn.setEnabled(c)
         self.stop_btn_w.setEnabled(c)
         self.connect_btn.setEnabled(not busy or self.live_active)
+        if hasattr(self, "hfi_btns"):
+            self._set_hfi_buttons()
 
     def run_job(self, fn: Callable[[], object], on_done: Optional[Callable[[object], None]] = None,
                 what: str = "", on_fail: Optional[Callable[[str], None]] = None):
@@ -604,7 +612,7 @@ class MainWindow(QtWidgets.QMainWindow):
             be = HardwareBackend(self.port_combo.currentText(), self.elf_edit.text(), self.baud_spin.value(),
                                  self.limits)
         self.backend = be
-        self.tuner = MotorIdTuner(be, self.motor(), self.limits, log=self.bridge.log.emit)
+        self.tuner = HfiTuner(be, self.motor(), self.limits, log=self.bridge.log.emit)
         self.tuner.on_capture = self.bridge.capture.emit
         self.append_log(f"connecting to {'simulator' if self.sim_check.isChecked() else self.port_combo.currentText()} ...")
         self._set_busy(True)
@@ -614,11 +622,13 @@ class MainWindow(QtWidgets.QMainWindow):
             be.connect()
             self._check_firmware(be)
             ep = self.tuner.read_est_params() if self.tuner.has_est_params() else None
-            return (self.tuner.read_gains(), self.tuner.read_speed_gains(), ep)
+            return (self.tuner.read_gains(), self.tuner.read_speed_gains(), ep, self.tuner.has_hfi())
 
         def done(res):
-            g, gw, ep = res
+            g, gw, ep, hfi = res
             self.est_supported = ep is not None
+            self.hfi_supported = bool(hfi)
+            self._set_hfi_buttons()
             self.est_at_connect = dict(ep) if ep else None
             if ep:
                 self._show_est_params(ep)
@@ -2130,21 +2140,457 @@ class MainWindow(QtWidgets.QMainWindow):
         self._update_est_derived()
         self._est_changed()
 
+    # ================================================================ HFI tab (after the estimator)
+    def _build_hfi_page(self):
+        page = QtWidgets.QWidget()
+        self.hfi_page = page
+        self.tabs.addTab(page, "HFI (standstill)")
+        self.hfi_supported = False
+        self.hfi_last_result = None
+        self.confirm_hfi = True
+        root = QtWidgets.QHBoxLayout(page)
+        colA, colB = self._two_columns(root)
+
+        info = QtWidgets.QLabel(
+            "High-frequency injection finds the rotor position from the saliency (Ld != Lq) - at standstill and at low speed, "
+            "without back-EMF. A high-frequency voltage is injected in the estimated d axis (square wave at half the PWM "
+            "frequency, or a sine wave); the q-axis HF current is proportional to sin(2 x angle error) and drives a PLL. "
+            "Before the loop closes a few voltage pulses (30 deg apart) give the d axis, two longer pulses the magnet polarity. "
+            "The test then applies a torque (or speed) command from standstill. HFI needs |Ld - Lq| / max(Ld, Lq) >= "
+            f"{core.HFI_MIN_SALIENCY * 100:.0f} %, otherwise this tab stays disabled.")
+        info.setWordWrap(True)
+        info.setStyleSheet("color:#9ab")
+        colA.addWidget(info)
+
+        g = QtWidgets.QGroupBox("Saliency (from the current-loop tab)")
+        gl = QtWidgets.QGridLayout(g)
+        self.h_ld_lbl = QtWidgets.QLabel("")
+        self.h_lq_lbl = QtWidgets.QLabel("")
+        self.h_sal_lbl = QtWidgets.QLabel("")
+        self.h_sal_lbl.setWordWrap(True)
+        gl.addWidget(QtWidgets.QLabel("Ld"), 0, 0)
+        gl.addWidget(self.h_ld_lbl, 0, 1)
+        gl.addWidget(QtWidgets.QLabel("Lq"), 0, 2)
+        gl.addWidget(self.h_lq_lbl, 0, 3)
+        gl.addWidget(self.h_sal_lbl, 1, 0, 1, 4)
+        colA.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Start-up with initial position detection + HFI")
+        gl = QtWidgets.QGridLayout(g)
+        self.h_enable = QtWidgets.QCheckBox("Enable: start from zero speed with initial position detection (IPD) + HFI")
+        self.h_enable.setToolTip("Checked: the spin-up test below runs the motor from standstill with IPD + HFI up to the selected percentage "
+                                 "of the nominal speed, and the generated firmware (Parameters / firmware export tab) starts the motor "
+                                 "this way: pulses, HFI to that speed, then the back-EMF estimator takes over. If the pulses fail the "
+                                 "generated firmware uses the I-f startup.")
+        self.h_pct = spin(2, 60, 20, 0, 1, " %")
+        self.h_pct.setToolTip("speed up to which HFI runs the motor, as a percentage of the nominal speed (motor data); "
+                              "generated firmware: handover to the back-EMF estimator at this speed")
+        self.h_pct_rpm = QtWidgets.QLabel("")
+        self.h_pct_rpm.setStyleSheet("color:#9ab")
+        gl.addWidget(self.h_enable, 0, 0, 1, 4)
+        gl.addWidget(QtWidgets.QLabel("Run with HFI up to"), 1, 0)
+        gl.addWidget(self.h_pct, 1, 1)
+        gl.addWidget(self.h_pct_rpm, 1, 2, 1, 2)
+        self.h_enable.toggled.connect(self._hfi_enable_changed)
+        self.h_pct.valueChanged.connect(self._hfi_enable_changed)
+        self.n_rated.valueChanged.connect(self._hfi_enable_changed)
+        colA.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Injection and observer")
+        gl = QtWidgets.QGridLayout(g)
+        self.h_mode = QtWidgets.QComboBox()
+        self.h_mode.addItem("Square wave, half the PWM frequency (10 kHz)", 0)
+        self.h_mode.addItem("Sine wave, adjustable frequency", 1)
+        self.h_vh = spin(0.05, 20, 4.8, 2, 0.1, " V")
+        self.h_fh = spin(100, 8000, 3000, 0, 100, " Hz")
+        self.h_bw = spin(2, 900, 20, 0, 5, " Hz")
+        self.h_zeta = spin(0.3, 3.0, 1.0, 2, 0.1, "")
+        self.h_cs = spin(-30, 30, 0.0, 2, 0.1, " deg/A")
+        self.h_vh.setToolTip("amplitude of the injected voltage in the estimated d axis (both signal forms)")
+        self.h_fh.setToolTip("sine carrier frequency; keep it well above the current-loop bandwidth (the current loop "
+                             "would suppress the injected current) and below 40 % of the PWM frequency")
+        self.h_bw.setToolTip("PLL natural frequency. Square wave: noise limited on the board, 20 Hz works, up to 160 Hz. Sine: the firmware limits it to 3 % of the carrier "
+                             "(the demodulation filters sit inside the loop)")
+        self.h_cs.setToolTip("cross-saturation compensation: the saliency axis shifts with the q current; angle offset "
+                             "subtracted per ampere of torque current (0 = none)")
+        gl.addWidget(QtWidgets.QLabel("Signal"), 0, 0)
+        gl.addWidget(self.h_mode, 0, 1, 1, 3)
+        gl.addWidget(QtWidgets.QLabel("Amplitude Vh"), 1, 0)
+        gl.addWidget(self.h_vh, 1, 1)
+        gl.addWidget(QtWidgets.QLabel("Sine frequency"), 1, 2)
+        gl.addWidget(self.h_fh, 1, 3)
+        gl.addWidget(QtWidgets.QLabel("PLL bandwidth"), 2, 0)
+        gl.addWidget(self.h_bw, 2, 1)
+        gl.addWidget(QtWidgets.QLabel("PLL damping"), 2, 2)
+        gl.addWidget(self.h_zeta, 2, 3)
+        gl.addWidget(QtWidgets.QLabel("Cross-saturation"), 3, 0)
+        gl.addWidget(self.h_cs, 3, 1)
+        self.h_mode.currentIndexChanged.connect(self._hfi_mode_changed)
+        colA.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Test")
+        gl = QtWidgets.QGridLayout(g)
+        self.h_control = QtWidgets.QComboBox()
+        self.h_control.addItem("Torque: iq command from standstill", "torque")
+        self.h_control.addItem("Speed: speed loop on the HFI speed", "speed")
+        self.h_iq = spin(-9, 9, 1.2, 2, 0.1, " A")
+        self.h_speed = spin(-3000, 3000, 200, 0, 50, " rpm")
+        self.h_hold = spin(0.1, 3, 0.12, 2, 0.05, " s")
+        self.h_hold.setToolTip("standstill with the observer running before the command is applied")
+        self.h_run = spin(0.1, 3, 0.13, 2, 0.05, " s")
+        self.h_maxrpm = spin(20, 20000, 600, 0, 50, " rpm")
+        self.h_slew = spin(10, 20000, 200, 0, 50, " A/s")
+        self.h_control.setToolTip("Torque: with a free rotor the torque accelerates it within milliseconds; it is tapered towards "
+                                  "the speed limit. For a high-torque test clamp or load the shaft.")
+        self.h_maxrpm.setToolTip("HFI is a standstill / low-speed method: torque is tapered to zero towards this speed (fail above 1.5 x)")
+        gl.addWidget(QtWidgets.QLabel("Command"), 0, 0)
+        gl.addWidget(self.h_control, 0, 1, 1, 3)
+        gl.addWidget(QtWidgets.QLabel("Torque iq"), 1, 0)
+        gl.addWidget(self.h_iq, 1, 1)
+        gl.addWidget(QtWidgets.QLabel("Speed"), 1, 2)
+        gl.addWidget(self.h_speed, 1, 3)
+        gl.addWidget(QtWidgets.QLabel("Hold time"), 2, 0)
+        gl.addWidget(self.h_hold, 2, 1)
+        gl.addWidget(QtWidgets.QLabel("Command time"), 2, 2)
+        gl.addWidget(self.h_run, 2, 3)
+        gl.addWidget(QtWidgets.QLabel("Speed limit"), 3, 0)
+        gl.addWidget(self.h_maxrpm, 3, 1)
+        gl.addWidget(QtWidgets.QLabel("Current slew"), 3, 2)
+        gl.addWidget(self.h_slew, 3, 3)
+        self.h_control.currentIndexChanged.connect(self._hfi_mode_changed)
+        colB.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Initial position (voltage pulses)")
+        gl = QtWidgets.QGridLayout(g)
+        self.h_init = QtWidgets.QCheckBox("detect the start angle with pulses")
+        self.h_init.setChecked(True)
+        self.h_theta0 = spin(-180, 180, 0, 1, 5, " deg")
+        self.h_pv = spin(0.1, 24, 3.4, 2, 0.1, " V")
+        self.h_pn = QtWidgets.QSpinBox()
+        self.h_pn.setRange(1, 20)
+        self.h_pn.setValue(2)
+        self.h_polv = spin(0.1, 24, 5.2, 2, 0.1, " V")
+        self.h_poln = QtWidgets.QSpinBox()
+        self.h_poln.setRange(1, 20)
+        self.h_poln.setValue(5)
+        self.h_imax = spin(0.5, 20, 8.0, 1, 0.5, " A")
+        self.h_pinv = QtWidgets.QCheckBox("invert polarity decision")
+        self.h_pinv.setToolTip("only if the observer starts 180 deg off for this motor (saturation behaves the other way round)")
+        self.h_pn.setToolTip("scan pulse: +V for n control cycles (50 us each), then -V for n cycles")
+        self.h_init.toggled.connect(self._hfi_mode_changed)
+        gl.addWidget(self.h_init, 0, 0, 1, 4)
+        gl.addWidget(QtWidgets.QLabel("Start angle (manual)"), 1, 0)
+        gl.addWidget(self.h_theta0, 1, 1)
+        gl.addWidget(QtWidgets.QLabel("Scan pulse"), 2, 0)
+        gl.addWidget(self.h_pv, 2, 1)
+        gl.addWidget(self.h_pn, 2, 2)
+        gl.addWidget(QtWidgets.QLabel("cycles"), 2, 3)
+        gl.addWidget(QtWidgets.QLabel("Polarity pulse"), 3, 0)
+        gl.addWidget(self.h_polv, 3, 1)
+        gl.addWidget(self.h_poln, 3, 2)
+        gl.addWidget(QtWidgets.QLabel("cycles"), 3, 3)
+        gl.addWidget(QtWidgets.QLabel("Pulse current limit"), 4, 0)
+        gl.addWidget(self.h_imax, 4, 1)
+        gl.addWidget(self.h_pinv, 4, 2, 1, 2)
+        colB.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Actions")
+        gl = QtWidgets.QGridLayout(g)
+        self.h_suggest_btn = QtWidgets.QPushButton("Suggest settings from the motor data")
+        self.h_pulse_btn = QtWidgets.QPushButton("Initial position only")
+        self.h_test_btn = QtWidgets.QPushButton("Run HFI test")
+        self.h_test_btn.setStyleSheet("font-weight:bold")
+        self.h_spin_btn = QtWidgets.QPushButton("Run spin-up test (IPD + HFI, standstill to the selected speed)")
+        self.h_spin_btn.setStyleSheet("background:#2a7a3a;color:white;font-weight:bold;padding:5px")
+        self.h_spin_btn.setToolTip("Needs 'Enable' above: initial position pulses, then the speed loop on the HFI speed from standstill "
+                                   "to the selected percentage of the nominal speed (free rotor)")
+        self.h_spin_btn.clicked.connect(self.do_hfi_spinup)
+        self.stop_btn_h = QtWidgets.QPushButton("STOP / SAFE STATE")
+        self.stop_btn_h.setStyleSheet("background:#a02020;color:white;font-weight:bold;padding:6px")
+        self.h_fault_btn = QtWidgets.QPushButton("Clear fault")
+        self.h_suggest_btn.clicked.connect(self.do_hfi_suggest)
+        self.h_pulse_btn.clicked.connect(lambda: self.do_hfi(False))
+        self.h_test_btn.clicked.connect(lambda: self.do_hfi(True))
+        self.stop_btn_h.clicked.connect(self.do_stop)
+        self.h_fault_btn.clicked.connect(self.do_clear_fault)
+        gl.addWidget(self.h_suggest_btn, 0, 0, 1, 2)
+        gl.addWidget(self.h_spin_btn, 1, 0, 1, 2)
+        gl.addWidget(self.h_pulse_btn, 2, 0)
+        gl.addWidget(self.h_test_btn, 2, 1)
+        gl.addWidget(self.stop_btn_h, 3, 0)
+        gl.addWidget(self.h_fault_btn, 3, 1)
+        self.h_status = QtWidgets.QLabel("")
+        self.h_status.setWordWrap(True)
+        gl.addWidget(self.h_status, 4, 0, 1, 2)
+        colB.addWidget(g)
+        colA.addStretch(1)
+        colB.addStretch(1)
+        self.hfi_btns = [self.h_suggest_btn, self.h_pulse_btn, self.h_test_btn, self.h_fault_btn]
+
+        right = QtWidgets.QVBoxLayout()
+        root.addLayout(right, 1)
+        self.plot_h1 = pg.PlotWidget(title="Rotor angle (electrical)")
+        self.plot_h1.setLabel("left", "Angle", "deg")
+        self.plot_h1.addLegend(offset=(10, 10))
+        self.plot_h1.showGrid(x=True, y=True, alpha=0.25)
+        self.curve_hth = self.plot_h1.plot(pen=pg.mkPen((90, 170, 255), width=2), name="HFI estimate")
+        self.curve_htrue = self.plot_h1.plot(pen=pg.mkPen((230, 230, 230), width=1, style=QtCore.Qt.DashLine), name="true (simulation)")
+        self.plot_h2 = pg.PlotWidget(title="Angle error")
+        self.plot_h2.setLabel("left", "Error", "deg")
+        self.plot_h2.addLegend(offset=(10, 10))
+        self.plot_h2.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_h2.setXLink(self.plot_h1)
+        self.curve_herr = self.plot_h2.plot(pen=pg.mkPen((220, 120, 220), width=2), name="PLL error estimate")
+        self.curve_herrt = self.plot_h2.plot(pen=pg.mkPen((255, 200, 80), width=2), name="est - true (simulation)")
+        self.plot_h3 = pg.PlotWidget(title="Currents")
+        self.plot_h3.setLabel("left", "Current", "A")
+        self.plot_h3.addLegend(offset=(10, 10))
+        self.plot_h3.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_h3.setXLink(self.plot_h1)
+        self.curve_hiq = self.plot_h3.plot(pen=pg.mkPen((255, 120, 70), width=2), name="iq")
+        self.curve_hid = self.plot_h3.plot(pen=pg.mkPen((120, 220, 120), width=2), name="id")
+        self.plot_h4 = pg.PlotWidget(title="Speed")
+        self.plot_h4.setLabel("left", "Speed", "rpm (mechanical)")
+        self.plot_h4.setLabel("bottom", "Time", "ms")
+        self.plot_h4.addLegend(offset=(10, 10))
+        self.plot_h4.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_h4.setXLink(self.plot_h1)
+        self.curve_hrpm = self.plot_h4.plot(pen=pg.mkPen((120, 220, 120), width=2), name="HFI speed")
+        self.curve_hrpmt = self.plot_h4.plot(pen=pg.mkPen((230, 230, 230), width=1, style=QtCore.Qt.DashLine), name="true (simulation)")
+        right.addWidget(self.plot_h1, 3)
+        right.addWidget(self.plot_h2, 2)
+        right.addWidget(self.plot_h3, 2)
+        right.addWidget(self.plot_h4, 2)
+        bottom = QtWidgets.QHBoxLayout()
+        self.plot_h5 = pg.PlotWidget(title="Initial position: current rise per pulse direction")
+        self.plot_h5.setLabel("left", "Current rise", "A")
+        self.plot_h5.setLabel("bottom", "Pulse direction", "deg")
+        self.plot_h5.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_h5.setFixedHeight(190)
+        self.curve_hscan = self.plot_h5.plot(pen=None, symbol="o", symbolSize=7, symbolBrush=(90, 170, 255), name="pulses")
+        self.curve_hfit = self.plot_h5.plot(pen=pg.mkPen((255, 200, 80), width=2))
+        self.curve_hpol = self.plot_h5.plot(pen=None, symbol="t", symbolSize=11, symbolBrush=(255, 120, 70))
+        self.line_hdet = pg.InfiniteLine(angle=90, pen=pg.mkPen((120, 220, 120), width=2, style=QtCore.Qt.DashLine))
+        self.plot_h5.addItem(self.line_hdet)
+        self.h_metrics = QtWidgets.QLabel("no test yet")
+        self.h_metrics.setStyleSheet("font-family:Consolas,monospace;font-size:12px;padding:4px")
+        self.h_metrics.setTextFormat(QtCore.Qt.RichText)
+        self.h_metrics.setWordWrap(True)
+        bottom.addWidget(self.plot_h5, 1)
+        bottom.addWidget(self.h_metrics, 1)
+        right.addLayout(bottom)
+
+        self.ld_spin.valueChanged.connect(self._hfi_update_enabled)
+        self.lq_spin.valueChanged.connect(self._hfi_update_enabled)
+        self._hfi_spin_target = None
+        self._hfi_mode_changed()
+        self._hfi_update_enabled()
+        self._hfi_enable_changed()
+
+    def _hfi_mode_changed(self, *_):
+        sine = self.h_mode.currentData() == 1
+        self.h_fh.setEnabled(sine)
+        speed = self.h_control.currentData() == "speed"
+        self.h_iq.setEnabled(not speed)
+        self.h_speed.setEnabled(speed)
+        self.h_theta0.setEnabled(not self.h_init.isChecked())
+        for w in (self.h_pv, self.h_pn, self.h_polv, self.h_poln, self.h_imax, self.h_pinv):
+            w.setEnabled(self.h_init.isChecked())
+
+    def _hfi_update_enabled(self, *_):
+        """the tab is usable only for a salient motor: |Ld - Lq| / max(Ld, Lq) >= 10 %"""
+        ld, lq = self.ld_spin.value() * 1e-6, self.lq_spin.value() * 1e-6
+        sal = core.hfi_saliency(ld, lq)
+        ok = core.hfi_usable(ld, lq)
+        self.hfi_ok = ok
+        self.h_ld_lbl.setText(f"{ld * 1e6:.1f} uH")
+        self.h_lq_lbl.setText(f"{lq * 1e6:.1f} uH")
+        if ok:
+            self.h_sal_lbl.setText(f"Lq / Ld differ by {sal * 100:.1f} % (>= {core.HFI_MIN_SALIENCY * 100:.0f} %): HFI can be used.")
+            self.h_sal_lbl.setStyleSheet("color:#7d7")
+        else:
+            self.h_sal_lbl.setText(f"Lq / Ld differ by only {sal * 100:.1f} % (< {core.HFI_MIN_SALIENCY * 100:.0f} %): too little saliency "
+                                   "for high-frequency injection - the tab is disabled.")
+            self.h_sal_lbl.setStyleSheet("color:#e96")
+        i = self.tabs.indexOf(self.hfi_page)
+        self.tabs.setTabEnabled(i, ok)
+        self.tabs.setTabToolTip(i, "" if ok else f"Needs Ld and Lq to differ by at least {core.HFI_MIN_SALIENCY * 100:.0f} % "
+                                                  f"(now {sal * 100:.1f} %) - measure the motor or enter Ld / Lq on the current-loop tab")
+        if not ok and self.tabs.currentIndex() == i:
+            self.tabs.setCurrentIndex(0)
+        if hasattr(self, "connect_btn"):
+            self._set_hfi_buttons()
+
+    def hfi_target_rpm(self) -> float:
+        """speed up to which HFI runs the motor: the selected percentage of the nominal speed"""
+        return self.h_pct.value() / 100.0 * self.n_rated.value()
+
+    def hfi_start_enabled(self) -> bool:
+        """IPD + HFI start is selected and possible (salient motor): used by the spin-up test and the firmware export"""
+        return bool(self.h_enable.isChecked() and getattr(self, "hfi_ok", False))
+
+    def _hfi_enable_changed(self, *_):
+        on = self.h_enable.isChecked()
+        self.h_pct.setEnabled(on)
+        self.h_pct_rpm.setText(f"= {self.hfi_target_rpm():.0f} rpm of the nominal {self.n_rated.value():.0f} rpm")
+        if hasattr(self, "h_spin_btn"):
+            self._set_hfi_buttons()
+        if hasattr(self, "x_table") and hasattr(self, "tabs"):
+            self._export_refresh()
+
+    def _set_hfi_buttons(self):
+        c = getattr(self, "connected", False) and not getattr(self, "busy", False)
+        ok = c and self.hfi_ok and self.hfi_supported
+        for w in self.hfi_btns:
+            w.setEnabled(ok)
+        self.h_spin_btn.setEnabled(bool(ok and self.h_enable.isChecked()))
+        self.stop_btn_h.setEnabled(getattr(self, "connected", False))
+        if getattr(self, "connected", False) and not self.hfi_supported:
+            self.h_status.setText("The firmware on the chip has no HFI test - build and flash the updated mb_float.X.")
+        elif not self.hfi_ok:
+            self.h_status.setText("")
+
+    def hfi_params(self) -> core.HfiParams:
+        return core.HfiParams(
+            ld=self.ld_spin.value() * 1e-6, lq=self.lq_spin.value() * 1e-6, mode=int(self.h_mode.currentData()),
+            vh=self.h_vh.value(), fh=self.h_fh.value(), pll_bw_hz=self.h_bw.value(), zeta=self.h_zeta.value(),
+            init_detect=self.h_init.isChecked(), theta_init_deg=self.h_theta0.value(), pulse_v=self.h_pv.value(),
+            pulse_cycles=self.h_pn.value(), pol_v=self.h_polv.value(), pol_cycles=self.h_poln.value(),
+            pulse_imax=self.h_imax.value(), pol_invert=self.h_pinv.isChecked(), control=str(self.h_control.currentData()),
+            iq=self.h_iq.value(), speed_rpm=self.h_speed.value(), t_hold=self.h_hold.value(), t_run=self.h_run.value(),
+            cs_deg_per_a=self.h_cs.value(), max_rpm=self.h_maxrpm.value(), i_slew=self.h_slew.value())
+
+    def do_hfi_suggest(self):
+        hp = self.hfi_params()
+        s = core.suggest_hfi(self.motor(), hp.ld, hp.lq, hp.mode, hp.fh)
+        self.h_vh.setValue(s["vh"])
+        self.h_pv.setValue(s["pulse_v"])
+        self.h_pn.setValue(s["pulse_cycles"])
+        self.h_polv.setValue(s["pol_v"])
+        self.h_poln.setValue(s["pol_cycles"])
+        self.h_imax.setValue(s["pulse_imax"])
+        self.h_bw.setValue(s["pll_bw_hz"])
+        self.h_slew.setValue(s["i_slew"])
+        self.append_log(f"HFI settings suggested from the motor data: Vh {s['vh']:.2f} V, scan pulse {s['pulse_v']:.2f} V x {s['pulse_cycles']}, "
+                        f"polarity pulse {s['pol_v']:.2f} V x {s['pol_cycles']}, PLL {s['pll_bw_hz']:.0f} Hz, slew {s['i_slew']:.0f} A/s")
+
+    def do_hfi(self, full: bool):
+        if self.tuner is None:
+            return
+        if not self.hfi_ok:
+            self.append_log("HFI needs Ld and Lq to differ by at least 10 %")
+            return
+        hp = self.hfi_params()
+        if full and self.confirm_hfi and not isinstance(self.backend, SimBackend):
+            what = (f"torque current iq = {hp.iq:.1f} A" if hp.control == "torque" else f"speed command {hp.speed_rpm:.0f} rpm")
+            if QtWidgets.QMessageBox.question(
+                    self, "HFI test", f"The rotor is pulsed to find its position, then the motor gets {what} from standstill.\n\n"
+                    "The shaft must be free of loads that could be damaged, or clamped / braked for a high-torque test. Continue?",
+                    QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No) != QtWidgets.QMessageBox.Yes:
+                return
+        t = self.tuner
+        self.h_status.setText("running ...")
+        self._hfi_spin_target = None
+        self.append_log("HFI test: " + ("pulses, then closed loop from standstill" if full else "initial position only"))
+
+        def fail(msg):
+            self.h_status.setText("<span style='color:#e66'>" + msg + "</span>")
+            r = getattr(t, "hfi_last", None)
+            if r is not None and r.scan is not None:
+                self._hfi_show_scan(r)
+
+        self.run_job(lambda: t.run_hfi(hp) if full else t.hfi_pulses(hp), self.on_hfi_result, "HFI", on_fail=fail)
+
+    def do_hfi_spinup(self):
+        """IPD + HFI from standstill to the selected percentage of the nominal speed (speed loop on the HFI speed)"""
+        if self.tuner is None or not self.hfi_start_enabled():
+            return
+        hp = self.hfi_params()
+        target = self.hfi_target_rpm()
+        hp.control, hp.speed_rpm = "speed", target
+        hp.init_detect = True
+        hp.max_rpm = 1.2 * target
+        hp.t_hold, hp.t_run = 0.12, 0.6
+        if self.confirm_hfi and not isinstance(self.backend, SimBackend):
+            if QtWidgets.QMessageBox.question(
+                    self, "HFI spin-up", f"The rotor is pulsed to find its position, then the motor is run from standstill to "
+                    f"{target:.0f} rpm ({self.h_pct.value():.0f} % of the nominal speed) with the injected signal as the only position "
+                    "information.\n\nThe shaft must be free to turn. Continue?",
+                    QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No) != QtWidgets.QMessageBox.Yes:
+                return
+        t = self.tuner
+        self.h_status.setText("running ...")
+        self.append_log(f"HFI spin-up: pulses, then HFI from standstill to {target:.0f} rpm")
+        self._hfi_spin_target = target
+
+        def fail(msg):
+            self.h_status.setText("<span style='color:#e66'>" + msg + "</span>")
+            r = getattr(t, "hfi_last", None)
+            if r is not None and r.scan is not None:
+                self._hfi_show_scan(r)
+
+        self.run_job(lambda: t.run_hfi(hp), self.on_hfi_result, "HFI", on_fail=fail)
+
+    def _hfi_show_scan(self, r):
+        if r.scan is None or not np.any(r.scan):
+            return
+        phi = np.radians(r.scan_deg)
+        A = np.column_stack([np.ones_like(phi), np.cos(2 * phi), np.sin(2 * phi)])
+        c, *_ = np.linalg.lstsq(A, r.scan, rcond=None)
+        x = np.linspace(-180, 180, 361)
+        xr = np.radians(x)
+        self.curve_hscan.setData(r.scan_deg, r.scan)
+        self.curve_hfit.setData(x, c[0] + c[1] * np.cos(2 * xr) + c[2] * np.sin(2 * xr))
+        det = ((r.theta_det_deg + 180.0) % 360.0) - 180.0
+        self.line_hdet.setValue(det)
+        if r.pol is not None and np.any(r.pol):
+            self.curve_hpol.setData([det, ((det + 360.0) % 360.0) - 180.0], [r.pol[0], r.pol[1]])
+
+    def on_hfi_result(self, r: "core.HfiResult"):
+        self.hfi_last_result = r
+        self._hfi_show_scan(r)
+        cap = r.cap
+        if cap is not None:
+            d = cap.data
+            t = np.arange(len(d["mcf.hfi.err"])) * cap.dt * 1000.0
+            self.curve_hth.setData(t, np.degrees(np.unwrap(d["mcf.hfi.theta"])))
+            self.curve_herr.setData(t, np.degrees(d["mcf.hfi.err"]))
+            self.curve_hiq.setData(t, d[FW.I_Q])
+            self.curve_hid.setData(t, d[FW.I_D])
+            self.curve_hrpm.setData(t, d["mcf.hfi.rpm"])
+            if "sim.theta_true" in d:
+                self.curve_htrue.setData(t, np.degrees(np.unwrap(d["sim.theta_true"])))
+                self.curve_herrt.setData(t, core.hfi_model.angle_error_deg(d["mcf.hfi.theta"], d["sim.theta_true"]))
+                self.curve_hrpmt.setData(t, d["sim.rpm_true"])
+            else:
+                for c in (self.curve_htrue, self.curve_herrt, self.curve_hrpmt):
+                    c.setData([], [])
+        def col(ok):
+            return "#7d7" if ok else "#e96"
+        rows = [("Start angle (pulses)", f"{r.theta_det_deg:.1f} deg el", True),
+                ("Anisotropy measured / expected", f"{r.aniso:.3f} / {r.aniso_exp:.3f}", r.aniso >= 0.3 * r.aniso_exp),
+                ("Polarity contrast", f"{r.pol_metric:+.3f}", abs(r.pol_metric) >= 0.02)]
+        if cap is not None:
+            rows += [("Torque current reached", f"{r.iq_end:.2f} A", True), ("Speed at the end", f"{r.rpm_end:.0f} rpm", True),
+                     ("PLL error estimate (rms)", f"{r.err_rms_deg:.1f} deg", r.err_rms_deg < 10.0)]
+            if not math.isnan(r.true_err_rms_deg):
+                rows.append(("True angle error (simulation)", f"{r.true_err_rms_deg:.2f} deg rms, {r.true_err_max_deg:.1f} max", r.true_err_max_deg < 15.0))
+        target = getattr(self, "_hfi_spin_target", None)
+        if target and cap is not None:
+            reached = abs(r.rpm_end) >= 0.9 * target and r.rpm_end * target > 0
+            rows.append(("Spin-up target", f"{target:.0f} rpm: reached {r.rpm_end:.0f} rpm", reached))
+            r.locked = bool(r.locked and reached)
+        rows.append(("Result", "observer locked" if r.locked else "NOT locked", r.locked))
+        self.h_metrics.setText("<table>" + "".join(f"<tr><td>{a}&nbsp;&nbsp;</td><td style='color:{col(ok)}'>{b}</td></tr>"
+                                                    for a, b, ok in rows) + "</table>")
+        self.h_status.setText("done" if r.locked else "<span style='color:#e96'>observer not locked</span>")
+
     # ================================================================ firmware export tab (after the estimator)
     def _build_export_page(self):
         page = QtWidgets.QWidget()
         self.tabs.addTab(page, "Parameters / firmware export")
         root = QtWidgets.QHBoxLayout(page)
-        col = self._one_column(root)
-
-        info = QtWidgets.QLabel(
-            "All identified and tuned parameters (the values of the other tabs). Generates a standalone MPLAB X project for "
-            "the MCLV-48V-300W: sensorless FOC with X2Cscope, no test harness, optimised, structured for up to 4 motors per "
-            "core (motor 1 = these values, motors 2-4 from saved parameter sets with hardware-binding skeletons). Nothing "
-            "is written to the board or to the harness project.")
-        info.setWordWrap(True)
-        info.setStyleSheet("color:#9ab")
-        col.addWidget(info)
+        col = self._one_column(root, 600)
 
         g = QtWidgets.QGroupBox("Files (the only place where this GUI reads or writes files)")
         gl = QtWidgets.QGridLayout(g)
@@ -2159,10 +2605,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.msave_btn.clicked.connect(self.do_save_report)
         self.mxml_load_btn.clicked.connect(lambda: self.do_load_motor_xml())
         self.mxml_save_btn.clicked.connect(lambda: self.do_save_motor_xml())
+        gl.setColumnStretch(0, 1)
         gl.addWidget(QtWidgets.QLabel("Self-commissioning firmware ELF (read only)"), 0, 0, 1, 2)
         gl.addWidget(self.elf_edit, 1, 0, 1, 2)
         gl.addWidget(self.elf_browse, 1, 2)
-        gl.addWidget(QtWidgets.QLabel("Self-commissioning project configuration (read only, template of the generated project)"), 2, 0, 1, 3)
+        _cfg = QtWidgets.QLabel("Self-commissioning project configuration (read only, template of the generated project)")
+        _cfg.setWordWrap(True)
+        gl.addWidget(_cfg, 2, 0, 1, 3)
         gl.addWidget(self.src_edit, 3, 0, 1, 3)
         gl.addWidget(self.mxml_load_btn, 4, 0)
         gl.addWidget(self.mxml_save_btn, 4, 1, 1, 2)
@@ -2399,7 +2848,36 @@ class MainWindow(QtWidgets.QMainWindow):
                 name, fac, desc = fw_source.MOT_MACROS[k]
                 rows.append((f"Setup: {desc}", f"{val:.5g}", "", "measured motor", name, val * fac))
         rows += self.run_limit_rows()
+        rows += self.hfi_export_rows()
         return rows
+
+    def hfi_export_rows(self) -> list:
+        """settings of the initial position detection + HFI start (HFI tab) for the generated firmware; empty when not enabled"""
+        if not self.hfi_start_enabled():
+            return []
+        hp = self.hfi_params()
+        mode = "square wave, half the PWM frequency" if hp.mode == 0 else f"sine, {hp.fh:.0f} Hz"
+        tab = "HFI tab"
+        r = [("HFI start: initial position detection + HFI", "1", "", f"{tab}: enabled", "MCF_HFI_ENABLE", 1.0),
+             ("HFI: injection signal (0 = square wave, 1 = sine)", f"{hp.mode}", "", f"{tab}: {mode}", "MCF_HFI_INJ_MODE", float(hp.mode)),
+             ("HFI: injection amplitude Vh", f"{hp.vh:.2f}", "V", tab, "MCF_HFI_VH", hp.vh),
+             ("HFI: sine frequency", f"{hp.fh:.0f}", "Hz", tab, "MCF_HFI_FH", hp.fh),
+             ("HFI: PLL natural frequency", f"{2 * math.pi * hp.pll_bw_hz:.1f}", "rad/s", f"{tab}: {hp.pll_bw_hz:.0f} Hz",
+              "MCF_HFI_PLL_BW", 2 * math.pi * hp.pll_bw_hz),
+             ("HFI: PLL damping", f"{hp.zeta:.2f}", "", tab, "MCF_HFI_PLL_ZETA", hp.zeta),
+             ("HFI: cross-saturation compensation", f"{math.radians(hp.cs_deg_per_a):.5f}", "rad/A", tab, "MCF_HFI_CS_COMP",
+              math.radians(hp.cs_deg_per_a)),
+             ("HFI: handover to the back-EMF estimator", f"{self.hfi_target_rpm():.0f}", "rpm", f"{self.h_pct.value():.0f} % of the nominal speed",
+              "MCF_HFI_HANDOVER_RPM", self.hfi_target_rpm()),
+             ("HFI: scan pulse", f"{hp.pulse_v:.2f}", "V", tab, "MCF_HFI_PULSE_V", hp.pulse_v),
+             ("HFI: scan pulse length (cycles of 50 us)", f"{hp.pulse_cycles}", "", tab, "MCF_HFI_PULSE_CYCLES", float(hp.pulse_cycles)),
+             ("HFI: polarity pulse", f"{hp.pol_v:.2f}", "V", tab, "MCF_HFI_POL_V", hp.pol_v),
+             ("HFI: polarity pulse length (cycles)", f"{hp.pol_cycles}", "", tab, "MCF_HFI_POL_CYCLES", float(hp.pol_cycles)),
+             ("HFI: pulse settle time (cycles)", f"{hp.settle_cycles}", "", tab, "MCF_HFI_SETTLE_CYCLES", float(hp.settle_cycles)),
+             ("HFI: pulse current limit", f"{hp.pulse_imax:.1f}", "A", tab, "MCF_HFI_PULSE_IMAX", hp.pulse_imax),
+             ("HFI: smallest accepted polarity contrast", f"{hp.pol_min:.4f}", "", tab, "MCF_HFI_POL_MIN", hp.pol_min),
+             ("HFI: invert the polarity decision", f"{int(hp.pol_invert)}", "", tab, "MCF_HFI_POL_INVERT", float(hp.pol_invert))]
+        return r
 
     # the measurement sets these to its test envelope (75 % back-EMF, 1 kHz electrical, abort current); the generated
     # project runs the motor in its application, so they follow the nameplate instead
@@ -2937,7 +3415,13 @@ def main():
     f.setPointSizeF(8.0)
     app.setFont(f)
     win = MainWindow(args)
+    # always open on the primary screen, fitted into its usable area (never on an unavailable/secondary screen)
+    geo = app.primaryScreen().availableGeometry()
+    win.resize(min(win.width(), geo.width() - 40), min(win.height(), geo.height() - 60))
+    win.move(geo.x() + (geo.width() - win.width()) // 2, geo.y() + max(0, (geo.height() - win.height()) // 2))
     win.show()
+    win.raise_()
+    win.activateWindow()
     if args.screenshot:
         QtCore.QTimer.singleShot(300, lambda: win.connect_btn.click())
         QtCore.QTimer.singleShot(2500, lambda: win.tune_both_btn.click() if False else win.cap_btn.click())

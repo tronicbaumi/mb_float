@@ -10,6 +10,9 @@
  *   (and cleared) unless  mcf.systest.guard.key == MCF_TEST_GUARD_VALID.
  *
  * OPERATING MODE  (mcf.test.operatingMode)
+ *   MCF_OM_HFI            4  test state machine, current loop on the angle of the high-frequency-injection observer
+ *                            (mcf.hfi in mcf.h): initial position pulses, then HF voltage in the estimated d axis
+ *                            (square wave at half the PWM frequency, or sine) -> rotor angle from the q-axis HF current
  *   MCF_OM_NORMAL         3  normal state machine, velocity + current loop
  *   MCF_OM_FORCE_CURRENT  2  test state machine, current loop only (velocity loop off)
  *   MCF_OM_FORCE_VOLTAGE_DQ 1 test state machine, vdq = vdqCmd + perturbation (no loops)
@@ -38,7 +41,8 @@ typedef enum
     MCF_OM_DISABLED         = 0,
     MCF_OM_FORCE_VOLTAGE_DQ = 1,
     MCF_OM_FORCE_CURRENT    = 2,
-    MCF_OM_NORMAL           = 3
+    MCF_OM_NORMAL           = 3,
+    MCF_OM_HFI              = 4   /* current loop on the angle of the HF-injection observer (mcf.hfi) */
 } MCF_OPERATING_MODE;
 
 enum MCF_TEST_CONSTANTS
@@ -147,6 +151,11 @@ typedef struct
 static inline bool MCF_TestOverride(const volatile MCF_TEST *t, uint16_t bit)
 {
     return (t->overrides & bit) != 0u;
+}
+
+static inline bool MCF_TestOperatingModeHfi(const volatile MCF_TEST *t)
+{
+    return t->operatingMode == MCF_OM_HFI;
 }
 
 static inline bool MCF_TestOperatingModeNormal(const volatile MCF_TEST *t)

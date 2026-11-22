@@ -12,5 +12,7 @@
  "xdir": "C:\\_data\\github\\mb_float\\generated",
  "xname": "ACT57BLF02",
  "xopt": "3",
- "xoc": 21.2
+ "xoc": 21.2,
+ "hfi_en": false,
+ "hfi_pct": 15.0
 }

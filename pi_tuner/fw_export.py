@@ -103,6 +103,19 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
     if smax is not None and ovs is not None and ovs <= smax:
         raise ValueError(f"the overspeed fault ({ovs:.0f} rpm) must be above the maximum speed ({smax:.0f} rpm)")
     warn: List[str] = []
+    if updates.get("MCF_HFI_ENABLE", 0.0) > 0.5:
+        ld, lq = updates.get("MCF_LD"), updates.get("MCF_LQ")
+        if ld is None or lq is None or max(ld, lq) <= 0 or abs(lq - ld) / max(ld, lq) < 0.10 - 1e-9:
+            raise ValueError("initial position detection + HFI needs |Ld - Lq| / max(Ld, Lq) >= 10 % (Ld, Lq of the motor)")
+        ho = updates.get("MCF_HFI_HANDOVER_RPM", 0.0)
+        if not (ho > 0.0):
+            raise ValueError("the HFI handover speed MCF_HFI_HANDOVER_RPM must be > 0")
+        smax = updates.get("MCF_SPEED_MAX_RPM")
+        if smax is not None and ho > smax:
+            warn.append(f"HFI handover speed {ho:.0f} rpm is above the maximum speed {smax:.0f} rpm: the motor stays on HFI")
+        vh, f_h = updates.get("MCF_HFI_VH", 0.0), updates.get("MCF_HFI_FH", 0.0)
+        if not (0.0 < vh <= 20.0) or not (100.0 <= f_h <= 8000.0):
+            raise ValueError("HFI injection: amplitude 0 ... 20 V, sine frequency 100 ... 8000 Hz")
     pp = updates.get("MCF_POLE_PAIRS")
     if pp is not None and (abs(pp - round(pp)) > 1e-6 or pp < 1 or pp > 50):
         raise ValueError(f"pole pairs {pp} is not a plausible integer")
@@ -244,6 +257,13 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
               "* cogging compensation per motor (`mcf.motor[k].cog`, table `MCF_COG_TABLE`): harmonic torque-current feedforward, 0 = off with `.cog.gain`",
               "* X2Cscope is active (UART1, 115200 baud); all state is in the global `mcf` structure",
               "* unused MCAF sources are not part of the project",
+             "* **initial position detection + high-frequency injection start** (compiled in when a motor has `MCF_HFI_ENABLE` = 1, see the HFI tab of the PI tuner):",
+             "  the motor starts from standstill with 12 + 16 voltage pulses (rotor axis, magnet polarity) and a high-frequency voltage",
+             "  injection in the estimated d axis (square wave at half the PWM frequency, or a sine) with the speed loop on the HFI speed;",
+             "  at `MCF_HFI_HANDOVER_RPM` the back-EMF estimator (running in the HFI frame all the time) takes over (STARTING -> RUNNING).",
+             "  If the pulses fail, the I-f startup is used (`mcf.motor[k].hfi.fallbacks` counts them). Monitor: `mcf.motor[k].hfi.*`",
+             "  (`state`, `error`, `theta`, `rpm`, `thetaDet`, ...); `hfi.enable`, `hfi.injMode`, `hfi.vh`, `hfi.fh`, `hfi.pllBw` can be changed while stopped.",
+             "  Loss of the HFI observer in the start phase is the fault `MCF_FLT_HFI` (0x0080).",
               "",
               "## Safety",
               "",
@@ -417,7 +437,8 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
             fh.write(text)
     src_cfg = fw_source.FirmwareSource(cfg_src)
     pod = src_cfg.value("MCF_POWER_ON_DELAY_MS")
-    write("mcf/mcf_app_config.h", _fill(tpl("mcf_app_config.h.in"), N=n_motors, POWER_ON_DELAY_MS=int(pod if pod else 50)))
+    hfi_build = int(any(mo["macros"].get("MCF_HFI_ENABLE", 0.0) > 0.5 for mo in motors))
+    write("mcf/mcf_app_config.h", _fill(tpl("mcf_app_config.h.in"), N=n_motors, POWER_ON_DELAY_MS=int(pod if pod else 50), HFI_BUILD=hfi_build))
     for k, mo in enumerate(motors, start=1):
         write(f"mcf/mcf_config_m{k}.h", _config_header(cfg_src, mo["macros"], mo["rows"], motor=k, motor_name=mo["name"]))
         write(f"mcf/mcf_cfg_m{k}.c", _fill(tpl("mcf_cfg_mK.c.in"), K=k, IDX=k - 1))

@@ -62,6 +62,16 @@ typedef struct
     /* cogging compensation */
     float    cogGain, cogRpmMin, cogRpmFull, cogFadeSlope, cogInvBw, cogDelay;
     float    cogTable[2 * MCF_COG_NH];
+    /* initial position detection + high-frequency injection start (MCF_HFI_BUILD) */
+    float    hfiEnable, hfiInjMode;          /* start values of hfi.enable / hfi.injMode (0 = square wave, 1 = sine) */
+    float    hfiVh, hfiFh, hfiPllBw;         /* injection amplitude [V], sine frequency [Hz], PLL natural frequency [rad/s] */
+    float    hfiZeta, hfiCsComp;             /* PLL damping, cross-saturation compensation [rad/A] */
+    float    hfiHandoverRpm;                 /* handover to the back-EMF estimator [rpm mech] */
+    uint32_t hfiHandoverTicks;               /* agreement time before the handover [ISRs]     */
+    uint32_t hfiHoldTicks;                   /* standstill with the observer running before the torque [ISRs] */
+    float    hfiLd, hfiLq;                   /* inductances of the saliency model [H]         */
+    float    hfiPulseV, hfiPolV, hfiPulseIMax, hfiPolMin;
+    uint16_t hfiPulseCycles, hfiPolCycles, hfiSettleCycles, hfiPolInvert;
     /* protection / supervision */
     float    faultIPeak, faultIMag;
     uint32_t faultIMagTicks;
@@ -112,6 +122,13 @@ typedef struct
     .cogFadeSlope = 1.0f / (MCF_COG_RPM_ZERO - MCF_COG_RPM_FULL),                                    \
     .cogInvBw = MCF_LQ / MCF_KP_IQ, .cogDelay = 1.5f * MCF_TS,                                       \
     .cogTable = MCF_COG_TABLE,                                                                       \
+    .hfiEnable = MCF_HFI_ENABLE, .hfiInjMode = MCF_HFI_INJ_MODE, .hfiVh = MCF_HFI_VH, .hfiFh = MCF_HFI_FH,                     \
+    .hfiPllBw = MCF_HFI_PLL_BW, .hfiZeta = MCF_HFI_PLL_ZETA, .hfiCsComp = MCF_HFI_CS_COMP,                                   \
+    .hfiHandoverRpm = MCF_HFI_HANDOVER_RPM, .hfiHandoverTicks = MCF_CFG_TICKS_(0.020f), .hfiHoldTicks = MCF_CFG_TICKS_(0.100f),                                      \
+    .hfiLd = MCF_LD, .hfiLq = MCF_LQ, .hfiPulseV = MCF_HFI_PULSE_V, .hfiPolV = MCF_HFI_POL_V,                                \
+    .hfiPulseIMax = MCF_HFI_PULSE_IMAX, .hfiPolMin = MCF_HFI_POL_MIN,                                                        \
+    .hfiPulseCycles = (uint16_t)MCF_HFI_PULSE_CYCLES, .hfiPolCycles = (uint16_t)MCF_HFI_POL_CYCLES,                          \
+    .hfiSettleCycles = (uint16_t)MCF_HFI_SETTLE_CYCLES, .hfiPolInvert = (uint16_t)MCF_HFI_POL_INVERT,                        \
     .faultIPeak = MCF_FAULT_I_PEAK, .faultIMag = MCF_FAULT_I_MAG,                                    \
     .faultIMagTicks = MCF_CFG_TICKS_(MCF_FAULT_I_MAG_TIME),                                          \
     .overspeedRpm = MCF_FAULT_OVERSPEED_RPM, .stallRatio = MCF_STALL_RATIO,                          \

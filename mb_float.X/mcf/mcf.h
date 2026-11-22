@@ -130,6 +130,95 @@ typedef struct
     float cogRpmZero;        /* cogging compensation: off above this speed [rpm mech]   */
 } MCF_MOT_PAR;
 
+#define MCF_HFI_MAGIC 0x4F1Cu
+#define MCF_HFI_NDIR  12          /* pulse directions of the initial position scan (30 deg apart) */
+
+typedef enum
+{
+    MCF_HFI_IDLE = 0,       /* run = 0: zero current, no injection                                       */
+    MCF_HFI_SCAN,           /* initial position: voltage pulses in MCF_HFI_NDIR directions -> d axis mod 180 deg */
+    MCF_HFI_POLARITY,       /* initial position: two longer pulses along +d / -d -> magnet polarity      */
+    MCF_HFI_RUN,            /* HF injection in the estimated d axis, PLL on the q-axis HF current        */
+    MCF_HFI_FAIL            /* see mcf.hfi.error; run = 0 clears it                                      */
+} MCF_HFI_STATE;
+
+enum
+{
+    MCF_HFI_ERR_NONE = 0,
+    MCF_HFI_ERR_PULSE_CURRENT,   /* pulse current above pulseIMax (reduce pulseV / pulseCycles)            */
+    MCF_HFI_ERR_NO_SALIENCY,     /* the scan shows less anisotropy than Ld / Lq predict                    */
+    MCF_HFI_ERR_POLARITY,        /* +d / -d pulses give (almost) the same current: larger polV / polCycles, or set thetaInit */
+    MCF_HFI_ERR_SPEED,           /* |speed| above maxRpm (HFI is a standstill / low-speed method)          */
+    MCF_HFI_ERR_PARAM            /* Ld / Lq / vh not usable                                                */
+};
+
+/* High-frequency injection (HFI) test: mcf.test.operatingMode = MCF_OM_HFI (4, guard key required).
+ *
+ * A high-frequency voltage is added to the d axis of the ESTIMATED frame: either a square wave of half the PWM
+ * frequency (+vh, -vh, +vh ... in successive control cycles = 10 kHz) or a sine wave of adjustable frequency fh.
+ * With the angle error  e = theta_rotor - theta_est  the HF current in the estimated q axis is proportional to
+ *     (1/Ld - 1/Lq)/2 * sin(2 e) * vh;
+ * it is demodulated (square wave: second difference of the current times the sign of the injection; sine: high-pass,
+ * multiplication with the carrier, low-pass), normalised with Ld, Lq and vh, and drives a type-2 PLL that delivers
+ * theta_est and omega_est.  Both replace the back-EMF estimator, so the method works at standstill and at low speed.
+ * run = 1 first measures the start angle with a few voltage pulses (initDetect = 1), then closes the loop.
+ * All fields are SI units; commands and parameters may be changed at run time over X2Cscope. */
+typedef struct
+{
+    uint16_t magic;          /* MCF_HFI_MAGIC when the firmware has this struct                        */
+
+    /* ---------------- commands ------------------------------------ */
+    uint16_t run;            /* 1 = start (pulses, then HFI loop), 0 = stop / clear a failure           */
+    uint16_t initDetect;     /* 1 = initial position by pulses, 0 = start at thetaInit                  */
+    uint16_t injMode;        /* 0 = square wave at half the PWM frequency, 1 = sine wave of fh          */
+    uint16_t speedLoop;      /* 1 = speed loop on the HFI speed (speedCmdRpm), 0 = torque current iqCmd  */
+    uint16_t polInvert;      /* 1 = swap the polarity decision of the pulses                            */
+    float iqCmd;             /* torque current command [A] (speedLoop = 0)                              */
+    float idCmd;             /* d current command [A] (speedLoop = 0)                                   */
+    float speedCmdRpm;       /* mechanical speed command [rpm] (speedLoop = 1)                          */
+    float iSlew;             /* current command slew [A/s]                                              */
+    float thetaInit;         /* start angle for initDetect = 0 [rad el]                                 */
+
+    /* ---------------- injection and observer ------------------------ */
+    float vh;                /* injection amplitude [V]                                                 */
+    float fh;                /* sine frequency [Hz] (injMode = 1)                                       */
+    float ld, lq;            /* motor inductances [H] (set by the tuner)                                */
+    float pllBw;             /* PLL natural frequency [rad/s]                                           */
+    float pllZeta;           /* PLL damping                                                             */
+    float csComp;            /* cross-saturation compensation: angle offset per q current [rad/A]       */
+    float maxRpm;            /* speed limit [rpm mech]: torque is tapered to zero towards it, fail above 1.5 x  */
+
+    /* ---------------- initial position pulses ----------------------- */
+    uint16_t pulseCycles;    /* scan pulse: +v for n cycles, then -v for n cycles [50 us each]          */
+    uint16_t polCycles;      /* polarity pulse length                                                   */
+    uint16_t settleCycles;   /* zero voltage after each pulse pair                                      */
+    float pulseV;            /* scan pulse voltage [V]                                                  */
+    float polV;              /* polarity pulse voltage [V]                                              */
+    float pulseIMax;         /* abort the pulses above this current [A]                                 */
+    float polMin;            /* smallest accepted polarity contrast (A0-A1)/(A0+A1)                     */
+
+    /* ---------------- results / monitor ----------------------------- */
+    uint16_t state;          /* MCF_HFI_STATE                                                           */
+    uint16_t error;          /* MCF_HFI_ERR_*                                                           */
+    float theta;             /* observer angle = angle used for the dq transforms [rad el]              */
+    float omega;             /* observer speed [rad/s el]                                               */
+    float rpm;               /* observer speed [rpm mech]                                               */
+    float err;               /* angle error estimate = 0.5 * normalised demodulated current [rad]       */
+    float errF;              /* |err| low-pass filtered [rad]                                           */
+    float iqHf;              /* demodulated HF q current (signed, before normalisation) [A]             */
+    float vInj;              /* injected voltage, d axis of the estimated frame [V]                     */
+    float thetaDet;          /* angle found by the pulses [rad el]                                      */
+    float aniso;             /* measured anisotropy (a2/a0 of the pulse currents)                       */
+    float anisoExp;          /* anisotropy expected from Ld, Lq = |Lq-Ld|/(Lq+Ld)                       */
+    float polMetric;         /* polarity contrast (A0-A1)/(A0+A1)                                       */
+    float scanA0, scanA1, scanA2, scanA3, scanA4, scanA5, scanA6, scanA7, scanA8, scanA9, scanA10, scanA11;   /* scan: current rise along pulse direction k (phi = -180 deg + k * 30 deg) [A] */
+    float polA0, polA1;      /* polarity: current rise along +d and -d [A]                              */
+
+    /* ---------------- internal (visible for debugging) ---------------- */
+    uint16_t pulseOn;        /* 1 = current loop bypassed, pulseVnow is applied along theta             */
+    float pulseVnow;         /* [V]                                                                     */
+} MCF_HFI;
+
 typedef struct
 {
     /* ---------------- commands (writable over X2Cscope) -------------- */
@@ -255,6 +344,9 @@ typedef struct
 
     /* ---------------- motor run-time parameters (last on purpose) ----- */
     volatile MCF_MOT_PAR mot;
+
+    /* ---------------- HFI test, see MCF_HFI (after mot on purpose) ---- */
+    volatile MCF_HFI hfi;
 } MCF_DATA;
 
 extern MCF_DATA mcf;

@@ -478,6 +478,369 @@ static float CogStep(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* High-frequency injection (HFI): initial position pulses + observer  */
+/* (mcf.test.operatingMode = MCF_OM_HFI, parameters and monitor: mcf.hfi) */
+/* ------------------------------------------------------------------ */
+/* Timing of the current measurement: the current sampled in control cycle k contains the voltage commanded in cycle
+ * k-2 (the same 1.5 sample delay the back-EMF estimator compensates), i.e.  i[k] - i[k-1] = Ts * L^-1 * v[k-2].      */
+#define MCF_HFI_POL_REPEAT  8u       /* polarity: number of (+d, -d) pulse pairs that are summed                    */
+#define MCF_HFI_SQ_K_LP     0.08f    /* square wave: demodulation low-pass per control cycle (corner 1.6 krad/s)  */
+#define MCF_HFI_SQ_K_DEN    0.01f    /* square wave: low-pass of the d-axis amplitude (it only normalises)         */
+#define MCF_HFI_SQ_DEN_MIN  0.003f   /* [A] smallest usable d-axis HF current                                       */
+static float hfiDelta;                  /* (1/Ld - 1/Lq)/2 [1/H]                                                  */
+static float hfiWh;                     /* sine carrier [rad/s]                                                   */
+static float hfiKHp, hfiKLp;            /* high-pass / demodulation low-pass coefficients per cycle (sine)       */
+static float hfiKInv;                   /* Lq / (Lq - Ld): current ratio -> angle (small signal)                 */
+static float hfiKp, hfiKi;              /* PLL                                                                   */
+static float hfiAccelMech;              /* acceleration the PLL can follow [rad/s^2 mech]: 0.15 wn^2 / pole pairs */
+
+static uint16_t hfiK, hfiC;             /* pulse index, cycle within the pulse                                   */
+static MCF_AB   hfiI0;                  /* current before the pulse (baseline)                                   */
+static float    hfiPeak;                /* largest current rise along the pulse so far                           */
+static float    hfiZr, hfiZi, hfiSumA;  /* sums for the 2nd harmonic of the scan                                 */
+static MCF_AB   hfiI1, hfiI2;           /* i[k-1], i[k-2]                                                        */
+static MCF_SINCOS hfiScOld;             /* sin / cos of the injection angle two cycles ago                       */
+static float    hfiPh, hfiIqLp, hfiIqLp2, hfiIdLp, hfiIdLp2, hfiNum, hfiDen;
+static int16_t  hfiSq;
+static float    hfiIqRamp, hfiIdRamp;
+
+static void HfiInit(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    h->magic       = MCF_HFI_MAGIC;
+    h->initDetect  = 1u;
+    h->vh          = 2.0f;
+    h->fh          = 3000.0f;
+    h->ld          = MCF_LD;
+    h->lq          = MCF_LQ;
+    h->pllBw       = 125.0f;
+    h->pllZeta     = 1.0f;
+    h->iSlew       = 2000.0f;
+    h->maxRpm      = 1000.0f;
+    h->pulseCycles = 2u;
+    h->polCycles   = 3u;
+    h->settleCycles= 40u;
+    h->pulseV      = 3.0f;
+    h->polV        = 4.0f;
+    h->pulseIMax   = 8.0f;
+    h->polMin      = 0.006f;
+}
+
+/* 1 kHz: everything that needs divisions or trigonometry and only depends on the parameters */
+static void HfiParUpdate(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    const float ld = h->ld, lq = h->lq;
+    hfiDelta = ((ld > 1.0e-7f) && (lq > 1.0e-7f)) ? (0.5f * (1.0f / ld - 1.0f / lq)) : 0.0f;
+    h->anisoExp = ((ld > 1.0e-7f) && (lq > 1.0e-7f)) ? (absf(lq - ld) / (lq + ld)) : 0.0f;
+
+    const float fs = 1.0f / MCF_TS;
+    const float fh = clampf(h->fh, 100.0f, 0.4f * fs);
+    hfiWh   = MCF_TWO_PI * fh;
+    const float a = 0.2f;                                     /* high-pass corner (each of two sections) = carrier / 5 */
+    hfiKHp     = hfiWh * a * MCF_TS;
+    hfiKLp     = minf(0.25f * hfiWh * MCF_TS, 0.5f);          /* demodulation low-pass = carrier / 4  */
+    hfiKInv    = (absf(hfiDelta) > 1.0e-3f) ? (1.0f / (2.0f * hfiDelta * ld)) : 0.0f;
+
+    /* the demodulation filters sit inside the PLL loop: keep the loop well below the carrier */
+    const float wn = clampf(h->pllBw, 20.0f, (h->injMode == 1u) ? (0.03f * hfiWh) : 1000.0f);
+    const float z  = clampf(h->pllZeta, 0.3f, 3.0f);
+    hfiKp = 2.0f * z * wn;
+    hfiKi = wn * wn;
+    /* a type-2 PLL follows an acceleration a with the angle error a / wn^2: keep it below ~0.15 rad (the HFI noise is large) */
+    hfiAccelMech = (mcf.mot.polePairs > 0.5f) ? (0.15f * wn * wn / mcf.mot.polePairs) : 0.0f;
+}
+
+static void HfiOutputsIdle(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    h->pulseOn = 0u;
+    h->pulseVnow = 0.0f;
+    h->vInj = 0.0f;
+}
+
+/* entry into an active control state, and whenever the mode is left */
+static void HfiReset(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    h->state = MCF_HFI_IDLE;
+    h->error = MCF_HFI_ERR_NONE;
+    h->theta = 0.0f;  h->omega = 0.0f;  h->rpm = 0.0f;
+    h->err = 0.0f;  h->errF = 0.0f;  h->iqHf = 0.0f;
+    HfiOutputsIdle();
+    hfiIqRamp = hfiIdRamp = 0.0f;
+}
+
+static void HfiFail(uint16_t code)
+{
+    mcf.hfi.error = code;
+    mcf.hfi.state = MCF_HFI_FAIL;
+    HfiOutputsIdle();
+}
+
+static void HfiPulseBegin(uint16_t state)
+{
+    mcf.hfi.state = state;
+    hfiK = 0u;  hfiC = 0u;  hfiPeak = 0.0f;
+    hfiZr = hfiZi = hfiSumA = 0.0f;
+}
+
+/* one control cycle of the pulse sequence.  Every pulse is bipolar (+v for n cycles, -v for n cycles: the current
+ * returns to ~0), followed by settleCycles of zero voltage.  The current rise along the pulse direction is the
+ * largest value of  (i - i_before) . u  in the cycles n ... n+2 (covers a measurement delay of one or two cycles).
+ * It is proportional to u L^-1 u = Sigma + Delta cos(2 (phi - theta_d)): largest along the d axis if Ld < Lq.     */
+static void HfiPulseStep(bool polarity)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    const MCF_AB *i = &mcf.meas.iab;
+
+    uint16_t n = polarity ? h->polCycles : h->pulseCycles;
+    n = (n < 1u) ? 1u : ((n > 20u) ? 20u : n);
+    uint16_t settle = h->settleCycles;
+    settle = (settle < 4u) ? 4u : ((settle > 2000u) ? 2000u : settle);
+    const float vmaxP = 0.5f * MCF_VLIM_PER_VDC * mcf.meas.vdc;
+    const float v = clampf(polarity ? h->polV : h->pulseV, 0.0f, vmaxP);
+
+    const float phi = polarity ? wrapPi(h->thetaDet + (((hfiK & 1u) != 0u) ? MCF_PI_VAL : 0.0f))
+                               : (-MCF_PI_VAL + (float)hfiK * (MCF_TWO_PI / (float)MCF_HFI_NDIR));
+    MCF_SINCOS u;
+    sincosOf(phi, &u);
+
+    if ((absf(i->alpha) > h->pulseIMax) || (absf(i->beta) > h->pulseIMax))
+    {
+        HfiFail(MCF_HFI_ERR_PULSE_CURRENT);
+        return;
+    }
+
+    if (hfiC == 0u)
+    {
+        hfiI0 = *i;
+        hfiPeak = 0.0f;
+    }
+    if ((hfiC >= n) && (hfiC <= n + 2u))
+    {
+        const float a = (i->alpha - hfiI0.alpha) * u.cos + (i->beta - hfiI0.beta) * u.sin;
+        if (a > hfiPeak) hfiPeak = a;
+    }
+
+    h->pulseOn   = 1u;
+    h->pulseVnow = (hfiC < n) ? v : ((hfiC < 2u * n) ? -v : 0.0f);
+    mcf.ctl.theta = phi;
+
+    if (++hfiC < (uint16_t)(2u * n + settle)) return;
+
+    /* pulse pair finished */
+    hfiC = 0u;
+    if (!polarity)
+    {
+        (&h->scanA0)[hfiK] = hfiPeak;                       /* scanA0 ... scanA11 are consecutive floats */
+        hfiZr  += hfiPeak * cosf(2.0f * phi);
+        hfiZi  += hfiPeak * sinf(2.0f * phi);
+        hfiSumA += hfiPeak;
+        if (++hfiK < MCF_HFI_NDIR) return;
+
+        /* all directions measured: axis of the largest current = 0.5 * arg(sum A e^{j 2 phi}) */
+        const float axis  = 0.5f * atan2f(hfiZi, hfiZr);
+        const float zAbs  = sqrtPos(hfiZr * hfiZr + hfiZi * hfiZi);
+        h->aniso = (hfiSumA > 1.0e-6f) ? (2.0f * zAbs / hfiSumA) : 0.0f;
+        const float need = (h->anisoExp > 0.0f) ? (0.3f * h->anisoExp) : 0.02f;
+        if (!(h->aniso >= need))
+        {
+            HfiFail(MCF_HFI_ERR_NO_SALIENCY);
+            return;
+        }
+        /* Ld < Lq: the current is largest along d;  Ld > Lq: along q */
+        h->thetaDet = wrapPi((hfiDelta >= 0.0f) ? axis : (axis - 0.5f * MCF_PI_VAL));
+        h->polA0 = h->polA1 = 0.0f;
+        HfiPulseBegin(MCF_HFI_POLARITY);
+    }
+    else
+    {
+        (&h->polA0)[hfiK & 1u] += hfiPeak;                  /* the +d / -d pulse pairs are repeated and summed: the contrast is only 1 ... 3 % */
+        if (++hfiK < (2u * MCF_HFI_POL_REPEAT)) return;
+
+        const float s = h->polA0 + h->polA1;
+        h->polMetric = (s > 1.0e-6f) ? ((h->polA0 - h->polA1) / s) : 0.0f;
+        if (!(absf(h->polMetric) >= h->polMin))
+        {
+            HfiFail(MCF_HFI_ERR_POLARITY);
+            return;
+        }
+        /* the positive d pulse adds to the magnet flux: more saturation, less inductance, more current */
+        bool flip = (h->polMetric < 0.0f);
+        if (h->polInvert != 0u) flip = !flip;
+        if (flip) h->thetaDet = wrapPi(h->thetaDet + MCF_PI_VAL);
+        h->theta = h->thetaDet;
+        /* hand over to the observer */
+        h->pulseOn = 0u;
+        h->pulseVnow = 0.0f;
+        mcf.ctl.piD.integ = mcf.ctl.piQ.integ = mcf.ctl.piW.integ = 0.0f;
+        hfiI1 = hfiI2 = *i;
+        hfiPh = 0.0f;  hfiIqLp = hfiIqLp2 = hfiIdLp = hfiIdLp2 = 0.0f;  hfiNum = hfiDen = 0.0f;  hfiSq = 1;
+        hfiIqRamp = hfiIdRamp = 0.0f;
+        h->omega = 0.0f;
+        mcf.ctl.omegaCmd = 0.0f;
+        h->state = MCF_HFI_RUN;
+    }
+}
+
+/* HF injection + demodulation + PLL, one call per control cycle (state RUN) */
+static void HfiTrack(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    const float ts = MCF_TS;
+    const MCF_AB i0 = mcf.meas.iab;                          /* i[k] */
+
+    const float vh = clampf(h->vh, 0.0f, 0.4f * MCF_VLIM_PER_VDC * mcf.meas.vdc);
+    if (absf(hfiDelta) < 1.0e-3f)
+    {
+        HfiFail(MCF_HFI_ERR_PARAM);
+        return;
+    }
+
+    float epsN;                                              /* ~ sin(2 * angle error) */
+    if (h->injMode == 0u)
+    {
+        /* square wave: v[k] = s_k vh with s alternating every control cycle (half the PWM frequency).  The current is sampled
+         * in the middle of the voltage period, so this Nyquist signal reaches the measurement attenuated (about 10 % on
+         * the MCLV-48V-300W) and with a board-dependent delay and sign.  Therefore: first difference of the current (the
+         * slow torque current drops out) times the injection sign, low-passed in the estimated q and d axis; the RATIO
+         * r = Delta sin 2e / (Sigma + Delta cos 2e) does not depend on amplitude, delay or sign of that response. */
+        hfiSq = (int16_t)(-hfiSq);
+        const float s  = (float)hfiSq;
+        const float da = i0.alpha - hfiI1.alpha;
+        const float db = i0.beta  - hfiI1.beta;
+        const float yd = ( da * hfiScOld.cos + db * hfiScOld.sin) * s;
+        const float yq = (-da * hfiScOld.sin + db * hfiScOld.cos) * s;
+        hfiNum += MCF_HFI_SQ_K_LP  * (yq - hfiNum);
+        hfiDen += MCF_HFI_SQ_K_DEN * (yd - hfiDen);
+        h->iqHf = hfiNum;
+        epsN    = (absf(hfiDen) > MCF_HFI_SQ_DEN_MIN) ? (2.0f * hfiNum / hfiDen * hfiKInv) : 0.0f;
+        h->vInj = s * vh;
+    }
+    else
+    {
+        /* sine: q and d HF currents (second-order high-pass: the torque current and its ramps are removed), the
+         * correlation of the two normalised by the d power gives  r = Delta sin 2e / (Sigma + Delta cos 2e),
+         * independent of the carrier phase, amplitude and filter delays */
+        hfiPh += hfiWh * ts;
+        if (hfiPh > MCF_TWO_PI) hfiPh -= MCF_TWO_PI;
+        const float iq = -i0.alpha * hfiScOld.sin + i0.beta * hfiScOld.cos;
+        const float id =  i0.alpha * hfiScOld.cos + i0.beta * hfiScOld.sin;
+        float h1 = iq - hfiIqLp;   hfiIqLp += hfiKHp * h1;
+        const float hpq = h1 - hfiIqLp2;   hfiIqLp2 += hfiKHp * hpq;
+        h1 = id - hfiIdLp;         hfiIdLp += hfiKHp * h1;
+        const float hpd = h1 - hfiIdLp2;   hfiIdLp2 += hfiKHp * hpd;
+        hfiNum += hfiKLp * (hpq * hpd - hfiNum);
+        hfiDen += hfiKLp * (hpd * hpd - hfiDen);
+        h->iqHf = hpq;
+        epsN    = (hfiDen > 1.0e-5f) ? (2.0f * hfiNum / hfiDen * hfiKInv) : 0.0f;
+        h->vInj = vh * sinf(hfiPh);
+    }
+    epsN = clampf(epsN, -1.0f, 1.0f);
+
+    /* PLL: angle error (small-signal) = 0.5 * epsN, minus the cross-saturation shift of the saliency axis */
+    float err = 0.5f * epsN - h->csComp * mcf.ctl.idqRef.q;
+    h->err  = err;
+    h->errF += (MCF_TS * 200.0f) * (absf(err) - h->errF);
+    h->omega += hfiKi * err * ts;
+    h->theta  = wrapPi(h->theta + (h->omega + hfiKp * err) * ts);
+
+    h->rpm = h->omega * rpmPerEl;
+    if (absf(h->rpm) > 1.5f * h->maxRpm)                     /* the torque is tapered at maxRpm: this is lost control */
+    {
+        HfiFail(MCF_HFI_ERR_SPEED);
+        return;
+    }
+    mcf.ctl.theta = h->theta;
+
+    /* current command: slewed torque current, or the speed loop (1 kHz, in ActiveStep) */
+    const float imax = mcf.mot.iqMax;
+    const float step = h->iSlew * ts;
+    if (h->speedLoop == 0u)
+    {
+        float iqT = clampf(h->iqCmd, -imax, imax);
+        if ((h->rpm * iqT) > 0.0f)                           /* speed limit: no more torque in the direction of rotation */
+            iqT *= clampf((1.0f - absf(h->rpm) / h->maxRpm) * 5.0f, 0.0f, 1.0f);
+        hfiIqRamp += clampf(iqT - hfiIqRamp, -step, step);
+        hfiIdRamp += clampf(clampf(h->idCmd, -imax, imax) - hfiIdRamp, -step, step);
+        mcf.ctl.idqRef.q = hfiIqRamp;
+        mcf.ctl.idqRef.d = hfiIdRamp;
+    }
+    else
+    {
+        mcf.ctl.direction = (h->speedCmdRpm < 0.0f) ? -1 : 1;
+    }
+
+    hfiI2 = hfiI1;  hfiI1 = i0;
+}
+
+/* one control cycle in HFI mode: replaces estimator and startup */
+static void HfiStep(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+
+    /* sin / cos of the angle two cycles ago: mcf.ctl.sc still holds the previous cycle's, hfiScOld its predecessor */
+    const MCF_SINCOS scPrev = mcf.ctl.sc;
+
+    if (h->run == 0u)
+    {
+        if (h->state != MCF_HFI_IDLE) { HfiOutputsIdle(); h->state = MCF_HFI_IDLE; h->error = MCF_HFI_ERR_NONE; }
+        h->omega = 0.0f;  h->rpm = 0.0f;
+        hfiIqRamp = hfiIdRamp = 0.0f;
+        mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+        mcf.ctl.theta = h->theta;
+    }
+    else
+    {
+        switch (h->state)
+        {
+        case MCF_HFI_IDLE:
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            if (h->initDetect != 0u)
+            {
+                if (!(mcf.meas.vdc > MCF_VDC_UNDERVOLTAGE)) break;
+                HfiPulseBegin(MCF_HFI_SCAN);
+                mcf.ctl.theta = h->theta;
+            }
+            else
+            {
+                h->theta = wrapPi(h->thetaInit);
+                h->thetaDet = h->theta;
+                mcf.ctl.piD.integ = mcf.ctl.piQ.integ = mcf.ctl.piW.integ = 0.0f;
+                hfiI1 = hfiI2 = mcf.meas.iab;
+                hfiPh = 0.0f;  hfiIqLp = hfiIqLp2 = hfiIdLp = hfiIdLp2 = 0.0f;  hfiNum = hfiDen = 0.0f;  hfiSq = 1;
+                hfiIqRamp = hfiIdRamp = 0.0f;
+                h->omega = 0.0f;
+                mcf.ctl.omegaCmd = 0.0f;
+                h->state = MCF_HFI_RUN;
+            }
+            break;
+        case MCF_HFI_SCAN:
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            HfiPulseStep(false);
+            break;
+        case MCF_HFI_POLARITY:
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            HfiPulseStep(true);
+            break;
+        case MCF_HFI_RUN:
+            HfiTrack();
+            break;
+        default:                                             /* FAIL: stays until run = 0 */
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            h->omega = 0.0f;  h->rpm = 0.0f;
+            mcf.ctl.theta = h->theta;
+            break;
+        }
+    }
+
+    hfiScOld = scPrev;
+    mcf.est.theta = h->theta;                                /* the rest of the firmware (monitor, speed loop) sees the HFI observer */
+    mcf.est.omega = h->omega;
+}
+
+/* ------------------------------------------------------------------ */
 /* Velocity loop (1 kHz) and current loops (20 kHz)                    */
 /* ------------------------------------------------------------------ */
 static void ControlInit(void)
@@ -502,17 +865,18 @@ static void ControlReset(void)
     mcf.ctl.vabApplied.alpha = mcf.ctl.vabApplied.beta = 0.0f;
 }
 
-static void VelocityLoop(void)
+static void VelocityLoop(float speedCmdRpm, float accelMechMax)
 {
     /* the speed command is always limited to the configured range; a test
      * perturbation is added after the limit on purpose */
     const float vmax   = mcf.mot.speedMaxRpm;
-    const float cmdRpm = clampf(mcf.ctl.speedCmdRpm, -vmax, vmax);
+    const float cmdRpm = clampf(speedCmdRpm, -vmax, vmax);
     const float target = cmdRpm * elPerRpm
                        + MCF_TestPerturbVelocity(&mcf.test);
     const float delta  = target - mcf.ctl.omegaCmd;
     const bool slowing = (mcf.ctl.omegaCmd > 0.0f) ? (delta < 0.0f) : (delta > 0.0f);
-    const float lim    = (slowing ? mcf.mot.decelMech : mcf.mot.accelMech) * elPerRpm * (60.0f / MCF_TWO_PI) * MCF_VEL_TS;
+    const float aMech  = slowing ? mcf.mot.decelMech : mcf.mot.accelMech;
+    const float lim    = ((accelMechMax > 0.0f) ? minf(aMech, accelMechMax) : aMech) * elPerRpm * (60.0f / MCF_TWO_PI) * MCF_VEL_TS;
     mcf.ctl.omegaCmd  += clampf(delta, -lim, lim);
 
     /* braking current only while the bus can absorb it, otherwise the motor coasts */
@@ -528,6 +892,16 @@ static void CurrentLoop(void)
 {
     const float vlim = MCF_VLIM_PER_VDC * mcf.meas.vdc;
     mcf.ctl.vLimit = vlim;
+
+    /* HFI initial position pulses: the current loop is bypassed, a voltage pulse is applied along the angle theta */
+    if (mcf.hfi.pulseOn != 0u)
+    {
+        mcf.ctl.idqCmd.d = mcf.ctl.idqCmd.q = 0.0f;
+        mcf.ctl.vdqCmd.d = mcf.hfi.pulseVnow;
+        mcf.ctl.vdqCmd.q = 0.0f;
+        mcf.ctl.vdq = mcf.ctl.vdqCmd;
+        return;
+    }
 
     /* test perturbation is added to the current reference ... */
     mcf.ctl.idqCmd.d = mcf.ctl.idqRef.d + MCF_TestPerturbId(&mcf.test);
@@ -558,7 +932,7 @@ static void CurrentLoop(void)
     /* else: raw dq-voltage mode, vdqCmd keeps its value */
 
     /* ... and the voltage perturbation to the voltage command */
-    mcf.ctl.vdq.d = mcf.ctl.vdqCmd.d + MCF_TestPerturbVd(&mcf.test);
+    mcf.ctl.vdq.d = mcf.ctl.vdqCmd.d + MCF_TestPerturbVd(&mcf.test) + mcf.hfi.vInj;     /* HFI: HF voltage in the estimated d axis */
     mcf.ctl.vdq.q = mcf.ctl.vdqCmd.q + MCF_TestPerturbVq(&mcf.test);
 }
 
@@ -625,13 +999,25 @@ static void ActiveStep(void)
     Park(&mcf.meas.iab, &mcf.ctl.sc, &mcf.meas.idq);
     mcf.meas.iMag = sqrtPos(mcf.meas.idq.d * mcf.meas.idq.d + mcf.meas.idq.q * mcf.meas.idq.q);
 
-    EstimatorStep();
+    /* HFI test mode: the angle and speed come from the high-frequency injection observer, not from the back-EMF */
+    const bool hfiMode = MCF_TestOperatingModeHfi(&mcf.test) && (mcf.hfi.magic == MCF_HFI_MAGIC);
+    if (!hfiMode)
+    {
+        if ((mcf.hfi.state != MCF_HFI_IDLE) || (mcf.hfi.pulseOn != 0u) || (mcf.hfi.vInj != 0.0f))
+            HfiReset();                                /* a mode change must not leave the injection behind */
+        EstimatorStep();
+    }
     mcf.ctl.omegaEst = mcf.est.omega;
     MCF_CaptureTimestamp(&mcf.test, MCF_TS_ESTIMATOR_DONE);
 
-    /* commutation: test override, or open-loop startup angle, or estimator angle */
+    /* commutation: HFI observer, test override, or open-loop startup angle, or estimator angle */
     bool openLoop = (mcf.start.state < MCF_SU_TRANSITION);
-    if (MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_COMMUTATION))
+    if (hfiMode)
+    {
+        openLoop = false;
+        HfiStep();
+    }
+    else if (MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_COMMUTATION))
     {
         mcf.ctl.theta = wrapPi(mcf.ctl.theta + MCF_TestOverrideOmega(&mcf.test, MCF_TS) * MCF_TS);
     }
@@ -664,7 +1050,11 @@ static void ActiveStep(void)
         CogSlowUpdate();
         if (running && !openLoop && MCF_TestOperatingModeNormal(&mcf.test))
         {
-            VelocityLoop();
+            VelocityLoop(mcf.ctl.speedCmdRpm, 0.0f);
+        }
+        else if (hfiMode && (mcf.hfi.state == MCF_HFI_RUN) && (mcf.hfi.speedLoop != 0u))
+        {
+            VelocityLoop(clampf(mcf.hfi.speedCmdRpm, -mcf.hfi.maxRpm, mcf.hfi.maxRpm), hfiAccelMech);   /* speed loop on the HFI speed */
         }
     }
 
@@ -756,6 +1146,8 @@ static void FaultChecks(void)
     else if ((s == MCF_ST_TEST_ENABLE) || mcf.sys.coastTracking)
     {
         mcf.ctl.rpmEst = mcf.est.omega * rpmPerEl;
+        if ((s == MCF_ST_TEST_ENABLE) && MCF_TestOperatingModeHfi(&mcf.test) && (absf(mcf.ctl.rpmEst) > mcf.mot.overspeedRpm))
+            f |= MCF_FLT_OVERSPEED;
     }
 
     if (f != 0u) EnterFault(f);
@@ -829,6 +1221,7 @@ static void ActiveStatesInit(bool startupEnable)
     mcf.ctl.direction = (mcf.ctl.speedCmdRpm < 0.0f) ? -1 : 1;
     EstimatorReset();
     ControlReset();
+    HfiReset();
     StartupReset(mcf.ctl.direction);
     mcf.start.enable = startupEnable;
     mcf.ctl.theta = 0.0f;
@@ -1060,6 +1453,7 @@ static bool Debounce(bool raw, uint16_t *cnt, bool *state)
 void MCF_TickStep(void)
 {
     MotParUpdate();
+    HfiParUpdate();
     const float spMin = mcf.mot.speedMinRpm, spMax = mcf.mot.speedMaxRpm;
     const bool press1 = Debounce(HAL_ButtonGp1RawInput(), &mcf.ui.db1, &mcf.ui.btn1);
     const bool press2 = Debounce(HAL_ButtonGp2RawInput(), &mcf.ui.db2, &mcf.ui.btn2);
@@ -1184,6 +1578,7 @@ void MCF_Init(void)
     mcf.estPar.kVel  = MCF_PLL_KFILT_VEL;
     CogInit();
     MotParInit();
+    HfiInit();
     mcf.ui.runEnable = false;
     mcf.sys.state    = MCF_ST_INIT;
     mcf.cal.gainA = mcf.cal.gainB = 1.0f;

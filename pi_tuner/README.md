@@ -30,6 +30,7 @@ The tuned values are written to the controller RAM and can be transferred into t
 7. [Current loop tab](#7-current-loop-tab-id--iq)
 8. [Speed loop tab](#8-speed-loop-tab)
 9. [Sensorless estimator tab](#9-sensorless-estimator-tab)
+   (+ [HFI tab (standstill)](#9b-hfi-tab-standstill))
 10. [Keeping the results: firmware source and build](#10-keeping-the-results-firmware-source-and-build)
 11. [Safety](#11-safety)
 12. [Troubleshooting](#12-troubleshooting)
@@ -126,7 +127,7 @@ Settings (motor data, targets, port, ELF) are saved to `pi_tuner_settings.json` 
 | Element | Purpose |
 |---|---|
 | Top strip | Connection, motor data |
-| Tabs | **Turnkey**, **Motor identification**, **Current loop (Id / Iq)**, **Speed loop**, **Sensorless estimator** |
+| Tabs | **Turnkey**, **Motor identification**, **Current loop (Id / Iq)**, **Speed loop**, **Sensorless estimator**, **HFI (standstill)** (only usable when Ld and Lq differ by at least 10 %), **Parameters / firmware export** |
 | Log (bottom) | Every step, measured value and decision with a time stamp - read it when something is unclear |
 
 Common rules on all tabs:
@@ -292,6 +293,63 @@ The rise time includes the speed-reference slew limit of the firmware.
 A wrong flux parameter shows up as a static PLL angle error of about `(flux_param / flux_true - 1)` rad, not as a speed
 error - the metrics line says when a calibration is recommended. Writing needs firmware with run-time estimator
 parameters (`mcf.estPar.magic == 0xE57A`); otherwise the tab measures only and says so.
+
+## 9b. HFI tab (standstill)
+
+Rotor position from the **saliency** (Ld != Lq) instead of the back-EMF, so the motor can start **from standstill with full torque**.
+The tab is **disabled unless Ld and Lq differ by at least 10 %** (`|Lq - Ld| / max(Ld, Lq)`, either sign); Ld / Lq are those of the
+current-loop tab (measured, loaded or typed). The tests need the harness firmware `mb_float.X` built from this repository (the test is
+`mcf.test.operatingMode = 4`, `mcf.hfi.*`); with the **Enable** checkbox the *generated production firmware* starts with the same
+algorithm (see "Start-up with IPD + HFI" below).
+
+What the test does (details and equations: [docs/ALGORITHMS.md, section 4.6](docs/ALGORITHMS.md)):
+
+1. **Initial position** (a few ms): 12 bipolar voltage pulses 30 deg apart give the d axis (the current rise is largest along the
+   axis of the smaller inductance); eight pairs of longer pulses along +d / -d (summed) give the magnet polarity (the +d pulse adds to
+   the magnet flux, saturates the iron and draws more current).
+2. **HFI loop**: a high-frequency voltage is added to the d axis of the *estimated* frame. The HF current in the estimated q axis
+   is proportional to `sin(2 x angle error)`; it is demodulated and drives a PLL that delivers angle and speed. The current loop
+   runs in this angle, no back-EMF is used.
+3. **Command** from standstill: a torque current `iq` (slewed) or a speed command (speed loop on the HFI speed).
+
+| Control | Meaning |
+|---|---|
+| **Signal** | *Square wave at half the PWM frequency* (+Vh, -Vh in successive 50 us cycles = 10 kHz; the current is sampled mid-period, so only ~10 % of it is seen: use the largest amplitude, 4.8 V, and a low PLL bandwidth) or *sine wave* of adjustable frequency (default 3 kHz, 100 Hz ... 8 kHz) |
+| **Amplitude Vh** | injected voltage in the estimated d axis (both signals). About 5 % of the rated current as HF ripple is a good start (**Suggest settings**) |
+| **PLL bandwidth / damping** | square wave: noise limited, 20 Hz works on the board (firmware limit 160 Hz); sine: 40 Hz, the firmware limits it to 3 % of the carrier frequency (the demodulation filters are inside the loop) |
+| **Cross-saturation** | the saliency axis moves with the q current; angle offset subtracted per ampere of iq (0 = none; find it by comparing the torque / speed with and without) |
+| **Enable: start with IPD + HFI** / **Run with HFI up to ... %** | the checkbox selects initial position detection (IPD) + HFI as the start-up method: the **spin-up test** runs the motor from zero speed to the selected percentage of the **nominal speed** (motor data), and the firmware export builds this start-up into the generated project (handover to the back-EMF estimator at that speed) |
+| **Command, torque iq / speed** | torque: slewed iq step from standstill (**Current slew**); speed: speed loop on the HFI speed. The speed limit tapers the torque to zero (fail above 1.5 x) |
+| **Detect the start angle with pulses** | off: the observer starts at the **manual start angle** (e.g. after a parking position is known) |
+| **Scan / polarity pulse** | pulse voltage and length in control cycles (50 us each); the current limit aborts the pulses. **Suggest settings** aims at 35 % (scan) and 80 % (polarity) of the rated current (the polarity contrast is a saturation effect of only 1 ... 3 %) |
+| **Invert polarity decision** | only for a motor whose saturation behaves the other way round (observer starts 180 deg off) |
+| **Run spin-up test** | (needs *Enable*) pulses, then the speed loop on the HFI speed from standstill to the selected percentage of the nominal speed; checks that the speed was reached |
+| **Initial position only** | pulses and observer start, no torque |
+| **Run HFI test** | pulses, hold, command, capture; asks for confirmation on the board (the rotor is pulsed and gets torque) |
+
+The plots show the HFI angle, its own error estimate, iq / id, the speed and the pulse scan (current rise per direction with the fitted
+`cos 2 phi` and the detected d axis; triangles = the two polarity pulses). **In the simulation the true angle is drawn as well**; on the
+board there is no position sensor, so the checks are the PLL error estimate, the torque current reached and the speed.
+
+**Verified on the board** (ACT57BLF02, Ld 121 uH / Lq 175 uH): initial position within 0.2 ... 11 deg of a known alignment angle, correct magnet polarity, and
+closed-loop torque steps (+ and -) and a 200 rpm speed loop from standstill in both signal modes ([details](docs/ALGORITHMS.md#46-high-frequency-injection-hfi-from-standstill)).
+The sine wave is the more accurate one; the square wave is noise limited (low bandwidth, gentle torque ramp). A *blocked-rotor* high-torque run has not been done on the board.
+The **spin-up** (standstill to 10 ... 40 % of the nominal speed with the speed loop on the HFI speed) and the **generated firmware** (IPD + HFI start, handover, run, stop) were verified on the same motor, both signal forms, both directions.
+
+**Start-up with IPD + HFI (generated firmware).** Tick *Enable* on this tab and choose the speed: the export tab then lists the HFI settings (`MCF_HFI_*`, editable in the table)
+and the generated project contains the algorithm (`mcf_motor.c`, compiled in only when a motor has `MCF_HFI_ENABLE = 1`; code about +5 kB flash). A start from standstill is then:
+pulses (12 scan + 16 polarity, about 70 ms) - standstill with the observer running (100 ms) - speed loop on the HFI speed, the speed command limited to 1.15 x the handover speed
+and the acceleration to what the PLL follows (`0.15 wn^2`) - **handover** when the HFI speed has been above the handover speed and the back-EMF estimator (running in the HFI frame all the time)
+agrees with it within 35 % for 20 ms: the injection stops and the state goes STARTING -> RUNNING with the estimator angle. A commanded speed below the handover speed keeps the motor on HFI.
+If the pulses fail (no saliency, polarity not detectable, pulse current limit) the **I-f startup is used instead** (`mcf.motor[k].hfi.fallbacks` counts it); loss of the HFI observer while running on it is the fault `MCF_FLT_HFI`
+(0x0080). Monitor and tuning variables: `mcf.motor[k].hfi.*` (`state`, `error`, `theta`, `rpm`, `thetaDet`, `enable`, `injMode`, `vh`, `fh`, `pllBw`).
+
+Notes: with a **free, light rotor** a torque of several amperes accelerates it to the speed limit within milliseconds - for a
+high-torque test clamp or load the shaft (or use the speed mode). The sine mode has a lower PLL bandwidth than the square wave and
+needs a gentler slew (set by *Suggest settings*); use the square wave when the rotor accelerates fast. HFI is a standstill / low-speed method:
+hand over to the sensorless estimator above a few percent of the rated speed.
+
+![HFI tab (simulation: the dashed curves are the true values)](docs/img/tab_hfi.png)
 
 ## 10. Keeping the results: separate project
 

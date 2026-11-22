@@ -32,8 +32,9 @@ def wait_for(btn, timeout=300):
 
 names = [win.tabs.tabText(i) for i in range(win.tabs.count())]
 i_est, i_exp = names.index("Sensorless estimator"), names.index("Parameters / firmware export")
-ok = (i_exp == i_est + 1)
-print("tabs:", names, "| export tab right after estimator:", ok)
+ok = (i_exp == i_est + 2 and names[i_est + 1] == "HFI (standstill)")      # the HFI tab sits between the estimator and the export tab (last)
+print("tabs:", names, "| HFI tab after the estimator, export tab last:", ok and i_exp == len(names) - 1)
+ok = ok and i_exp == len(names) - 1
 
 # parameters as if identified / tuned
 win.pp.setValue(4); win.i_rated.setValue(9.01); win.n_rated.setValue(5000); win.v_rated.setValue(24.0)

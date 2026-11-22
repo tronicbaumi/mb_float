@@ -30,6 +30,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 
+import hfi_model
+
 MCF_RPM_TO_RADS = 2.0 * math.pi / 60.0   # rpm -> rad/s
 MCF_FLUX_E = 0.037129 / 4.0               # V*s/rad electrical (ACT57BLF02, mcf_config.h)
 ISR_HZ = 20_000.0            # firmware control / X2Cscope sampling rate
@@ -100,8 +102,13 @@ class FW:
     VAB_B = "mcf.ctl.vabApplied.beta"
     MOT_MAGIC = "mcf.mot.magic"              # 0x307A when the firmware has run-time motor parameters
 
+    HFI_MAGIC = "mcf.hfi.magic"              # 0x4F1C when the firmware has the HFI test
+
     @staticmethod
     def mot(name: str) -> str: return f"mcf.mot.{name}"
+
+    @staticmethod
+    def hfi(name: str) -> str: return f"mcf.hfi.{name}"
 
     @staticmethod
     def cog_a(h: int) -> str: return f"mcf.cog.a{h}"
@@ -146,9 +153,11 @@ def fault_text(flags: int) -> str:
 
 GUARD_KEY = 0xD1A6
 COAST_TIMEOUT_S = 40.0       # firmware coasts (never brakes) up to 30 s + 0.7 s before STOPPED
-OM_NORMAL, OM_FORCE_CURRENT = 3, 2
+OM_NORMAL, OM_FORCE_CURRENT, OM_HFI = 3, 2, 4
 OVR_COMMUTATION = 2
 MOT_PAR_MAGIC = 0x307A
+HFI_MAGIC = 0x4F1C
+HFI_MIN_SALIENCY = 0.10       # the HFI tab is only usable when Ld and Lq differ by at least this fraction of the larger one
 PLL_KESDQ_DEFAULT, PLL_KVEL_DEFAULT = 731.8115, 456.543   # mcf_config.h MCF_PLL_KFILT_ESDQ / _VEL [rad/s]
 PLL_KVEL_MIN_RATIO = 4.0     # speed filter pole >= this x speed-loop crossover (the filtered speed is the loop feedback)
 VLIM_PER_VDC = 0.95 * (4666.0 - 129.0) / 5000.0 / math.sqrt(3.0)   # firmware MCF_VLIM_PER_VDC: phase-voltage limit / Vdc
@@ -162,6 +171,16 @@ MOT_FIELDS = {
     "stDampThresh": (0.0, 2e4), "stDampGain": (0.0, 1.0), "stDampIqMax": (0.0, 5.0), "stRampdownEndI": (0.0, 5.0),
     "lsThreshold": (0.0, 1e5), "baseSpeed": (0.0, 2e4), "diLimit": (10.0, 1e8), "stopTrackMinRpm": (0.0, 60000.0),
     "cogRpmFull": (0.0, 60000.0), "cogRpmZero": (0.0, 60000.0),
+}
+
+# writable fields of the HFI test (mcf.hfi.*) and the range the tool may write
+HFI_FIELDS = {
+    "run": (0, 1), "initDetect": (0, 1), "injMode": (0, 1), "speedLoop": (0, 1), "polInvert": (0, 1),
+    "iqCmd": (-9.0, 9.0), "idCmd": (-8.0, 8.0), "speedCmdRpm": (-30000.0, 30000.0), "iSlew": (1.0, 1e5),
+    "thetaInit": (-3.2, 3.2), "vh": (0.0, 20.0), "fh": (100.0, 8000.0), "ld": (1e-7, 0.2), "lq": (1e-7, 0.2),
+    "pllBw": (20.0, 6000.0), "pllZeta": (0.3, 3.0), "csComp": (-1.0, 1.0), "maxRpm": (10.0, 60000.0),
+    "pulseCycles": (1, 20), "polCycles": (1, 20), "settleCycles": (4, 2000), "pulseV": (0.0, 24.0), "polV": (0.0, 24.0),
+    "pulseIMax": (0.1, 20.0), "polMin": (0.0, 1.0),
 }
 
 # bootstrap current-loop gains for a motor nothing is known about: stable for every winding with L >= L_BOOT_MIN
@@ -184,7 +203,7 @@ class SafetyLimits:
     """Write ranges and watch limits enforced by the tool itself (not by the firmware)."""
     write: Dict[str, Tuple[float, float]] = field(default_factory=lambda: {
         FW.GUARD: (0, GUARD_KEY),
-        FW.OP_MODE: (0, 3),
+        FW.OP_MODE: (0, 4),
         FW.OVERRIDES: (0, 255),
         FW.OVR_OMEGA: (-12000.0, 12000.0),                   # rad/s el (1.9 kHz electrical)
         FW.OVR_RATE: (0.0, 2e5),                             # rad/s^2 el
@@ -233,6 +252,8 @@ class SafetyLimits:
             for nm in (FW.cog_rc(h), FW.cog_rs(h)):
                 c.setdefault(nm, (0, 0))              # only ever reset to 0
         c.setdefault(FW.COG_N, (0, 0))
+        for k, rng in HFI_FIELDS.items():
+            c.setdefault(FW.hfi(k), rng)
     max_speed_perturb_el: float = 3000.0  # rad/s electrical; the step is also kept below 45 % of the test speed
     min_test_rpm: float = 120.0        # firmware minimum speed command (3 % of the nominal 4000 rpm)
 
@@ -827,6 +848,20 @@ class HardwareBackend(Backend):
 # ---------------------------------------------------------------------------
 # simulator (offline GUI / algorithm test): RL plant + firmware-like PI loop
 # ---------------------------------------------------------------------------
+# firmware field name -> hfi_model.HfiPar attribute (parameters and commands), and monitor fields -> HfiFw attribute
+HFI_PAR_MAP = {
+    "run": "run", "initDetect": "init_detect", "injMode": "inj_mode", "speedLoop": "speed_loop", "polInvert": "pol_invert",
+    "iqCmd": "iq_cmd", "idCmd": "id_cmd", "speedCmdRpm": "speed_cmd_rpm", "iSlew": "i_slew", "thetaInit": "theta_init",
+    "vh": "vh", "fh": "fh", "ld": "ld", "lq": "lq", "pllBw": "pll_bw", "pllZeta": "pll_zeta", "csComp": "cs_comp",
+    "maxRpm": "max_rpm", "pulseCycles": "pulse_cycles", "polCycles": "pol_cycles", "settleCycles": "settle_cycles",
+    "pulseV": "pulse_v", "polV": "pol_v", "pulseIMax": "pulse_imax", "polMin": "pol_min",
+}
+HFI_MON_MAP = {
+    "state": "state", "error": "error", "theta": "theta", "omega": "omega", "rpm": "rpm", "err": "err", "errF": "errF",
+    "iqHf": "iq_hf", "vInj": "v_inj", "thetaDet": "theta_det", "aniso": "aniso", "anisoExp": "aniso_exp", "polMetric": "pol_metric",
+}
+
+
 class SimBackend(Backend):
     """Behaves like the harness firmware closely enough to exercise the whole tuner.
 
@@ -867,6 +902,17 @@ class SimBackend(Backend):
             cogRpmZero=2000.0).items()})
         self.state = self.v
         self._cog_init()
+        self.is_sim = True
+        self._hfi: Optional[hfi_model.HfiSim] = None
+        hp = hfi_model.HfiPar()
+        self.v[FW.HFI_MAGIC] = HFI_MAGIC
+        for fwn, attr in HFI_PAR_MAP.items():
+            self.v[FW.hfi(fwn)] = getattr(hp, attr)
+        for fwn in HFI_MON_MAP:
+            self.v[FW.hfi(fwn)] = 0.0
+        for i in range(hfi_model.NDIR):
+            self.v[FW.hfi(f"scanA{i}")] = 0.0
+        self.v[FW.hfi("polA0")] = self.v[FW.hfi("polA1")] = 0.0
 
     def connect(self): pass
     def disconnect(self): pass
@@ -943,7 +989,78 @@ class SimBackend(Backend):
         return sync, (t_need / kt if sync else 0.0)
 
     # ---- variables -------------------------------------------------------
+    # ---- HFI test (hfi_model.HfiSim is the plant and a mirror of the firmware code)
+    def _hfi_write(self, name: str, value):
+        key = name[len("mcf.hfi."):]
+        attr = HFI_PAR_MAP.get(key)
+        if attr is None or key == "run":
+            return
+        if self._hfi is not None:
+            cur = getattr(self._hfi.par, attr)
+            setattr(self._hfi.par, attr, type(cur)(value) if isinstance(cur, (int, float)) else value)
+            self._hfi.fw.par_update()
+
+    def _hfi_start(self):
+        p = hfi_model.HfiPar()
+        for fwn, attr in HFI_PAR_MAP.items():
+            cur = getattr(p, attr)
+            setattr(p, attr, type(cur)(self.v[FW.hfi(fwn)]))
+        p.run = 1
+        self._hfi = hfi_model.HfiSim(p, r=self.R, ld=self.Ld, lq=self.Lq, lam=self.lam_true, pole_pairs=self.p, vdc=self.vdc,
+                                     J=self.J, B=self.B, t_fric=self.TF, noise_a=0.03, v_gain=0.65, sat_d=0.012,
+                                     theta0=float(self.rng.uniform(-math.pi, math.pi)),
+                                     seed=int(self.rng.integers(1, 1 << 30)))
+        # the pulses take ~35 ms; the firmware needs a little more before the loop runs
+        for _ in range(int(0.25 / hfi_model.TS)):
+            self._hfi.step()
+            if self._hfi.fw.state in (hfi_model.RUN, hfi_model.FAIL):
+                break
+        for _ in range(int(0.02 / hfi_model.TS)):
+            self._hfi.step()
+
+    def _hfi_read(self, name: str):
+        key = name[len("mcf.hfi."):]
+        h = self._hfi
+        if h is None or key not in HFI_MON_MAP and not key.startswith(("scanA", "polA")):
+            return self.v[name]
+        fw = h.fw
+        if key.startswith("scanA"):
+            return fw.scan_a[int(key[5:])]
+        if key.startswith("polA"):
+            return fw.pol_a[int(key[4:])]
+        return float(getattr(fw, HFI_MON_MAP[key]))
+
+    def _capture_hfi(self, channels, trigger, level, rising, factor, pre, timeout, start_cb=None, poll_cb=None):
+        h = self._hfi
+        n_buf = int(4900 // (4 * len(set(channels)) + (2 if trigger else 0)))
+        total = n_buf * factor
+        rows = {c: [] for c in channels}
+        started = False
+        for k in range(total):
+            if not started and k >= int(0.1 * total):
+                started = True
+                if start_cb:
+                    start_cb()
+            o = h.step()
+            if k % factor == 0:
+                fw = h.fw
+                vals = {"mcf.hfi.theta": fw.theta, "mcf.hfi.omega": fw.omega, "mcf.hfi.rpm": fw.rpm, "mcf.hfi.err": fw.err,
+                        "mcf.hfi.errF": fw.errF, "mcf.hfi.iqHf": fw.iq_hf, "mcf.hfi.vInj": fw.v_inj, FW.I_Q: o["iq"],
+                        FW.I_D: o["id"], "sim.theta_true": h.th, "sim.rpm_true": h.w * 60.0 / (2 * math.pi * h.pp)}
+                for c in rows:
+                    rows[c].append(vals[c])
+        data = {c: np.asarray(v, float) for c, v in rows.items()}
+        dt = factor * TS
+        return Capture(t=(np.arange(n_buf) - pre) * dt, data=data, dt=dt, factor=factor, pre_samples=pre)
+
     def read(self, name):
+        if name.startswith("mcf.hfi.") and name != FW.HFI_MAGIC:
+            return self._hfi_read(name)
+        if self._hfi is not None and self.v[FW.OP_MODE] == OM_HFI:
+            if name == FW.RPM or name == FW.OMEGA:
+                return self._hfi.fw.rpm if name == FW.RPM else self._hfi.fw.omega
+            if name == FW.IMAG:
+                return 0.0
         if name in (FW.COG_N,) or name.startswith("mcf.cog.rc") or name.startswith("mcf.cog.rs"):
             if self._cog_acc is None:
                 return 0.0
@@ -968,6 +1085,19 @@ class SimBackend(Backend):
 
     def write(self, name, value):
         self.v[name] = value
+        if name.startswith("mcf.hfi."):
+            if name == FW.hfi("run"):
+                if value and self.v[FW.OP_MODE] == OM_HFI and self.v[FW.GUARD] == GUARD_KEY:
+                    self._hfi_start()
+                elif self._hfi is not None:
+                    self._hfi.par.run = 0
+                    self._hfi.fw.reset()
+                    self._hfi = None
+            else:
+                self._hfi_write(name, value)
+            return
+        if name == FW.OP_MODE and value != OM_HFI and self._hfi is not None:
+            self._hfi = None
         if name == FW.COG_ACC:
             if value:
                 self._cog_t0, self._cog_acc = time.time(), None
@@ -977,7 +1107,7 @@ class SimBackend(Backend):
         guard = self.v[FW.GUARD] == GUARD_KEY
         if name == FW.OVR_OMEGA:
             self.v[FW.OVR_NOW] = float(value)          # the slew is instantaneous in the simulator
-        if name == FW.OP_MODE and guard and value in (1, 2):
+        if name == FW.OP_MODE and guard and value in (1, 2, OM_HFI):
             self.v[FW.STATE] = State.TEST_ENABLE
         elif name == FW.OP_MODE and value == 3 and self.v[FW.STATE] in (State.TEST_ENABLE, State.TEST_DISABLE):
             self.v[FW.STATE] = State.STOPPED
@@ -1182,6 +1312,8 @@ class SimBackend(Backend):
         return Capture(t=np.arange(n) * dt, data=data, dt=dt, factor=factor, pre_samples=0)
 
     def capture(self, channels, trigger, level, rising, factor, pre, timeout, start_cb=None, poll_cb=None):
+        if self._hfi is not None and "mcf.hfi.theta" in channels:
+            return self._capture_hfi(channels, trigger, level, rising, factor, pre, timeout, start_cb, poll_cb)
         if FW.ES_A in channels and self._forced():
             return self._capture_if(channels, trigger, level, rising, factor, pre, timeout, start_cb, poll_cb)
         if trigger is None and FW.I_Q in channels and FW.ES_A not in channels:
@@ -1477,6 +1609,8 @@ class Tuner:
         """Best-effort return to a harmless state; never raises."""
         steps = [(FW.SQ_VALUE, 0), (FW.SQ_ID, 0), (FW.SQ_IQ, 0), (FW.SQ_VEL, 0), (FW.RUN, 0), (FW.IREF_D, 0),
                  (FW.OVERRIDES, 0), (FW.OP_MODE, OM_NORMAL), (FW.RUN, 0)]
+        if getattr(self, "_hfi_used", False):                 # first: no torque, no injection, then leave the mode
+            steps = [(FW.hfi("iqCmd"), 0), (FW.hfi("idCmd"), 0), (FW.hfi("speedLoop"), 0), (FW.hfi("run"), 0)] + steps
         for name, val in steps:
             try:
                 self.be.write(name, val)
@@ -3952,3 +4086,274 @@ class TurnkeyResult:
     before: dict = field(default_factory=dict)
     after: dict = field(default_factory=dict)
     stages: list = field(default_factory=list)        # (key, status, seconds, text)
+
+
+# ---------------------------------------------------------------------------
+# High-frequency injection (HFI): closed-loop test from standstill
+# ---------------------------------------------------------------------------
+def hfi_saliency(ld: float, lq: float) -> float:
+    """relative difference of the two inductances, |Lq - Ld| / max(Ld, Lq)"""
+    hi = max(ld, lq)
+    return abs(lq - ld) / hi if hi > 0 and math.isfinite(hi) else 0.0
+
+
+def hfi_usable(ld: float, lq: float) -> bool:
+    return hfi_saliency(ld, lq) >= HFI_MIN_SALIENCY - 1e-9
+
+
+@dataclass
+class HfiParams:
+    ld: float = 102e-6               # H  (from the measurement / current-loop tab)
+    lq: float = 132.5e-6
+    mode: int = 0                    # 0 = square wave at half the PWM frequency (10 kHz), 1 = sine
+    vh: float = 1.0                  # V   injection amplitude (d axis of the estimated frame)
+    fh: float = 3000.0               # Hz  sine frequency
+    pll_bw_hz: float = 20.0          # Hz  PLL natural frequency
+    zeta: float = 1.0
+    init_detect: bool = True         # initial position by voltage pulses
+    theta_init_deg: float = 0.0      # start angle without pulses [deg el]
+    pulse_v: float = 3.0             # V
+    pulse_cycles: int = 2
+    pol_v: float = 4.0               # V
+    pol_cycles: int = 3
+    settle_cycles: int = 40
+    pulse_imax: float = 8.0          # A
+    pol_min: float = 0.006
+    pol_invert: bool = False
+    control: str = "torque"          # "torque": iq command, "speed": speed loop on the HFI speed
+    iq: float = 4.0                  # A
+    speed_rpm: float = 200.0
+    t_hold: float = 0.4              # s standstill with the loop closed before the command is applied
+    t_run: float = 1.0               # s captured with the command applied
+    cs_deg_per_a: float = 0.0        # cross-saturation compensation [deg el per A of iq]
+    max_rpm: float = 600.0
+    i_slew: float = 2000.0           # A/s
+
+
+def suggest_hfi(m: MotorParams, ld: float, lq: float, mode: int = 0, fh: float = 3000.0, vdc: Optional[float] = None) -> dict:
+    """Sensible injection / pulse settings from the motor data.
+
+    Pulses: a bipolar pulse of n cycles at voltage V gives a current of V*n*Ts/Lmin; the scan pulses aim at 35 % and the
+    polarity pulses at 80 % of the rated current (see the amplitude notes below)."""
+    ts = TS
+    lmin, lmean = min(ld, lq), 0.5 * (ld + lq)
+    vdc = vdc or m.rated_voltage
+    vmax = 0.5 * VLIM_PER_VDC * vdc
+    n_s, n_p = 2, 5
+    v_scan = 0.35 * m.rated_current * lmin / (n_s * ts)
+    # the polarity contrast is a saturation effect: on the ACT57BLF02 about 1.4 % at 3.5 A, 2 % at 6 A -> as much current as is safe
+    # (the real peak current is only ~0.6 x V n Ts / L: winding resistance, dead time and the half-cycle timing of the current sample)
+    v_pol = 0.80 * m.rated_current * lmin / (n_p * ts) / 0.6
+    vh_max = 0.4 * VLIM_PER_VDC * vdc        # firmware clamp
+    # Measured on the board: the current is sampled in the middle of the PWM period, so the half-PWM-frequency square
+    # wave reaches the measurement with only ~10 % of its amplitude -> the largest amplitude the firmware allows.
+    # Sine: 2 V gave a clean lock on the board.
+    vh = vh_max if mode == 0 else min(vh_max, 2.0)
+    # the square wave is noise limited (small signal): low PLL bandwidth; the sine demodulation sits inside the PLL
+    # loop (firmware limit: 0.03 x carrier) and wants a gentler torque ramp
+    pll_hz = 20.0 if mode == 0 else min(40.0, 0.03 * fh)
+    return dict(pulse_v=min(v_scan, vmax), pulse_cycles=n_s, pol_v=min(v_pol, vmax), pol_cycles=n_p,
+                pulse_imax=1.0 * m.rated_current, vh=vh, pll_bw_hz=pll_hz,
+                i_slew=200.0 if mode == 0 else 300.0)
+
+
+@dataclass
+class HfiResult:
+    cap: Optional[Capture] = None
+    scan: Optional[np.ndarray] = None        # current rise along the pulse directions [A]
+    scan_deg: Optional[np.ndarray] = None    # their directions [deg]
+    pol: Optional[np.ndarray] = None         # current rise along +d, -d [A]
+    theta_det_deg: float = float("nan")      # start angle found by the pulses [deg el]
+    aniso: float = float("nan")
+    aniso_exp: float = float("nan")
+    pol_metric: float = float("nan")
+    state: int = 0
+    error: int = 0
+    locked: bool = False
+    err_rms_deg: float = float("nan")        # HFI's own angle-error estimate during the capture (quality of the lock)
+    true_err_rms_deg: float = float("nan")   # against the simulated true angle (simulation only)
+    true_err_max_deg: float = float("nan")
+    rpm_end: float = float("nan")
+    iq_end: float = float("nan")
+    notes: List[str] = field(default_factory=list)
+
+    @property
+    def error_text(self) -> str:
+        return hfi_model.ERROR_TEXT.get(self.error, f"error {self.error}")
+
+
+class HfiTuner(MotorIdTuner):
+    """Closed-loop test of the high-frequency injection: initial position pulses, then the observer from standstill,
+    then a torque (or speed) command while the rotor angle comes only from the injected signal."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._hfi_used = False
+        self.hfi_last: Optional[HfiResult] = None
+
+    def has_hfi(self) -> bool:
+        try:
+            return int(self.be.read(FW.HFI_MAGIC)) == HFI_MAGIC
+        except Exception:                                      # noqa: BLE001
+            return False
+
+    def _hfi_write_params(self, hp: HfiParams):
+        w = self.be.write
+        h = FW.hfi
+        w(h("run"), 0)
+        w(h("iqCmd"), 0.0)
+        w(h("idCmd"), 0.0)
+        w(h("speedLoop"), 1 if hp.control == "speed" else 0)
+        w(h("initDetect"), 1 if hp.init_detect else 0)
+        w(h("thetaInit"), math.radians(((hp.theta_init_deg + 180.0) % 360.0) - 180.0))
+        w(h("polInvert"), 1 if hp.pol_invert else 0)
+        w(h("injMode"), int(hp.mode))
+        w(h("vh"), float(hp.vh))
+        w(h("fh"), float(hp.fh))
+        w(h("ld"), float(hp.ld))
+        w(h("lq"), float(hp.lq))
+        w(h("pllBw"), 2.0 * math.pi * hp.pll_bw_hz)
+        w(h("pllZeta"), float(hp.zeta))
+        w(h("csComp"), math.radians(hp.cs_deg_per_a))
+        w(h("maxRpm"), float(hp.max_rpm))
+        w(h("iSlew"), float(hp.i_slew))
+        w(h("pulseV"), float(hp.pulse_v))
+        w(h("pulseCycles"), int(hp.pulse_cycles))
+        w(h("polV"), float(hp.pol_v))
+        w(h("polCycles"), int(hp.pol_cycles))
+        w(h("settleCycles"), int(hp.settle_cycles))
+        w(h("pulseIMax"), float(hp.pulse_imax))
+        w(h("polMin"), float(hp.pol_min))
+        w(h("speedCmdRpm"), 0.0)
+
+    def _hfi_read_scan(self, res: HfiResult):
+        r, h = self.be.read, FW.hfi
+        res.state = int(r(h("state")))
+        res.error = int(r(h("error")))
+        res.scan = np.array([float(r(h(f"scanA{i}"))) for i in range(hfi_model.NDIR)])
+        res.scan_deg = -180.0 + 360.0 / hfi_model.NDIR * np.arange(hfi_model.NDIR)
+        res.pol = np.array([float(r(h("polA0"))), float(r(h("polA1")))])
+        res.theta_det_deg = math.degrees(float(r(h("thetaDet"))))
+        res.aniso, res.aniso_exp = float(r(h("aniso"))), float(r(h("anisoExp")))
+        res.pol_metric = float(r(h("polMetric")))
+
+    def _enter_hfi(self, hp: HfiParams):
+        self.log("entering the HFI test (rotor must be free to turn but at standstill)")
+        self._wait_coasted(also=[State.RUNNING])
+        self.sync_pole_pairs()
+        be = self.be
+        if int(be.read(FW.STATE)) == State.RUNNING:
+            be.write(FW.RUN, 0)
+            self._wait_coasted()
+        self._hfi_used = True
+        be.write(FW.GUARD, GUARD_KEY)
+        be.write(FW.SQ_VALUE, 0)
+        be.write(FW.SQ_ID, 0)
+        be.write(FW.SQ_IQ, 0)
+        be.write(FW.OVERRIDES, 0)
+        self._hfi_write_params(hp)
+        be.write(FW.OP_MODE, OM_HFI)
+        self._wait_state(State.TEST_ENABLE, 3.0, "TEST_ENABLE")
+        self.in_test = True
+
+    def _hfi_start_loop(self, res: HfiResult, timeout: float = 3.0):
+        """run = 1: pulses (or the manual start angle), until the observer runs; raises when the pulses fail"""
+        be = self.be
+        be.write(FW.hfi("run"), 1)
+        t0 = time.time()
+        while True:
+            self._check_cancel()
+            st = int(be.read(FW.hfi("state")))
+            if st in (hfi_model.RUN, hfi_model.FAIL):
+                break
+            if int(be.read(FW.STATE)) == State.FAULT:
+                raise TunerAbort(f"firmware fault: {fault_text(int(be.read(FW.FAULTS)))}")
+            if time.time() - t0 > timeout:
+                raise TunerAbort("HFI did not start within the time limit")
+            time.sleep(0.04)
+        self._hfi_read_scan(res)
+        if res.state == hfi_model.FAIL:
+            raise TunerAbort(f"HFI initial position failed: {res.error_text}")
+
+    def hfi_pulses(self, hp: HfiParams) -> HfiResult:
+        """initial position only: the pulses and the observer start, no torque"""
+        res = HfiResult()
+        self.hfi_last = res
+        try:
+            self._enter_hfi(hp)
+            self._hfi_start_loop(res)
+            res.locked = True
+            self._sleep(0.2)
+            self._watch()
+            res.notes.append(f"initial angle {res.theta_det_deg:.1f} deg el, anisotropy {res.aniso:.3f} "
+                             f"(expected {res.aniso_exp:.3f}), polarity contrast {res.pol_metric:+.3f}")
+            self.log("[HFI] " + "; ".join(res.notes))
+        finally:
+            self._hfi_off()
+        return res
+
+    def _hfi_off(self):
+        try:
+            self._leave_test()
+        except Exception as exc:                               # noqa: BLE001
+            self.log(f"safe state failed: {exc}")
+
+    def run_hfi(self, hp: HfiParams) -> HfiResult:
+        res = HfiResult()
+        self.hfi_last = res
+        be = self.be
+        h = FW.hfi
+        try:
+            self._enter_hfi(hp)
+            self._hfi_start_loop(res)
+            self.log(f"[HFI] observer running, start angle {res.theta_det_deg:.1f} deg el "
+                     f"(anisotropy {res.aniso:.3f} / expected {res.aniso_exp:.3f}, polarity contrast {res.pol_metric:+.3f})")
+            self._sleep(0.1)
+            self._watch()
+
+            chans = ["mcf.hfi.theta", "mcf.hfi.rpm", FW.I_Q, FW.I_D, "mcf.hfi.err"]
+            sim = bool(getattr(be, "is_sim", False))
+            if sim:
+                chans += ["sim.theta_true", "sim.rpm_true"]
+            n = 4900 // (4 * len(chans))
+            factor = max(1, int(round((hp.t_hold + hp.t_run) / (n * TS))))
+            t_span = n * factor * TS
+            t_cmd = max(min(hp.t_hold, 0.4 * t_span), 0.05)         # the command is applied this long after the capture starts
+
+            def start_cb():
+                if not sim:
+                    time.sleep(t_cmd)
+                if hp.control == "speed":
+                    be.write(h("speedCmdRpm"), float(hp.speed_rpm))
+                else:
+                    be.write(h("iqCmd"), float(hp.iq))
+
+            what = f"speed command {hp.speed_rpm:.0f} rpm" if hp.control == "speed" else f"torque command iq = {hp.iq:.2f} A"
+            self.log(f"[HFI] {what} after {t_cmd:.2f} s, capturing {t_span:.2f} s")
+            res.cap = be.capture(chans, None, 0.0, True, factor, 0, t_span + 4.0, start_cb=start_cb, poll_cb=self._watch)
+            self._hfi_read_scan(res)
+            self._hfi_evaluate(res, t_cmd)
+        finally:
+            self._hfi_off()
+        return res
+
+    def _hfi_evaluate(self, res: HfiResult, t_cmd: float):
+        cap = res.cap
+        d = cap.data
+        t = np.arange(len(d["mcf.hfi.err"])) * cap.dt
+        run = t >= t_cmd + 0.15 * (t[-1] - t_cmd)               # after the command transient
+        err = np.degrees(d["mcf.hfi.err"])
+        res.err_rms_deg = float(np.sqrt(np.mean(err[run] ** 2))) if run.any() else float("nan")
+        res.rpm_end = float(np.mean(d["mcf.hfi.rpm"][-5:]))
+        res.iq_end = float(np.mean(d[FW.I_Q][-5:]))
+        res.locked = res.state == hfi_model.RUN and res.err_rms_deg < 20.0
+        if "sim.theta_true" in d:
+            e = hfi_model.angle_error_deg(d["mcf.hfi.theta"], d["sim.theta_true"])
+            res.true_err_rms_deg = float(np.sqrt(np.mean(e[run] ** 2))) if run.any() else float("nan")
+            after = t >= t_cmd
+            res.true_err_max_deg = float(np.max(np.abs(e[after]))) if after.any() else float("nan")
+        res.notes.append(f"start angle {res.theta_det_deg:.1f} deg el, iq reached {res.iq_end:.2f} A, speed {res.rpm_end:.0f} rpm, "
+                         f"PLL error estimate {res.err_rms_deg:.1f} deg rms")
+        if not math.isnan(res.true_err_rms_deg):
+            res.notes.append(f"simulation: true angle error {res.true_err_rms_deg:.2f} deg rms, {res.true_err_max_deg:.1f} deg max")
+        self.log("[HFI] " + "; ".join(res.notes))
