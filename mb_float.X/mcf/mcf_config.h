@@ -173,7 +173,12 @@
 #define MCF_HFI_PLL_ZETA        1.0f           /*     PLL damping                                            */
 #define MCF_HFI_CS_COMP         0.0f           /* rad/A  cross-saturation compensation                       */
 #define MCF_HFI_HANDOVER_RPM    600.0f         /* mech  handover to the back-EMF estimator                   */
-#define MCF_HFI_PULSE_V         3.0f           /* V   scan pulse                                             */
+/* Hysteresis: the estimator hands over to HFI again when the speed FALLS below MCF_HFI_RETURN_RPM (must be below the
+ * handover speed, 0 = never return to HFI).  Between the two speeds the active method stays in charge.  The return needs
+ * |speed| < RETURN_RPM for MCF_HFI_RETURN_TIME seconds (the estimator speed is noisy at low speed). */
+#define MCF_HFI_RETURN_RPM      360.0f         /* mech  return from the back-EMF estimator to HFI (0.6 x handover) */
+#define MCF_HFI_RETURN_TIME     0.050f         /* s     speed must stay below the return speed this long            */
+#define MCF_HFI_PULSE_V         3.0f          /* V   scan pulse                                             */
 #define MCF_HFI_PULSE_CYCLES    2.0f           /*     control cycles (50 us) per half pulse                  */
 #define MCF_HFI_POL_V           5.0f           /* V   polarity pulse                                         */
 #define MCF_HFI_POL_CYCLES      5.0f           /*     control cycles per half pulse                          */
@@ -181,6 +186,16 @@
 #define MCF_HFI_PULSE_IMAX      8.0f           /* A   pulse current limit                                    */
 #define MCF_HFI_POL_MIN         0.006f         /*     smallest accepted polarity contrast                    */
 #define MCF_HFI_POL_INVERT      0.0f           /* 1 = invert the polarity decision                           */
+
+/* ------------------------------------------------------------------ */
+/* Dead-time / semiconductor voltage-drop compensation                 */
+/* ------------------------------------------------------------------ */
+/* Per phase the inverter loses  Vdt * clip(i_phase / knee, -1, 1)  (sign of the phase current; linear below the knee
+ * because the PWM current ripple crosses zero).  This is the model the PI tuner fits in the DC resistance ramp
+ * (dead_v, dead_knee).  The compensation adds the same term to the phase voltage command.  0 V = off (the value must be
+ * measured first; the tuner's DC ramp / R-L tests need it off). */
+#define MCF_DTC_VOLT            0.0f           /* V  dead-time voltage drop per phase, 0 = compensation off */
+#define MCF_DTC_KNEE            0.2f           /* A  phase current over which the drop saturates            */
 
 /* ------------------------------------------------------------------ */
 /* Protection                                                          */

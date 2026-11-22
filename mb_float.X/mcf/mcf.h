@@ -219,6 +219,18 @@ typedef struct
     float pulseVnow;         /* [V]                                                                     */
 } MCF_HFI;
 
+#define MCF_DTC_MAGIC 0xD7C1u
+
+/* Dead-time compensation (see mcf_config.h): the phase voltage command gets  + volt * clip(i_phase / knee, -1, 1).
+ * volt = 0 switches it off.  Adjustable at run time over X2Cscope (the tuner's dead_v / dead_knee). */
+typedef struct
+{
+    uint16_t magic;          /* MCF_DTC_MAGIC when the firmware has this struct                */
+    float volt;              /* dead-time voltage drop per phase [V], 0 = off                  */
+    float knee;              /* phase current over which the drop saturates [A]                */
+    float va, vb, vc;        /* compensation added to the phase voltages now [V]               */
+} MCF_DTC;
+
 typedef struct
 {
     /* ---------------- commands (writable over X2Cscope) -------------- */
@@ -347,6 +359,9 @@ typedef struct
 
     /* ---------------- HFI test, see MCF_HFI (after mot on purpose) ---- */
     volatile MCF_HFI hfi;
+
+    /* ---------------- dead-time compensation (after hfi on purpose) ---- */
+    volatile MCF_DTC dtc;
 } MCF_DATA;
 
 extern MCF_DATA mcf;

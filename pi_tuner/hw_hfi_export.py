@@ -38,7 +38,7 @@ def updates_for(kv):
          "MCF_FAULT_I_MAG": 9.6,
          "MCF_HFI_ENABLE": 1.0, "MCF_HFI_INJ_MODE": float(mode), "MCF_HFI_VH": sg["vh"], "MCF_HFI_FH": 3000.0,
          "MCF_HFI_PLL_BW": 2 * math.pi * sg["pll_bw_hz"], "MCF_HFI_PLL_ZETA": 1.0, "MCF_HFI_CS_COMP": 0.0,
-         "MCF_HFI_HANDOVER_RPM": ho, "MCF_HFI_PULSE_V": sg["pulse_v"], "MCF_HFI_PULSE_CYCLES": float(sg["pulse_cycles"]),
+         "MCF_HFI_HANDOVER_RPM": ho, "MCF_HFI_RETURN_RPM": float(kv.get("ret", 0.6 * ho)), "MCF_HFI_PULSE_V": sg["pulse_v"], "MCF_HFI_PULSE_CYCLES": float(sg["pulse_cycles"]),
          "MCF_HFI_POL_V": sg["pol_v"], "MCF_HFI_POL_CYCLES": float(sg["pol_cycles"]), "MCF_HFI_SETTLE_CYCLES": 40.0,
          "MCF_HFI_PULSE_IMAX": sg["pulse_imax"], "MCF_HFI_POL_MIN": float(kv.get("polmin", 0.006)), "MCF_HFI_POL_INVERT": 0.0}
     return u

@@ -630,6 +630,7 @@ static void HfiBegin(MCF_MOTOR *m)
     if ((h->enable == 0u) || (absf(h->x.delta) < 1.0e-3f)) return;
     h->theta = 0.0f;  h->omega = 0.0f;  h->rpm = 0.0f;  h->err = h->errF = h->iqHf = 0.0f;
     h->x.hoCount = 0u;
+    h->x.retCount = 0u;
     h->active = 1u;
     HfiPulseBegin(m, MCF_HFI_SCAN);
 }
@@ -847,6 +848,46 @@ static void HfiHandoverCheck(MCF_MOTOR *m)
     }
 }
 
+/* Return to HFI when slowing down (hysteresis against the handover at cfg->hfiHandoverRpm): the rotor turns, so no pulses -
+ * the observer starts at the estimator's angle and speed with cleared demodulation filters, and the PLL pulls in the
+ * saliency angle.  The speed loop keeps running on the estimator speed until the observer has settled (hold). */
+static void HfiResume(MCF_MOTOR *m)
+{
+    MCF_HFI_DATA *h = &m->hfi;
+    const MCF_MOTOR_CFG *c = m->cfg;
+    h->error = MCF_HFI_ERR_NONE;
+    h->theta = m->ctl.theta;
+    h->omega = m->est.omega;
+    h->rpm   = h->omega * c->rpmPerRadEl;
+    h->err = h->errF = h->iqHf = 0.0f;
+    h->x.ph = 0.0f;  h->x.iqLp = h->x.iqLp2 = h->x.idLp = h->x.idLp2 = 0.0f;  h->x.num = h->x.den = 0.0f;  h->x.sq = 1;
+    h->x.i1 = m->meas.iab;
+    h->x.scOld = m->ctl.sc;
+    h->x.hoCount = 0u;
+    h->x.retCount = 0u;
+    h->x.hold = c->hfiHandoverTicks;             /* observer settles before the speed loop uses its speed */
+    h->state = MCF_HFI_RUN;                      /* m->start stays COMPLETE: the machine remains in RUNNING */
+    h->active = 1u;
+    h->returns++;
+}
+
+/* RUNNING on the estimator: HFI takes over again once the speed has stayed below the return speed (< handover speed) */
+static void HfiReturnCheck(MCF_MOTOR *m)
+{
+    MCF_HFI_DATA *h = &m->hfi;
+    const MCF_MOTOR_CFG *c = m->cfg;
+    const bool ok = (h->enable != 0u) && (absf(h->x.delta) >= 1.0e-3f) && (c->hfiReturnRpm > 0.0f) &&
+                    (c->hfiReturnRpm < c->hfiHandoverRpm) && (m->sys.state == MCF_ST_RUNNING) && !m->sys.coastTracking;
+    if (ok && (absf(m->est.omega) * c->rpmPerRadEl < c->hfiReturnRpm))
+    {
+        if (++h->x.retCount >= c->hfiReturnTicks) HfiResume(m);
+    }
+    else
+    {
+        h->x.retCount = 0u;
+    }
+}
+
 /* one control cycle while HFI controls the start: pulses, then observer + speed loop + handover */
 static void HfiStep(MCF_MOTOR *m)
 {
@@ -914,6 +955,9 @@ static void ActiveStep(MCF_MOTOR *m)
     else
 #endif
     {
+#if MCF_HFI_BUILD
+        if (running) HfiReturnCheck(m);          /* slowing down: back to HFI below the return speed (takes effect next cycle) */
+#endif
         float iqStart = m->ctl.idqRef.q;
         openLoop = StartupStep(m, &iqStart, m->ctl.direction);
         if (openLoop)
@@ -939,16 +983,20 @@ static void ActiveStep(MCF_MOTOR *m)
     {
         m->ctl.velDiv = 0u;
         CogSlowUpdate(m);
+#if MCF_HFI_BUILD
+        if (hfiCtl && (m->hfi.active != 0u) && (m->hfi.state == MCF_HFI_RUN))
+        {
+            if (m->hfi.x.hold == 0u)
+                VelocityLoop(m, m->hfi.omega, m->hfi.x.accelEl * c->velTs, 1.15f * c->hfiHandoverRpm);   /* speed loop on the HFI speed, command up to just above the handover */
+            else if (running)
+                VelocityLoop(m, m->est.omega, 0.0f, 0.0f);   /* just returned from the estimator: its speed until the observer has settled */
+        }
+        else
+#endif
         if (running && !openLoop)
         {
             VelocityLoop(m, m->est.omega, 0.0f, 0.0f);
         }
-#if MCF_HFI_BUILD
-        else if (hfiCtl && (m->hfi.active != 0u) && (m->hfi.state == MCF_HFI_RUN) && (m->hfi.x.hold == 0u))
-        {
-            VelocityLoop(m, m->hfi.omega, m->hfi.x.accelEl * c->velTs, 1.15f * c->hfiHandoverRpm);   /* speed loop on the HFI speed, command up to just above the handover */
-        }
-#endif
     }
 
     CurrentLoop(m);

@@ -946,11 +946,23 @@ static void OutputStage(void)
     const float vc = -0.5f * mcf.ctl.vab.alpha - 0.8660254037844f * mcf.ctl.vab.beta;
     mcf.ctl.vabc.a = va;  mcf.ctl.vabc.b = vb;  mcf.ctl.vabc.c = vc;
 
-    float vmax = va, vmin = va;
-    if (vb > vmax) vmax = vb;
-    if (vc > vmax) vmax = vc;
-    if (vb < vmin) vmin = vb;
-    if (vc < vmin) vmin = vc;
+    /* dead-time compensation: add the expected inverter drop of each phase (sign of the measured phase current) */
+    float dtA = 0.0f, dtB = 0.0f, dtC = 0.0f;
+    if (mcf.dtc.volt != 0.0f)
+    {
+        const float invKnee = 1.0f / ((mcf.dtc.knee > 1.0e-3f) ? mcf.dtc.knee : 1.0e-3f);
+        dtA = mcf.dtc.volt * clampf(mcf.meas.ia * invKnee, -1.0f, 1.0f);
+        dtB = mcf.dtc.volt * clampf(mcf.meas.ib * invKnee, -1.0f, 1.0f);
+        dtC = mcf.dtc.volt * clampf(mcf.meas.ic * invKnee, -1.0f, 1.0f);
+    }
+    mcf.dtc.va = dtA;  mcf.dtc.vb = dtB;  mcf.dtc.vc = dtC;
+    const float pa = va + dtA, pb = vb + dtB, pc = vc + dtC;      /* pole voltages to be produced */
+
+    float vmax = pa, vmin = pa;
+    if (pb > vmax) vmax = pb;
+    if (pc > vmax) vmax = pc;
+    if (pb < vmin) vmin = pb;
+    if (pc < vmin) vmin = pc;
 
     /* zero-sequence injection: min/max centering, or a fixed offset (test override) */
     float vcm = 0.5f * (vmax + vmin);
@@ -970,9 +982,9 @@ static void OutputStage(void)
     const float vdc    = (vdcComp > 5.0f) ? vdcComp : 5.0f;
     const float invVdc = 1.0f / vdc;
 
-    const float da = clampf(0.5f + (va - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
-    const float db = clampf(0.5f + (vb - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
-    const float dc = clampf(0.5f + (vc - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
+    const float da = clampf(0.5f + (pa - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
+    const float db = clampf(0.5f + (pb - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
+    const float dc = clampf(0.5f + (pc - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
     mcf.ctl.duty.a = da;  mcf.ctl.duty.b = db;  mcf.ctl.duty.c = dc;
 
     uint16_t counts[3];
@@ -981,10 +993,11 @@ static void OutputStage(void)
     counts[2] = (uint16_t)(dc * MCF_PWM_PERIOD_COUNTS);
     HAL_PWM_DutyCycleRegister_Set(counts);
 
-    /* voltage actually produced by the (clamped) duties, for the estimator */
-    const float ua = (da - 0.5f) * mcf.meas.vdc;
-    const float ub = (db - 0.5f) * mcf.meas.vdc;
-    const float uc = (dc - 0.5f) * mcf.meas.vdc;
+    /* voltage actually produced by the (clamped) duties, for the estimator; the compensation only cancels the inverter
+     * drop, so it is taken out again (the estimator sees the voltage the motor gets, not the duty) */
+    const float ua = (da - 0.5f) * mcf.meas.vdc - dtA;
+    const float ub = (db - 0.5f) * mcf.meas.vdc - dtB;
+    const float uc = (dc - 0.5f) * mcf.meas.vdc - dtC;
     mcf.ctl.vabApplied.alpha = (2.0f * ua - ub - uc) * (1.0f / 3.0f);
     mcf.ctl.vabApplied.beta  = (ub - uc) * MCF_INV_SQRT3;
 }
@@ -1576,6 +1589,9 @@ void MCF_Init(void)
     mcf.estPar.flux  = MCF_FLUX_E;
     mcf.estPar.kEsdq = MCF_PLL_KFILT_ESDQ;
     mcf.estPar.kVel  = MCF_PLL_KFILT_VEL;
+    mcf.dtc.magic = MCF_DTC_MAGIC;
+    mcf.dtc.volt  = MCF_DTC_VOLT;
+    mcf.dtc.knee  = MCF_DTC_KNEE;
     CogInit();
     MotParInit();
     HfiInit();

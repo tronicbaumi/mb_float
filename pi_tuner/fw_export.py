@@ -110,6 +110,10 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
         ho = updates.get("MCF_HFI_HANDOVER_RPM", 0.0)
         if not (ho > 0.0):
             raise ValueError("the HFI handover speed MCF_HFI_HANDOVER_RPM must be > 0")
+        ret = updates.get("MCF_HFI_RETURN_RPM")
+        if ret is not None and ret != 0.0 and not (0.0 < ret < ho):
+            raise ValueError(f"the HFI return speed MCF_HFI_RETURN_RPM ({ret:.0f} rpm) must be above 0 and below the handover speed "
+                             f"({ho:.0f} rpm) - the gap is the hysteresis (0 = never return to HFI)")
         smax = updates.get("MCF_SPEED_MAX_RPM")
         if smax is not None and ho > smax:
             warn.append(f"HFI handover speed {ho:.0f} rpm is above the maximum speed {smax:.0f} rpm: the motor stays on HFI")

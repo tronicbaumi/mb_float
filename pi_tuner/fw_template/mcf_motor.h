@@ -31,6 +31,7 @@ typedef struct
     uint16_t error;           /* MCF_HFI_ERR_*                                                   */
     uint16_t active;          /* 1 while HFI controls the start                                  */
     uint16_t fallbacks;       /* number of starts that fell back to the I-f startup              */
+    uint16_t returns;         /* number of times HFI took over again from the estimator when slowing down */
     uint16_t pulseOn;
     float    theta, omega, rpm;        /* HFI observer: angle [rad el], speed [rad/s el], speed [rpm mech] */
     float    err, errF, iqHf;          /* PLL input [rad], its magnitude filtered, q-axis HF current        */
@@ -42,6 +43,7 @@ typedef struct
     {
         float delta, wh, kHp, kLp, kInv, kp, ki, accelEl;
         uint16_t k, c, hoCount, fault, hold;
+        uint32_t retCount;        /* ISRs the estimator speed has been below the return speed */
         int16_t  sq;
         MCF_AB   i0, i1;
         MCF_SINCOS scOld;

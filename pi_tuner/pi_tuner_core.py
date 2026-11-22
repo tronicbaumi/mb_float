@@ -102,6 +102,11 @@ class FW:
     VAB_B = "mcf.ctl.vabApplied.beta"
     MOT_MAGIC = "mcf.mot.magic"              # 0x307A when the firmware has run-time motor parameters
 
+    DTC_MAGIC = "mcf.dtc.magic"              # 0xD7C1 when the firmware has the dead-time compensation
+    DTC_VOLT = "mcf.dtc.volt"                # dead-time voltage drop per phase [V], 0 = compensation off
+    DTC_KNEE = "mcf.dtc.knee"                # phase current over which the drop saturates [A]
+    DTC_VA = "mcf.dtc.va"                    # compensation added to phase A now [V]
+
     HFI_MAGIC = "mcf.hfi.magic"              # 0x4F1C when the firmware has the HFI test
 
     @staticmethod
@@ -243,6 +248,8 @@ class SafetyLimits:
         c = self.write
         for k, rng in MOT_FIELDS.items():
             c.setdefault(FW.mot(k), rng)
+        c.setdefault(FW.DTC_VOLT, (0.0, 3.0))
+        c.setdefault(FW.DTC_KNEE, (0.02, 5.0))
         c.setdefault(FW.COG_ACC, (0, 1))
         c.setdefault(FW.COG_GAIN, (0.0, 1.5))
         c.setdefault(FW.COG_MINRPM, (1.0, 60000.0))

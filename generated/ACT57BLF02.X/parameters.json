@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-22T11:29:08",
+ "generated": "2026-11-22T20:59:20",
  "optimisation": "3",
  "motors": [
   {
@@ -7,54 +7,54 @@
    "macros": {
     "MCF_POLE_PAIRS": 4.0,
     "MCF_I_RATED": 8.0,
-    "MCF_RS": 0.2031,
-    "MCF_LD": 0.00012596,
-    "MCF_LQ": 0.00017462,
-    "MCF_L0": 0.00015028999999999997,
-    "MCF_KE_MECH": 0.0385732,
+    "MCF_RS": 0.2179,
+    "MCF_LD": 0.00013215,
+    "MCF_LQ": 0.00016308999999999999,
+    "MCF_L0": 0.00014762,
+    "MCF_KE_MECH": 0.0384396,
     "MCF_FAULT_I_PEAK": 21.2,
-    "MCF_KP_ID": 0.79242,
-    "MCF_KI_ID": 1276.04,
-    "MCF_KP_IQ": 1.08608,
-    "MCF_KI_IQ": 1276.04,
-    "MCF_KP_W": 0.015688,
-    "MCF_KI_W": 0.1643,
+    "MCF_KP_ID": 0.82879,
+    "MCF_KI_ID": 1369.31,
+    "MCF_KP_IQ": 0.80172,
+    "MCF_KI_IQ": 989.33,
+    "MCF_KP_W": 0.008865,
+    "MCF_KI_W": 0.0855,
     "MCF_PLL_KFILT_ESDQ": 731.8,
     "MCF_PLL_KFILT_VEL": 456.5,
-    "MCF_SPEED_MIN_RPM": 152.06565383708295,
-    "MCF_SPEED_ACCEL_MECH": 2002.5930160394803,
-    "MCF_SPEED_DECEL_MECH": 2002.5930160394803,
+    "MCF_SPEED_MIN_RPM": 161.29312617364192,
+    "MCF_SPEED_ACCEL_MECH": 3083.070761897135,
+    "MCF_SPEED_DECEL_MECH": 3083.070761897135,
     "MCF_ST_CURRENT": 2.4,
     "MCF_ST_RAMP_A_PER_ISR": 0.00048,
     "MCF_ST_ACCEL0": 335.1032163829113,
     "MCF_ST_ACCEL1": 335.1032163829113,
-    "MCF_ST_VEL_THRESH0": 152.87306910653066,
-    "MCF_ST_VEL_THRESH1": 254.78844851088445,
-    "MCF_ST_DAMP_THRESH": 101.91537940435379,
-    "MCF_ST_DAMP_GAIN": 0.018839158635541305,
+    "MCF_ST_VEL_THRESH0": 162.14953608372642,
+    "MCF_ST_VEL_THRESH1": 270.2492268062107,
+    "MCF_ST_DAMP_THRESH": 108.09969072248428,
+    "MCF_ST_DAMP_GAIN": 0.017761382915785235,
     "MCF_ST_DAMP_IQMAX": 0.312,
     "MCF_ST_RAMPDOWN_END_I": 0.12,
-    "MCF_PLL_LS_THRESHOLD": 954.7154584888647,
-    "MCF_PLL_BASE_SPEED": 91.7238414639184,
-    "MCF_PLL_DI_LIMIT": 23730.147281012614,
-    "MCF_STOP_TRACK_MIN_RPM": 304.1313076741659,
-    "MCF_COG_RPM_FULL": 569.8038167428051,
-    "MCF_COG_RPM_ZERO": 1139.6076334856102,
+    "MCF_PLL_LS_THRESHOLD": 954.5365079786891,
+    "MCF_PLL_BASE_SPEED": 97.28972165023585,
+    "MCF_PLL_DI_LIMIT": 24083.69261283652,
+    "MCF_STOP_TRACK_MIN_RPM": 322.58625234728385,
+    "MCF_COG_RPM_FULL": 569.6970135243179,
+    "MCF_COG_RPM_ZERO": 1139.3940270486357,
     "MCF_SPEED_MAX_RPM": 3000.0,
     "MCF_FAULT_OVERSPEED_RPM": 3900.0,
     "MCF_IQ_MAX": 8.0,
     "MCF_FAULT_I_MAG": 9.6,
     "MCF_HFI_ENABLE": 1.0,
     "MCF_HFI_INJ_MODE": 1.0,
-    "MCF_HFI_VH": 4.78,
+    "MCF_HFI_VH": 4.8,
     "MCF_HFI_FH": 3000.0,
     "MCF_HFI_PLL_BW": 125.66370614359172,
     "MCF_HFI_PLL_ZETA": 1.0,
     "MCF_HFI_CS_COMP": 0.0,
     "MCF_HFI_HANDOVER_RPM": 450.0,
-    "MCF_HFI_PULSE_V": 3.53,
+    "MCF_HFI_PULSE_V": 3.4,
     "MCF_HFI_PULSE_CYCLES": 2.0,
-    "MCF_HFI_POL_V": 5.37,
+    "MCF_HFI_POL_V": 5.2,
     "MCF_HFI_POL_CYCLES": 5.0,
     "MCF_HFI_SETTLE_CYCLES": 40.0,
     "MCF_HFI_PULSE_IMAX": 8.0,
@@ -76,31 +76,31 @@
     ],
     [
      "Stator resistance Rs (line-neutral)",
-     "0.2031",
+     "0.2179",
      "ohm",
      "MCF_RS"
     ],
     [
      "Inductance Ld",
-     "126.0",
+     "132.2",
      "uH",
      "MCF_LD"
     ],
     [
      "Inductance Lq",
-     "174.6",
+     "163.1",
      "uH",
      "MCF_LQ"
     ],
     [
      "Mean inductance L0 = (Ld+Lq)/2",
-     "150.3",
+     "147.6",
      "uH",
      "MCF_L0"
     ],
     [
      "BEMF constant Ke (mechanical)",
-     "0.03857",
+     "0.03844",
      "V/(rad/s)",
      "MCF_KE_MECH"
     ],
@@ -112,37 +112,37 @@
     ],
     [
      "Current PI d: Kp",
-     "0.7924",
+     "0.8288",
      "V/A",
      "MCF_KP_ID"
     ],
     [
      "Current PI d: Ki",
-     "1276.0",
+     "1369.3",
      "V/A/s",
      "MCF_KI_ID"
     ],
     [
      "Current PI q: Kp",
-     "1.0861",
+     "0.8017",
      "V/A",
      "MCF_KP_IQ"
     ],
     [
      "Current PI q: Ki",
-     "1276.0",
+     "989.3",
      "V/A/s",
      "MCF_KI_IQ"
     ],
     [
      "Speed PI: Kp",
-     "0.01569",
+     "0.00886",
      "A/(rad/s el)",
      "MCF_KP_W"
     ],
     [
      "Speed PI: Ki",
-     "0.1643",
+     "0.0855",
      "A/(rad/s el)/s",
      "MCF_KI_W"
     ],
@@ -160,19 +160,19 @@
     ],
     [
      "Setup: minimum speed [rpm]",
-     "152.07",
+     "161.29",
      "",
      "MCF_SPEED_MIN_RPM"
     ],
     [
      "Setup: speed slew, accelerating [rad/s^2 mech]",
-     "2002.6",
+     "3083.1",
      "",
      "MCF_SPEED_ACCEL_MECH"
     ],
     [
      "Setup: speed slew, decelerating [rad/s^2 mech]",
-     "2002.6",
+     "3083.1",
      "",
      "MCF_SPEED_DECEL_MECH"
     ],
@@ -202,25 +202,25 @@
     ],
     [
      "Setup: end of acceleration 0 [rad/s el]",
-     "152.87",
+     "162.15",
      "",
      "MCF_ST_VEL_THRESH0"
     ],
     [
      "Setup: handover speed [rad/s el]",
-     "254.79",
+     "270.25",
      "",
      "MCF_ST_VEL_THRESH1"
     ],
     [
      "Setup: startup damping threshold [rad/s el]",
-     "101.92",
+     "108.1",
      "",
      "MCF_ST_DAMP_THRESH"
     ],
     [
      "Setup: startup damping gain [A/(rad/s el)]",
-     "0.018839",
+     "0.017761",
      "",
      "MCF_ST_DAMP_GAIN"
     ],
@@ -238,37 +238,37 @@
     ],
     [
      "Setup: estimator low-speed threshold [rad/s el]",
-     "954.72",
+     "954.54",
      "",
      "MCF_PLL_LS_THRESHOLD"
     ],
     [
      "Setup: estimator sign-selection speed [rad/s el]",
-     "91.724",
+     "97.29",
      "",
      "MCF_PLL_BASE_SPEED"
     ],
     [
      "Setup: estimator di/dt clamp [A/s]",
-     "23730",
+     "24084",
      "",
      "MCF_PLL_DI_LIMIT"
     ],
     [
      "Setup: stop: inverter released below [rpm]",
-     "304.13",
+     "322.59",
      "",
      "MCF_STOP_TRACK_MIN_RPM"
     ],
     [
      "Setup: cogging compensation full up to [rpm]",
-     "569.8",
+     "569.7",
      "",
      "MCF_COG_RPM_FULL"
     ],
     [
      "Setup: cogging compensation off above [rpm]",
-     "1139.6",
+     "1139.4",
      "",
      "MCF_COG_RPM_ZERO"
     ],
@@ -310,7 +310,7 @@
     ],
     [
      "HFI: injection amplitude Vh",
-     "4.78",
+     "4.80",
      "V",
      "MCF_HFI_VH"
     ],
@@ -346,7 +346,7 @@
     ],
     [
      "HFI: scan pulse",
-     "3.53",
+     "3.40",
      "V",
      "MCF_HFI_PULSE_V"
     ],
@@ -358,7 +358,7 @@
     ],
     [
      "HFI: polarity pulse",
-     "5.37",
+     "5.20",
      "V",
      "MCF_HFI_POL_V"
     ],
