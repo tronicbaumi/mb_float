@@ -115,6 +115,16 @@ class FW:
     @staticmethod
     def hfi(name: str) -> str: return f"mcf.hfi.{name}"
 
+    HALL_MAGIC = "mcf.hall.magic"            # 0x4A11 when the firmware has the Hall-sensor mode
+
+    @staticmethod
+    def hall(name: str) -> str: return f"mcf.hall.{name}"
+
+    QEI_MAGIC = "mcf.qei.magic"              # 0x51E1 when the firmware has the quadrature-encoder mode
+
+    @staticmethod
+    def qei(name: str) -> str: return f"mcf.qei.{name}"
+
     @staticmethod
     def cog_a(h: int) -> str: return f"mcf.cog.a{h}"
     @staticmethod
@@ -158,10 +168,12 @@ def fault_text(flags: int) -> str:
 
 GUARD_KEY = 0xD1A6
 COAST_TIMEOUT_S = 40.0       # firmware coasts (never brakes) up to 30 s + 0.7 s before STOPPED
-OM_NORMAL, OM_FORCE_CURRENT, OM_HFI = 3, 2, 4
+OM_NORMAL, OM_FORCE_CURRENT, OM_HFI, OM_HALL, OM_QEI = 3, 2, 4, 5, 6
 OVR_COMMUTATION = 2
 MOT_PAR_MAGIC = 0x307A
 HFI_MAGIC = 0x4F1C
+HALL_MAGIC = 0x4A11
+QEI_MAGIC = 0x51E1
 HFI_MIN_SALIENCY = 0.10       # the HFI tab is only usable when Ld and Lq differ by at least this fraction of the larger one
 PLL_KESDQ_DEFAULT, PLL_KVEL_DEFAULT = 731.8115, 456.543   # mcf_config.h MCF_PLL_KFILT_ESDQ / _VEL [rad/s]
 PLL_KVEL_MIN_RATIO = 4.0     # speed filter pole >= this x speed-loop crossover (the filtered speed is the loop feedback)
@@ -188,6 +200,26 @@ HFI_FIELDS = {
     "pulseIMax": (0.1, 20.0), "polMin": (0.0, 1.0),
 }
 
+# writable fields of the Hall-sensor mode (mcf.hall.*) and the range the tool may write
+HALL_FIELDS = {
+    "run": (0, 1), "calibrate": (0, 1), "speedLoop": (0, 1), "interp": (0, 1), "invert": (0, 7),
+    "pinA": (0, 15), "pinB": (0, 15), "pinC": (0, 15),
+    "iqCmd": (-9.0, 9.0), "idCmd": (-8.0, 8.0), "speedCmdRpm": (-30000.0, 30000.0), "iSlew": (1.0, 1e5),
+    "maxRpm": (10.0, 60000.0), "calCurrent": (0.2, 5.0), "calRate": (0.5, 20.0), "offset": (-3.2, 3.2),
+}
+for _k in range(6):
+    HALL_FIELDS[f"seq{_k}"] = (0, 7)
+    HALL_FIELDS[f"edge{_k}"] = (-3.2, 3.2)
+
+# writable fields of the quadrature-encoder mode (mcf.qei.*) and the range the tool may write
+QEI_FIELDS = {
+    "run": (0, 1), "calibrate": (0, 1), "speedLoop": (0, 1), "swapAB": (0, 1), "useIndex": (0, 1),
+    "posLoop": (0, 1), "posKp": (0.1, 200.0), "posSpeedMax": (1.0, 60000.0), "posCmd": (-36000.0, 36000.0),
+    "cpr": (4, 65535), "dir": (-1, 1), "speedCycles": (4, 2000), "speedFilt": (0.02, 1.0), "zero": (0, 65534), "zeroOk": (0, 1),
+    "iqCmd": (-9.0, 9.0), "idCmd": (-8.0, 8.0), "speedCmdRpm": (-30000.0, 30000.0), "iSlew": (1.0, 1e5),
+    "maxRpm": (10.0, 60000.0), "calCurrent": (0.2, 5.0), "calRate": (0.5, 20.0), "offset": (-3.2, 3.2),
+}
+
 # bootstrap current-loop gains for a motor nothing is known about: stable for every winding with L >= L_BOOT_MIN
 # (crossover Kp/L <= 2*pi*300 Hz), only slow for large inductances - the measurement raises them step by step.
 L_BOOT_MIN = 3e-6
@@ -208,7 +240,7 @@ class SafetyLimits:
     """Write ranges and watch limits enforced by the tool itself (not by the firmware)."""
     write: Dict[str, Tuple[float, float]] = field(default_factory=lambda: {
         FW.GUARD: (0, GUARD_KEY),
-        FW.OP_MODE: (0, 4),
+        FW.OP_MODE: (0, 6),
         FW.OVERRIDES: (0, 255),
         FW.OVR_OMEGA: (-12000.0, 12000.0),                   # rad/s el (1.9 kHz electrical)
         FW.OVR_RATE: (0.0, 2e5),                             # rad/s^2 el
@@ -261,6 +293,10 @@ class SafetyLimits:
         c.setdefault(FW.COG_N, (0, 0))
         for k, rng in HFI_FIELDS.items():
             c.setdefault(FW.hfi(k), rng)
+        for k, rng in HALL_FIELDS.items():
+            c.setdefault(FW.hall(k), rng)
+        for k, rng in QEI_FIELDS.items():
+            c.setdefault(FW.qei(k), rng)
     max_speed_perturb_el: float = 3000.0  # rad/s electrical; the step is also kept below 45 % of the test speed
     min_test_rpm: float = 120.0        # firmware minimum speed command (3 % of the nominal 4000 rpm)
 
@@ -1618,6 +1654,10 @@ class Tuner:
                  (FW.OVERRIDES, 0), (FW.OP_MODE, OM_NORMAL), (FW.RUN, 0)]
         if getattr(self, "_hfi_used", False):                 # first: no torque, no injection, then leave the mode
             steps = [(FW.hfi("iqCmd"), 0), (FW.hfi("idCmd"), 0), (FW.hfi("speedLoop"), 0), (FW.hfi("run"), 0)] + steps
+        if getattr(self, "_hall_used", False):
+            steps = [(FW.hall("iqCmd"), 0), (FW.hall("idCmd"), 0), (FW.hall("speedLoop"), 0), (FW.hall("run"), 0)] + steps
+        if getattr(self, "_qei_used", False):
+            steps = [(FW.qei("posLoop"), 0), (FW.qei("iqCmd"), 0), (FW.qei("idCmd"), 0), (FW.qei("speedLoop"), 0), (FW.qei("run"), 0)] + steps
         for name, val in steps:
             try:
                 self.be.write(name, val)

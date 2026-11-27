@@ -10,7 +10,9 @@
  *   (and cleared) unless  mcf.systest.guard.key == MCF_TEST_GUARD_VALID.
  *
  * OPERATING MODE  (mcf.test.operatingMode)
- *   MCF_OM_HFI            4  test state machine, current loop on the angle of the high-frequency-injection observer
+ *   MCF_OM_QEI            6  test state machine, current loop on the angle of the quadrature encoder (mcf.qei)
+ *   MCF_OM_HALL           5 test state machine, current loop on the angle of the three Hall sensors (mcf.hall)
+ *   MCF_OM_HFI            4 test state machine, current loop on the angle of the high-frequency-injection observer
  *                            (mcf.hfi in mcf.h): initial position pulses, then HF voltage in the estimated d axis
  *                            (square wave at half the PWM frequency, or sine) -> rotor angle from the q-axis HF current
  *   MCF_OM_NORMAL         3  normal state machine, velocity + current loop
@@ -42,7 +44,9 @@ typedef enum
     MCF_OM_FORCE_VOLTAGE_DQ = 1,
     MCF_OM_FORCE_CURRENT    = 2,
     MCF_OM_NORMAL           = 3,
-    MCF_OM_HFI              = 4   /* current loop on the angle of the HF-injection observer (mcf.hfi) */
+    MCF_OM_HFI              = 4,  /* current loop on the angle of the HF-injection observer (mcf.hfi) */
+    MCF_OM_HALL             = 5,  /* current loop on the angle of the Hall sensors (mcf.hall) */
+    MCF_OM_QEI              = 6   /* current loop on the angle of the quadrature encoder (mcf.qei) */
 } MCF_OPERATING_MODE;
 
 enum MCF_TEST_CONSTANTS
@@ -156,6 +160,16 @@ static inline bool MCF_TestOverride(const volatile MCF_TEST *t, uint16_t bit)
 static inline bool MCF_TestOperatingModeHfi(const volatile MCF_TEST *t)
 {
     return t->operatingMode == MCF_OM_HFI;
+}
+
+static inline bool MCF_TestOperatingModeQei(const volatile MCF_TEST *t)
+{
+    return t->operatingMode == MCF_OM_QEI;
+}
+
+static inline bool MCF_TestOperatingModeHall(const volatile MCF_TEST *t)
+{
+    return t->operatingMode == MCF_OM_HALL;
 }
 
 static inline bool MCF_TestOperatingModeNormal(const volatile MCF_TEST *t)

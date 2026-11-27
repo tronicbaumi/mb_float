@@ -11,7 +11,7 @@
  "elf": "C:/_data/github/mb_float/mb_float.X/dist/default/production/mb_float.X.production.elf",
  "xdir": "C:\\_data\\github\\mb_float\\generated",
  "xname": "ACT57BLF02",
- "xopt": "3",
+ "xopt": "s",
  "xoc": 21.2,
  "hfi_en": false,
  "hfi_pct": 15.0

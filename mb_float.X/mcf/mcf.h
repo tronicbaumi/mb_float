@@ -231,6 +231,146 @@ typedef struct
     float va, vb, vc;        /* compensation added to the phase voltages now [V]               */
 } MCF_DTC;
 
+#define MCF_HALL_MAGIC 0x4A11u
+
+typedef enum
+{
+    MCF_HALL_IDLE = 0,      /* run = 0: zero current                                                      */
+    MCF_HALL_ALIGN,         /* calibration: d current holds the rotor at electrical angle 0               */
+    MCF_HALL_CAL_FWD,       /* calibration: field turns forward, Hall edge angles are recorded            */
+    MCF_HALL_CAL_BWD,       /* calibration: field turns backward, edges are averaged (cancels the lag)    */
+    MCF_HALL_RUN,           /* current loop (or speed loop) on the Hall angle                             */
+    MCF_HALL_FAIL           /* see mcf.hall.error; run = 0 clears it                                      */
+} MCF_HALL_STATE;
+
+typedef enum
+{
+    MCF_HALL_ERR_NONE = 0,
+    MCF_HALL_ERR_INVALID,        /* Hall code 000 or 111: sensor supply / wiring / pin selection (pinA..pinC)  */
+    MCF_HALL_ERR_CAL,            /* calibration did not see six distinct sectors (rotor did not follow)        */
+    MCF_HALL_ERR_SEQUENCE,       /* a sector was skipped while running (glitch or lost rotor)                  */
+    MCF_HALL_ERR_SPEED,          /* |speed| above 1.5 x maxRpm                                                 */
+    MCF_HALL_ERR_NO_TABLE        /* calibrate = 0 but no valid edge table (seq0..5 / edge0..5)                 */
+} MCF_HALL_ERR;
+
+/* Hall-sensor rotor position: mcf.test.operatingMode = MCF_OM_HALL (5, guard key required).
+ * The three Hall lines are read from PORT C (default A = RC6, B = RC7, C = RC8: the QEI pins, same connector lines as
+ * M1_HALL_A/B/C).  run = 1 first calibrates the six sector boundaries: the rotor is aligned with a d current, then the
+ * current field is turned forward and backward and the electrical angle of every Hall transition is recorded (the mean of
+ * both directions cancels the rotor lag).  After that the angle is the sector boundary at each transition, interpolated
+ * with the speed measured between transitions, and the sector centre at standstill.  The edge table can also be written
+ * by hand (calibrate = 0), e.g. to repeat a run without the calibration sweep. */
+typedef struct
+{
+    uint16_t magic;          /* MCF_HALL_MAGIC when the firmware has this struct                       */
+
+    /* ---------------- commands ------------------------------------ */
+    uint16_t run;            /* 1 = start (calibration, then Hall loop), 0 = stop / clear a failure     */
+    uint16_t calibrate;      /* 1 = calibrate at every start, 0 = use seq0..5 / edge0..5                */
+    uint16_t speedLoop;      /* 1 = speed loop (speedCmdRpm), 0 = torque current iqCmd                  */
+    uint16_t pinA, pinB, pinC;   /* PORT C bit of Hall A, B, C                                          */
+    uint16_t invert;         /* XOR mask on the 3-bit Hall code                                         */
+    float iqCmd;             /* torque current command [A] (speedLoop = 0)                              */
+    float idCmd;             /* d current command [A] (speedLoop = 0)                                   */
+    float speedCmdRpm;       /* mechanical speed command [rpm] (speedLoop = 1)                          */
+    float iSlew;             /* current command slew [A/s]                                              */
+    float maxRpm;            /* speed limit [rpm mech]: torque is tapered to zero towards it            */
+    float calCurrent;        /* d current during the calibration [A]                                    */
+    float calRate;           /* calibration field speed [rad/s electrical]                              */
+    float offset;            /* added to the Hall angle [rad el] (manual fine adjustment)               */
+    uint16_t interp;         /* 1 = interpolate between transitions with the measured speed             */
+
+    /* ---------------- results / monitor ----------------------------- */
+    uint16_t state;          /* MCF_HALL_STATE                                                          */
+    uint16_t error;          /* MCF_HALL_ERR_*                                                          */
+    uint16_t raw;            /* Hall code A | B << 1 | C << 2 after invert                              */
+    uint16_t portc;          /* PORT C low 16 bits (to find the Hall pins: turn the shaft by hand)      */
+    uint16_t sector;         /* index 0..5 of the current sector in the calibrated sequence             */
+    uint16_t tableOk;        /* 1 = seq / edge table valid                                              */
+    float theta;             /* Hall angle used for the dq transforms [rad el]                          */
+    float omega;             /* speed [rad/s el]                                                        */
+    float rpm;               /* speed [rpm mech]                                                        */
+    float calTheta;          /* forced field angle during the calibration [rad el]                      */
+    uint16_t seq0, seq1, seq2, seq3, seq4, seq5;   /* Hall codes in the order of rising electrical angle */
+    float edge0, edge1, edge2, edge3, edge4, edge5;/* angle at which sector k is entered (rising) [rad el] */
+    uint32_t edges;          /* number of transitions since the start                                   */
+} MCF_HALL;
+
+#define MCF_QEI_MAGIC 0x51E1u
+
+typedef enum
+{
+    MCF_QEI_IDLE = 0,       /* run = 0: zero current                                                      */
+    MCF_QEI_ALIGN,          /* calibration: d current holds the rotor at electrical angle 0               */
+    MCF_QEI_CAL_DIR,        /* calibration: field turns one electrical revolution, counting direction and ratio are checked */
+    MCF_QEI_SETTLE,         /* calibration: rotor settles at electrical angle 0 again, the zero count is taken */
+    MCF_QEI_RUN,            /* current loop (or speed loop) on the encoder angle                          */
+    MCF_QEI_FAIL            /* see mcf.qei.error; run = 0 clears it                                       */
+} MCF_QEI_STATE;
+
+typedef enum
+{
+    MCF_QEI_ERR_NONE = 0,
+    MCF_QEI_ERR_PARAM,           /* counts per revolution or pole pairs not usable                             */
+    MCF_QEI_ERR_NO_MOVE,         /* calibration: the count did not change (no encoder signal, wiring, supply)  */
+    MCF_QEI_ERR_RATIO,           /* calibration: counts per electrical revolution differ from cpr / polePairs  */
+    MCF_QEI_ERR_NO_ZERO,         /* calibrate = 0 but no valid zero count (zeroOk = 0)                         */
+    MCF_QEI_ERR_SPEED            /* |speed| above 1.5 x maxRpm                                                 */
+} MCF_QEI_ERR;
+
+/* Quadrature-encoder rotor position: mcf.test.operatingMode = MCF_OM_QEI (6, guard key required).
+ * QEI1 reads A / B / INDEX on RC6 / RC7 / RC8 (the encoder connector; the board switch selects QEI or HALL for these
+ * lines).  The position counter runs in modulo mode 0 ... cpr - 1 (cpr = counts per mechanical revolution after the
+ * 4x decoding = 4 x lines).  run = 1 first calibrates: the rotor is aligned with a d current at electrical angle 0, the
+ * field then turns one electrical revolution forward (counting direction and counts per electrical revolution are
+ * checked against cpr / pole pairs), and the count at the end is the electrical zero.  The angle is then
+ *     theta = dir * (count - zero) / cpr * 2 pi * polePairs + offset.
+ * The zero and direction can also be written by hand (calibrate = 0), e.g. to repeat a run without the calibration. */
+typedef struct
+{
+    uint16_t magic;          /* MCF_QEI_MAGIC when the firmware has this struct                        */
+
+    /* ---------------- commands / settings ------------------------- */
+    uint16_t run;            /* 1 = start (calibration, then encoder loop), 0 = stop / clear a failure  */
+    uint16_t calibrate;      /* 1 = calibrate at every start, 0 = use zero / dir                        */
+    uint16_t speedLoop;      /* 1 = speed loop (speedCmdRpm), 0 = torque current iqCmd                  */
+    uint16_t swapAB;         /* 1 = swap the A and B inputs of the decoder                              */
+    uint16_t useIndex;       /* 1 = capture the position at every index pulse (monitor idxPos)          */
+    uint32_t cpr;            /* counts per mechanical revolution (4 x encoder lines), 4 ... 65535       */
+    int16_t  dir;            /* +1 / -1: counting direction for rising electrical angle (calibration result) */
+    uint16_t speedCycles;    /* speed measured over this many control cycles (20 kHz)                   */
+    float speedFilt;         /* speed low-pass coefficient per measurement, 0.02 ... 1                  */
+    float iqCmd;             /* torque current command [A] (speedLoop = 0)                              */
+    float idCmd;             /* d current command [A] (speedLoop = 0)                                   */
+    float speedCmdRpm;       /* mechanical speed command [rpm] (speedLoop = 1)                          */
+    float iSlew;             /* current command slew [A/s]                                              */
+    float maxRpm;            /* speed limit [rpm mech]: torque is tapered to zero towards it            */
+    float calCurrent;        /* d current during the calibration [A]                                    */
+    float calRate;           /* calibration field speed [rad/s electrical]                              */
+    float offset;            /* added to the encoder angle [rad el] (manual fine adjustment)            */
+    uint16_t posLoop;        /* 1 = position loop on top of the speed loop (needs speedLoop = 1)        */
+    float posKp;             /* position loop gain [1/s]: speed command = posKp * position error        */
+    float posSpeedMax;       /* speed limit of the position loop [rpm mech]                             */
+    float posCmd;            /* position command [deg mech, multi-turn, 0 = position at the start]      */
+
+    /* ---------------- results / monitor ----------------------------- */
+    uint16_t state;          /* MCF_QEI_STATE                                                           */
+    uint16_t error;          /* MCF_QEI_ERR_*                                                           */
+    uint16_t zeroOk;         /* 1 = zero count valid                                                    */
+    uint32_t pos;            /* position counter 0 ... cpr - 1                                          */
+    uint32_t zero;           /* count at electrical angle 0 (calibration result)                        */
+    uint32_t idxPos;         /* position captured at the last index pulse (useIndex = 1)                */
+    uint32_t cprApplied;     /* modulo range actually programmed into the QEI module                    */
+    float ratio;             /* calibration: measured / expected counts per electrical revolution       */
+    float theta;             /* encoder angle used for the dq transforms [rad el]                       */
+    float omega;             /* speed [rad/s el]                                                        */
+    float rpm;               /* speed [rpm mech]                                                        */
+    float calTheta;          /* forced field angle during the calibration [rad el]                      */
+    float posAct;            /* multi-turn position since the start of the run [deg mech]               */
+    float posErr;            /* position error of the position loop [deg mech]                          */
+    float speedRef;          /* speed command given to the speed loop [rpm mech]                        */
+} MCF_QEI;
+
 typedef struct
 {
     /* ---------------- commands (writable over X2Cscope) -------------- */
@@ -362,6 +502,12 @@ typedef struct
 
     /* ---------------- dead-time compensation (after hfi on purpose) ---- */
     volatile MCF_DTC dtc;
+
+    /* ---------------- Hall-sensor rotor position (last on purpose) ----- */
+    volatile MCF_HALL hall;
+
+    /* ---------------- quadrature-encoder rotor position (last on purpose) ----- */
+    volatile MCF_QEI qei;
 } MCF_DATA;
 
 extern MCF_DATA mcf;

@@ -30,6 +30,8 @@ import pi_tuner_core as core
 import fw_source
 import fw_export
 import motor_xml
+from hall_tuner import HallParams, HallResult
+from qei_tuner import QeiParams, QeiResult, QeiTuner
 from pi_tuner_core import (CoggingResult, FW, MCF_FLUX_E, MCF_RPM_TO_RADS, VLIM_PER_VDC, ke_text, ke_v_per_krpm, run_bandwidth, AxisResult, EstResult, EstTuner, FrictionResult, HardwareBackend,
                            HfiTuner, MotorIdTuner, MotorMeasurement, MotorParams,
                            SafetyLimits, SimBackend, SpeedResult, SpeedTuneParams, SpeedTuner, State, TuneParams, Tuner, TunerAbort,
@@ -400,8 +402,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.log_view.setStyleSheet("font-family:Consolas,monospace;font-size:11px")
         outer.addWidget(self.log_view)
         self._build_speed_page()
+        self.rotor_tabs = QtWidgets.QTabWidget()
+        self.tabs.addTab(self.rotor_tabs, "Rotor position")
         self._build_est_page()
         self._build_hfi_page()
+        self._build_hall_page()
+        self._build_qei_page()
+        self._build_rotor_select_page()
         self._build_export_page()
         self._build_ident_page()
         self._build_turnkey_page()
@@ -563,6 +570,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.connect_btn.setEnabled(not busy or self.live_active)
         if hasattr(self, "hfi_btns"):
             self._set_hfi_buttons()
+        if hasattr(self, "hall_btns"):
+            self._set_hall_buttons()
+        if hasattr(self, "qei_btns"):
+            self._set_qei_buttons()
 
     def run_job(self, fn: Callable[[], object], on_done: Optional[Callable[[object], None]] = None,
                 what: str = "", on_fail: Optional[Callable[[str], None]] = None):
@@ -612,7 +623,7 @@ class MainWindow(QtWidgets.QMainWindow):
             be = HardwareBackend(self.port_combo.currentText(), self.elf_edit.text(), self.baud_spin.value(),
                                  self.limits)
         self.backend = be
-        self.tuner = HfiTuner(be, self.motor(), self.limits, log=self.bridge.log.emit)
+        self.tuner = QeiTuner(be, self.motor(), self.limits, log=self.bridge.log.emit)
         self.tuner.on_capture = self.bridge.capture.emit
         self.append_log(f"connecting to {'simulator' if self.sim_check.isChecked() else self.port_combo.currentText()} ...")
         self._set_busy(True)
@@ -622,13 +633,17 @@ class MainWindow(QtWidgets.QMainWindow):
             be.connect()
             self._check_firmware(be)
             ep = self.tuner.read_est_params() if self.tuner.has_est_params() else None
-            return (self.tuner.read_gains(), self.tuner.read_speed_gains(), ep, self.tuner.has_hfi())
+            return (self.tuner.read_gains(), self.tuner.read_speed_gains(), ep, self.tuner.has_hfi(), self.tuner.has_hall(), self.tuner.has_qei())
 
         def done(res):
-            g, gw, ep, hfi = res
+            g, gw, ep, hfi, hall, qei = res
             self.est_supported = ep is not None
             self.hfi_supported = bool(hfi)
+            self.hall_supported = bool(hall)
+            self.qei_supported = bool(qei)
+            self._set_qei_buttons()
             self._set_hfi_buttons()
+            self._set_hall_buttons()
             self.est_at_connect = dict(ep) if ep else None
             if ep:
                 self._show_est_params(ep)
@@ -2015,7 +2030,8 @@ class MainWindow(QtWidgets.QMainWindow):
     # ================================================================ sensorless estimator tab
     def _build_est_page(self):
         page = QtWidgets.QWidget()
-        self.tabs.addTab(page, "Sensorless estimator")
+        self.est_page = page
+        self.rotor_tabs.addTab(page, "Sensorless estimator")
         root = QtWidgets.QHBoxLayout(page)
         colA, colB = self._two_columns(root)
 
@@ -2144,7 +2160,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def _build_hfi_page(self):
         page = QtWidgets.QWidget()
         self.hfi_page = page
-        self.tabs.addTab(page, "HFI (standstill)")
+        self.rotor_tabs.addTab(page, "HFI (standstill)")
         self.hfi_supported = False
         self.hfi_last_result = None
         self.confirm_hfi = True
@@ -2403,6 +2419,7 @@ class MainWindow(QtWidgets.QMainWindow):
         sal = core.hfi_saliency(ld, lq)
         ok = core.hfi_usable(ld, lq)
         self.hfi_ok = ok
+        self._rotor_select_sync()
         self.h_ld_lbl.setText(f"{ld * 1e6:.1f} uH")
         self.h_lq_lbl.setText(f"{lq * 1e6:.1f} uH")
         if ok:
@@ -2412,12 +2429,12 @@ class MainWindow(QtWidgets.QMainWindow):
             self.h_sal_lbl.setText(f"Lq / Ld differ by only {sal * 100:.1f} % (< {core.HFI_MIN_SALIENCY * 100:.0f} %): too little saliency "
                                    "for high-frequency injection - the tab is disabled.")
             self.h_sal_lbl.setStyleSheet("color:#e96")
-        i = self.tabs.indexOf(self.hfi_page)
-        self.tabs.setTabEnabled(i, ok)
-        self.tabs.setTabToolTip(i, "" if ok else f"Needs Ld and Lq to differ by at least {core.HFI_MIN_SALIENCY * 100:.0f} % "
-                                                  f"(now {sal * 100:.1f} %) - measure the motor or enter Ld / Lq on the current-loop tab")
-        if not ok and self.tabs.currentIndex() == i:
-            self.tabs.setCurrentIndex(0)
+        i = self.rotor_tabs.indexOf(self.hfi_page)
+        self.rotor_tabs.setTabEnabled(i, ok)
+        self.rotor_tabs.setTabToolTip(i, "" if ok else f"Needs Ld and Lq to differ by at least {core.HFI_MIN_SALIENCY * 100:.0f} % "
+                                                        f"(now {sal * 100:.1f} %) - measure the motor or enter Ld / Lq on the current-loop tab")
+        if not ok and self.rotor_tabs.currentIndex() == i:
+            self.rotor_tabs.setCurrentIndex(self.rotor_tabs.indexOf(self.est_page))
         if hasattr(self, "connect_btn"):
             self._set_hfi_buttons()
 
@@ -2429,7 +2446,625 @@ class MainWindow(QtWidgets.QMainWindow):
         """IPD + HFI start is selected and possible (salient motor): used by the spin-up test and the firmware export"""
         return bool(self.h_enable.isChecked() and getattr(self, "hfi_ok", False))
 
+    # ================================================================ Hall sensor tab (rotor position)
+    def _build_hall_page(self):
+        page = QtWidgets.QWidget()
+        self.hall_page = page
+        self.rotor_tabs.addTab(page, "Hall sensors")
+        self.hall_supported = False
+        self.hall_table = None                      # (seq, edge rad) of the last calibration
+        root = QtWidgets.QHBoxLayout(page)
+        colA, colB = self._two_columns(root)
+
+        info = QtWidgets.QLabel(
+            "FOC on the angle of the three Hall sensors of the connected motor. The Hall lines are read from PORT C "
+            "(default A = RC6, B = RC7, C = RC8, the lines of the Hall connector J5 / the QEI pins - check with the live "
+            "monitor below by turning the shaft by hand). The calibration aligns the rotor with a d current, turns the "
+            "current field forward and backward and records the electrical angle of the six Hall transitions (the mean "
+            "of both directions cancels the rotor lag). The loop then runs on the sector boundaries, interpolated with the "
+            "speed measured between transitions, and on the sector centre at standstill. The shaft must be free to turn.")
+        info.setWordWrap(True)
+        info.setStyleSheet("color:#9ab")
+        colA.addWidget(info)
+
+        g = QtWidgets.QGroupBox("Hall inputs (PORT C bit numbers)")
+        gl = QtWidgets.QGridLayout(g)
+        self.hl_pa = QtWidgets.QSpinBox(); self.hl_pb = QtWidgets.QSpinBox(); self.hl_pc = QtWidgets.QSpinBox()
+        for w, v in ((self.hl_pa, 6), (self.hl_pb, 7), (self.hl_pc, 8)):
+            w.setRange(0, 15)
+            w.setValue(v)
+        self.hl_inv = QtWidgets.QSpinBox()
+        self.hl_inv.setRange(0, 7)
+        self.hl_inv.setToolTip("XOR mask on the 3-bit code (bit 0 = A, 1 = B, 2 = C) for inverted sensor outputs")
+        self.hl_live = QtWidgets.QLabel("not connected")
+        self.hl_live.setStyleSheet("font-family:Consolas,monospace")
+        gl.addWidget(QtWidgets.QLabel("Hall A"), 0, 0)
+        gl.addWidget(self.hl_pa, 0, 1)
+        gl.addWidget(QtWidgets.QLabel("Hall B"), 0, 2)
+        gl.addWidget(self.hl_pb, 0, 3)
+        gl.addWidget(QtWidgets.QLabel("Hall C"), 1, 0)
+        gl.addWidget(self.hl_pc, 1, 1)
+        gl.addWidget(QtWidgets.QLabel("Invert mask"), 1, 2)
+        gl.addWidget(self.hl_inv, 1, 3)
+        gl.addWidget(self.hl_live, 2, 0, 1, 4)
+        colA.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Calibration")
+        gl = QtWidgets.QGridLayout(g)
+        self.hl_ical = spin(0.3, 5, 3.0, 1, 0.5, " A")
+        self.hl_ical.setToolTip("d current that holds the rotor on the turning field; more for a loaded or high-friction shaft")
+        self.hl_rate = spin(0.5, 20, 4.0, 1, 0.5, " rad/s")
+        self.hl_rate.setToolTip("speed of the turning field (electrical); slow enough that the rotor follows without lag")
+        self.hl_reuse = QtWidgets.QCheckBox("reuse the last calibration (no sweep)")
+        self.hl_reuse.setToolTip("skips the alignment / sweep: only valid while the rotor and the Hall sensors are unchanged")
+        self.hl_table_lbl = QtWidgets.QLabel("no calibration yet")
+        self.hl_table_lbl.setWordWrap(True)
+        self.hl_table_lbl.setTextFormat(QtCore.Qt.RichText)
+        gl.addWidget(QtWidgets.QLabel("Calibration current"), 0, 0)
+        gl.addWidget(self.hl_ical, 0, 1)
+        gl.addWidget(QtWidgets.QLabel("Field speed"), 0, 2)
+        gl.addWidget(self.hl_rate, 0, 3)
+        gl.addWidget(self.hl_reuse, 1, 0, 1, 4)
+        gl.addWidget(self.hl_table_lbl, 2, 0, 1, 4)
+        colA.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Test")
+        gl = QtWidgets.QGridLayout(g)
+        self.hl_control = QtWidgets.QComboBox()
+        self.hl_control.addItem("Torque: iq command", "torque")
+        self.hl_control.addItem("Speed: speed loop on the Hall speed", "speed")
+        self.hl_iq = spin(-9, 9, 1.0, 2, 0.1, " A")
+        self.hl_speed = spin(-3000, 3000, 300, 0, 50, " rpm")
+        self.hl_hold = spin(0.1, 3, 0.5, 2, 0.05, " s")
+        self.hl_run = spin(0.1, 3, 1.5, 2, 0.05, " s")
+        self.hl_maxrpm = spin(20, 20000, 1000, 0, 50, " rpm")
+        self.hl_slew = spin(10, 20000, 100, 0, 50, " A/s")
+        self.hl_interp = QtWidgets.QCheckBox("interpolate between the Hall transitions")
+        self.hl_interp.setChecked(True)
+        self.hl_off = spin(-60, 60, 0.0, 1, 1.0, " deg")
+        self.hl_off.setToolTip("manual angle offset added to the Hall angle; with a correct calibration it stays at 0")
+        self.hl_maxrpm.setToolTip("torque is tapered to zero towards this speed; the mode fails above 1.5 x")
+        gl.addWidget(QtWidgets.QLabel("Command"), 0, 0)
+        gl.addWidget(self.hl_control, 0, 1, 1, 3)
+        gl.addWidget(QtWidgets.QLabel("Torque iq"), 1, 0)
+        gl.addWidget(self.hl_iq, 1, 1)
+        gl.addWidget(QtWidgets.QLabel("Speed"), 1, 2)
+        gl.addWidget(self.hl_speed, 1, 3)
+        gl.addWidget(QtWidgets.QLabel("Hold time"), 2, 0)
+        gl.addWidget(self.hl_hold, 2, 1)
+        gl.addWidget(QtWidgets.QLabel("Command time"), 2, 2)
+        gl.addWidget(self.hl_run, 2, 3)
+        gl.addWidget(QtWidgets.QLabel("Speed limit"), 3, 0)
+        gl.addWidget(self.hl_maxrpm, 3, 1)
+        gl.addWidget(QtWidgets.QLabel("Current slew"), 3, 2)
+        gl.addWidget(self.hl_slew, 3, 3)
+        gl.addWidget(self.hl_interp, 4, 0, 1, 4)
+        gl.addWidget(QtWidgets.QLabel("Angle offset"), 5, 0)
+        gl.addWidget(self.hl_off, 5, 1)
+        self.hl_control.currentIndexChanged.connect(self._hall_mode_changed)
+        colB.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Actions")
+        gl = QtWidgets.QGridLayout(g)
+        self.hl_cal_btn = QtWidgets.QPushButton("Calibrate the Hall sectors")
+        self.hl_test_btn = QtWidgets.QPushButton("Run FOC test with Hall sensors")
+        self.hl_test_btn.setStyleSheet("background:#2a7a3a;color:white;font-weight:bold;padding:5px")
+        self.stop_btn_hl = QtWidgets.QPushButton("STOP / SAFE STATE")
+        self.stop_btn_hl.setStyleSheet("background:#a02020;color:white;font-weight:bold;padding:6px")
+        self.hl_fault_btn = QtWidgets.QPushButton("Clear fault")
+        self.hl_cal_btn.clicked.connect(lambda: self.do_hall(False))
+        self.hl_test_btn.clicked.connect(lambda: self.do_hall(True))
+        self.stop_btn_hl.clicked.connect(self.do_stop)
+        self.hl_fault_btn.clicked.connect(self.do_clear_fault)
+        gl.addWidget(self.hl_cal_btn, 0, 0, 1, 2)
+        gl.addWidget(self.hl_test_btn, 1, 0, 1, 2)
+        gl.addWidget(self.stop_btn_hl, 2, 0)
+        gl.addWidget(self.hl_fault_btn, 2, 1)
+        self.hl_status = QtWidgets.QLabel("")
+        self.hl_status.setWordWrap(True)
+        gl.addWidget(self.hl_status, 3, 0, 1, 2)
+        colB.addWidget(g)
+        colA.addStretch(1)
+        colB.addStretch(1)
+        self.hall_btns = [self.hl_cal_btn, self.hl_test_btn, self.hl_fault_btn]
+
+        right = QtWidgets.QVBoxLayout()
+        root.addLayout(right, 1)
+        self.plot_hl1 = pg.PlotWidget(title="Hall angle (electrical)")
+        self.plot_hl1.setLabel("left", "Angle", "deg")
+        self.plot_hl1.showGrid(x=True, y=True, alpha=0.25)
+        self.curve_hlth = self.plot_hl1.plot(pen=pg.mkPen((90, 170, 255), width=2))
+        self.plot_hl2 = pg.PlotWidget(title="Speed from the Hall sensors")
+        self.plot_hl2.setLabel("left", "Speed", "rpm (mechanical)")
+        self.plot_hl2.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_hl2.setXLink(self.plot_hl1)
+        self.curve_hlrpm = self.plot_hl2.plot(pen=pg.mkPen((120, 220, 120), width=2))
+        self.plot_hl3 = pg.PlotWidget(title="Currents")
+        self.plot_hl3.setLabel("left", "Current", "A")
+        self.plot_hl3.setLabel("bottom", "Time", "ms")
+        self.plot_hl3.addLegend(offset=(10, 10))
+        self.plot_hl3.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_hl3.setXLink(self.plot_hl1)
+        self.curve_hliq = self.plot_hl3.plot(pen=pg.mkPen((255, 120, 70), width=2), name="iq")
+        self.curve_hlid = self.plot_hl3.plot(pen=pg.mkPen((120, 220, 120), width=2), name="id")
+        right.addWidget(self.plot_hl1, 3)
+        right.addWidget(self.plot_hl2, 2)
+        right.addWidget(self.plot_hl3, 2)
+        self.hl_metrics = QtWidgets.QLabel("no test yet")
+        self.hl_metrics.setStyleSheet("font-family:Consolas,monospace;font-size:12px;padding:4px")
+        self.hl_metrics.setTextFormat(QtCore.Qt.RichText)
+        self.hl_metrics.setWordWrap(True)
+        right.addWidget(self.hl_metrics)
+
+        self.hall_pin_timer = QtCore.QTimer(self)
+        self.hall_pin_timer.setInterval(300)
+        self.hall_pin_timer.timeout.connect(self._hall_pin_poll)
+        self.hall_pin_timer.start()
+        self._hall_mode_changed()
+
+    def _hall_mode_changed(self, *_):
+        speed = self.hl_control.currentData() == "speed"
+        self.hl_iq.setEnabled(not speed)
+        self.hl_speed.setEnabled(speed)
+
+    def _set_hall_buttons(self):
+        c = getattr(self, "connected", False) and not getattr(self, "busy", False)
+        ok = c and self.hall_supported
+        for w in self.hall_btns:
+            w.setEnabled(bool(ok))
+        self.stop_btn_hl.setEnabled(getattr(self, "connected", False))
+        if getattr(self, "connected", False) and not self.hall_supported:
+            self.hl_status.setText("The firmware on the chip has no Hall mode - build and flash the updated mb_float.X.")
+
+    def _hall_pin_poll(self):
+        """live Hall code / PORT C bits (the firmware reads them every millisecond when no Hall run is active)"""
+        if not (getattr(self, "connected", False) and self.hall_supported) or getattr(self, "busy", False):
+            return
+        if self.rotor_tabs.currentWidget() is not self.hall_page or self.tabs.currentWidget() is not self.rotor_tabs:
+            return
+        if (self.job is not None and self.job.isRunning()) or (self.poll_job is not None and self.poll_job.isRunning()):
+            return
+        try:
+            p = self.tuner.hall_pins()
+        except Exception:                                      # noqa: BLE001
+            return
+        code, pc = p["raw"], p["portc"]
+        bits = "  ".join(f"RC{b}={(pc >> b) & 1}" for b in (6, 7, 8))
+        self.hl_live.setText(f"Hall code C B A = {code >> 2 & 1}{code >> 1 & 1}{code & 1}   |   {bits}   (turn the shaft by hand)")
+
+    def hall_params(self) -> "HallParams":
+        reuse = self.hl_reuse.isChecked() and self.hall_table is not None
+        return HallParams(
+            control=str(self.hl_control.currentData()), iq=self.hl_iq.value(), speed_rpm=self.hl_speed.value(),
+            max_rpm=self.hl_maxrpm.value(), i_slew=self.hl_slew.value(), cal_current=self.hl_ical.value(),
+            cal_rate=self.hl_rate.value(), calibrate=not reuse, table=self.hall_table if reuse else None,
+            interp=self.hl_interp.isChecked(), offset_deg=self.hl_off.value(), pin_a=self.hl_pa.value(),
+            pin_b=self.hl_pb.value(), pin_c=self.hl_pc.value(), invert=self.hl_inv.value(),
+            t_hold=self.hl_hold.value(), t_run=self.hl_run.value())
+
+    def do_hall(self, full: bool):
+        if self.tuner is None or not self.hall_supported:
+            return
+        hp = self.hall_params()
+        if isinstance(self.backend, SimBackend):
+            self.append_log("the Hall sensors need the real board (the simulator has none)")
+            return
+        what = ("then the motor gets " + (f"torque current iq = {hp.iq:.1f} A" if hp.control == "torque"
+                                          else f"a speed command of {hp.speed_rpm:.0f} rpm")) if full else "no torque follows"
+        if QtWidgets.QMessageBox.question(
+                self, "Hall test",
+                (f"The rotor is aligned with {hp.cal_current:.1f} A and the field is turned forward and backward by about two "
+                 "electrical revolutions (the shaft moves), " if hp.calibrate else "The stored calibration is used, ")
+                + f"{what}.\n\nThe shaft must be free to turn. Continue?",
+                QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No) != QtWidgets.QMessageBox.Yes:
+            return
+        t = self.tuner
+        self.hl_status.setText("running ...")
+        self.append_log("Hall test: " + ("calibration, then closed loop on the Hall angle" if full else "calibration only"))
+
+        def fail(msg):
+            self.hl_status.setText("<span style='color:#e66'>" + msg + "</span>")
+            r = getattr(t, "hall_last", None)
+            if r is not None and r.seq:
+                self._hall_show_table(r)
+
+        self.run_job(lambda: t.run_hall(hp) if full else t.hall_calibrate(hp), self.on_hall_result, "Hall", on_fail=fail)
+
+    def _hall_show_table(self, r):
+        rows = "".join(f"<tr><td>{k}&nbsp;</td><td>{c:03b}&nbsp;</td><td>{e:+.1f}&nbsp;deg&nbsp;</td><td>{s:.1f}&nbsp;deg</td></tr>"
+                       for k, (c, e, s) in enumerate(zip(r.seq, r.edge_deg, r.span_deg)))
+        self.hl_table_lbl.setText("<table><tr><td>sector&nbsp;</td><td>code C B A&nbsp;</td><td>entered at&nbsp;</td><td>width</td></tr>"
+                                  + rows + "</table>")
+
+    def on_hall_result(self, r: "HallResult"):
+        try:
+            self.hall_table = self.tuner.hall_table()
+        except Exception:                                      # noqa: BLE001
+            self.hall_table = None
+        self._hall_show_table(r)
+        cap = r.cap
+        if cap is not None:
+            d = cap.data
+            t = np.arange(len(d["mcf.hall.rpm"])) * cap.dt * 1000.0
+            self.curve_hlth.setData(t, np.degrees(np.unwrap(d["mcf.hall.theta"])))
+            self.curve_hlrpm.setData(t, d["mcf.hall.rpm"])
+            self.curve_hliq.setData(t, d[FW.I_Q])
+            self.curve_hlid.setData(t, d[FW.I_D])
+
+        def col(ok):
+            return "#7d7" if ok else "#e96"
+        worst = max(abs(s - 60.0) for s in r.span_deg) if r.span_deg else float("nan")
+        rows = [("Hall sequence (rising angle)", " ".join(f"{c:03b}" for c in r.seq), len(set(r.seq)) == 6),
+                ("Sector widths (ideal 60 deg)", ", ".join(f"{s:.0f}" for s in r.span_deg), worst < 15.0),
+                ("Worst deviation", f"{worst:.1f} deg", worst < 15.0)]
+        ok = worst < 15.0
+        if cap is not None:
+            rows += [("Torque current reached", f"{r.iq_end:.2f} A", True), ("Speed at the end", f"{r.rpm_end:.0f} rpm", True),
+                     ("d current (rms)", f"{r.id_rms:.2f} A", r.id_rms < 1.0),
+                     ("Speed ripple", f"{r.speed_ripple_pct:.1f} %", r.speed_ripple_pct < 15.0)]
+        self.hl_metrics.setText("<table>" + "".join(f"<tr><td>{a}&nbsp;&nbsp;</td><td style='color:{col(k)}'>{b}</td></tr>"
+                                                     for a, b, k in rows) + "</table>")
+        self.hl_status.setText("done" if ok else "<span style='color:#e96'>unusual sector widths: check wiring / pins</span>")
+
+    # ================================================================ quadrature encoder (QEI) tab (rotor position)
+    def _build_qei_page(self):
+        page = QtWidgets.QWidget()
+        self.qei_page = page
+        self.rotor_tabs.addTab(page, "Encoder (QEI)")
+        self.qei_supported = False
+        self.qei_cal = None                         # (zero count, direction) of the last calibration
+        root = QtWidgets.QHBoxLayout(page)
+        colA, colB = self._two_columns(root)
+
+        info = QtWidgets.QLabel(
+            "FOC on the angle of an incremental quadrature encoder (A / B / index on RC6 / RC7 / RC8; the QEI / HALL switch "
+            "of the inverter board selects which one drives these lines). The position counter runs in modulo mode "
+            "0 ... counts per revolution - 1 (4 x lines). The calibration aligns the rotor with a d current at electrical "
+            "angle 0, turns the field a quarter electrical revolution forward and back (counting direction and counts per "
+            "electrical revolution are checked against lines and pole pairs) and takes the count at angle 0 as the zero. "
+            "Firmware and tab are untested on hardware so far. The shaft must be free to turn.")
+        info.setWordWrap(True)
+        info.setStyleSheet("color:#9ab")
+        colA.addWidget(info)
+
+        g = QtWidgets.QGroupBox("Encoder settings")
+        gl = QtWidgets.QGridLayout(g)
+        self.q_lines = QtWidgets.QSpinBox()
+        self.q_lines.setRange(1, 16383)
+        self.q_lines.setValue(1000)
+        self.q_lines.setToolTip("encoder lines per revolution (PPR); the decoder counts 4 x lines per revolution (max. 65535 counts)")
+        self.q_cpr = QtWidgets.QLabel("")
+        self.q_swap = QtWidgets.QCheckBox("swap A / B")
+        self.q_swap.setToolTip("swaps the decoder inputs: reverses the counting direction (the calibration also detects the direction)")
+        self.q_index = QtWidgets.QCheckBox("capture the index pulse")
+        self.q_index.setToolTip("latches the position count at every index pulse (monitor value; use it to check lines per revolution)")
+        self.q_win = QtWidgets.QSpinBox()
+        self.q_win.setRange(4, 2000)
+        self.q_win.setValue(100)
+        self.q_win.setSuffix(" cycles")
+        self.q_win.setToolTip("speed = position change over this many 50 us control cycles; longer = smoother at low speed")
+        self.q_filt = spin(0.02, 1.0, 0.4, 2, 0.05, "")
+        self.q_filt.setToolTip("speed low-pass coefficient per measurement (1 = none)")
+        self.q_live = QtWidgets.QLabel("not connected")
+        self.q_live.setStyleSheet("font-family:Consolas,monospace")
+        self.q_lines.valueChanged.connect(self._qei_cpr_changed)
+        gl.addWidget(QtWidgets.QLabel("Lines per revolution"), 0, 0)
+        gl.addWidget(self.q_lines, 0, 1)
+        gl.addWidget(QtWidgets.QLabel("Counts per rev."), 0, 2)
+        gl.addWidget(self.q_cpr, 0, 3)
+        gl.addWidget(self.q_swap, 1, 0, 1, 2)
+        gl.addWidget(self.q_index, 1, 2, 1, 2)
+        gl.addWidget(QtWidgets.QLabel("Speed window"), 2, 0)
+        gl.addWidget(self.q_win, 2, 1)
+        gl.addWidget(QtWidgets.QLabel("Speed filter"), 2, 2)
+        gl.addWidget(self.q_filt, 2, 3)
+        gl.addWidget(self.q_live, 3, 0, 1, 4)
+        colA.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Calibration")
+        gl = QtWidgets.QGridLayout(g)
+        self.q_ical = spin(0.3, 5, 3.0, 1, 0.5, " A")
+        self.q_ical.setToolTip("d current that holds the rotor on the turning field; more for a loaded or high-friction shaft")
+        self.q_rate = spin(0.5, 20, 4.0, 1, 0.5, " rad/s")
+        self.q_reuse = QtWidgets.QCheckBox("reuse the last calibration (no alignment)")
+        self.q_reuse.setToolTip("uses the stored zero count and direction: only valid while the encoder is not re-mounted or slipping")
+        self.q_cal_lbl = QtWidgets.QLabel("no calibration yet")
+        self.q_cal_lbl.setWordWrap(True)
+        gl.addWidget(QtWidgets.QLabel("Calibration current"), 0, 0)
+        gl.addWidget(self.q_ical, 0, 1)
+        gl.addWidget(QtWidgets.QLabel("Field speed"), 0, 2)
+        gl.addWidget(self.q_rate, 0, 3)
+        gl.addWidget(self.q_reuse, 1, 0, 1, 4)
+        gl.addWidget(self.q_cal_lbl, 2, 0, 1, 4)
+        colA.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Test")
+        gl = QtWidgets.QGridLayout(g)
+        self.q_control = QtWidgets.QComboBox()
+        self.q_control.addItem("Torque: iq command", "torque")
+        self.q_control.addItem("Speed: speed loop on the encoder speed", "speed")
+        self.q_iq = spin(-9, 9, 1.0, 2, 0.1, " A")
+        self.q_speed = spin(-3000, 3000, 300, 0, 50, " rpm")
+        self.q_hold = spin(0.1, 3, 0.5, 2, 0.05, " s")
+        self.q_run = spin(0.1, 3, 1.5, 2, 0.05, " s")
+        self.q_maxrpm = spin(20, 20000, 1000, 0, 50, " rpm")
+        self.q_slew = spin(10, 20000, 100, 0, 50, " A/s")
+        self.q_off = spin(-60, 60, 0.0, 1, 1.0, " deg")
+        self.q_off.setToolTip("manual angle offset added to the encoder angle; with a correct calibration it stays at 0")
+        self.q_maxrpm.setToolTip("torque is tapered to zero towards this speed; the mode fails above 1.5 x")
+        gl.addWidget(QtWidgets.QLabel("Command"), 0, 0)
+        gl.addWidget(self.q_control, 0, 1, 1, 3)
+        gl.addWidget(QtWidgets.QLabel("Torque iq"), 1, 0)
+        gl.addWidget(self.q_iq, 1, 1)
+        gl.addWidget(QtWidgets.QLabel("Speed"), 1, 2)
+        gl.addWidget(self.q_speed, 1, 3)
+        gl.addWidget(QtWidgets.QLabel("Hold time"), 2, 0)
+        gl.addWidget(self.q_hold, 2, 1)
+        gl.addWidget(QtWidgets.QLabel("Command time"), 2, 2)
+        gl.addWidget(self.q_run, 2, 3)
+        gl.addWidget(QtWidgets.QLabel("Speed limit"), 3, 0)
+        gl.addWidget(self.q_maxrpm, 3, 1)
+        gl.addWidget(QtWidgets.QLabel("Current slew"), 3, 2)
+        gl.addWidget(self.q_slew, 3, 3)
+        gl.addWidget(QtWidgets.QLabel("Angle offset"), 4, 0)
+        gl.addWidget(self.q_off, 4, 1)
+        self.q_control.currentIndexChanged.connect(self._qei_mode_changed)
+        colB.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Position loop (on top of the speed loop)")
+        gl = QtWidgets.QGridLayout(g)
+        self.q_pos_en = QtWidgets.QCheckBox("enable the position loop")
+        self.q_pos_en.setToolTip("cascade: position error x gain = speed command (limited) for the speed loop; implies the speed loop. "
+                                 "The position is multi-turn and counted from the start of the run (0 = start position).")
+        self.q_pos_kp = spin(0.1, 200, 10, 1, 1, " 1/s")
+        self.q_pos_kp.setToolTip("speed command per position error: 10 1/s = 600 rpm per revolution of error; the speed loop must be "
+                                 "several times faster (position bandwidth ~ Kp / 2 pi)")
+        self.q_pos_vmax = spin(1, 20000, 500, 0, 50, " rpm")
+        self.q_pos_vmax.setToolTip("speed limit of the position loop (also limited by the speed limit above)")
+        self.q_pos_step = spin(-36000, 36000, 90, 0, 10, " deg")
+        self.q_pos_step.setToolTip("position step applied in the test (mechanical degrees, relative to the start position)")
+        self.q_pos_en.toggled.connect(self._qei_mode_changed)
+        gl.addWidget(self.q_pos_en, 0, 0, 1, 4)
+        gl.addWidget(QtWidgets.QLabel("Position gain"), 1, 0)
+        gl.addWidget(self.q_pos_kp, 1, 1)
+        gl.addWidget(QtWidgets.QLabel("Speed limit"), 1, 2)
+        gl.addWidget(self.q_pos_vmax, 1, 3)
+        gl.addWidget(QtWidgets.QLabel("Test step"), 2, 0)
+        gl.addWidget(self.q_pos_step, 2, 1)
+        colB.addWidget(g)
+
+        g = QtWidgets.QGroupBox("Actions")
+        gl = QtWidgets.QGridLayout(g)
+        self.q_cal_btn = QtWidgets.QPushButton("Calibrate zero and direction")
+        self.q_test_btn = QtWidgets.QPushButton("Run FOC test with the encoder")
+        self.q_test_btn.setStyleSheet("background:#2a7a3a;color:white;font-weight:bold;padding:5px")
+        self.stop_btn_q = QtWidgets.QPushButton("STOP / SAFE STATE")
+        self.stop_btn_q.setStyleSheet("background:#a02020;color:white;font-weight:bold;padding:6px")
+        self.q_fault_btn = QtWidgets.QPushButton("Clear fault")
+        self.q_cal_btn.clicked.connect(lambda: self.do_qei(False))
+        self.q_test_btn.clicked.connect(lambda: self.do_qei(True))
+        self.stop_btn_q.clicked.connect(self.do_stop)
+        self.q_fault_btn.clicked.connect(self.do_clear_fault)
+        gl.addWidget(self.q_cal_btn, 0, 0, 1, 2)
+        gl.addWidget(self.q_test_btn, 1, 0, 1, 2)
+        gl.addWidget(self.stop_btn_q, 2, 0)
+        gl.addWidget(self.q_fault_btn, 2, 1)
+        self.q_status = QtWidgets.QLabel("")
+        self.q_status.setWordWrap(True)
+        gl.addWidget(self.q_status, 3, 0, 1, 2)
+        colB.addWidget(g)
+        colA.addStretch(1)
+        colB.addStretch(1)
+        self.qei_btns = [self.q_cal_btn, self.q_test_btn, self.q_fault_btn]
+
+        right = QtWidgets.QVBoxLayout()
+        root.addLayout(right, 1)
+        self.plot_q1 = pg.PlotWidget(title="Encoder angle (electrical)")
+        self.plot_q1.setLabel("left", "Angle", "deg")
+        self.plot_q1.showGrid(x=True, y=True, alpha=0.25)
+        self.curve_qth = self.plot_q1.plot(pen=pg.mkPen((90, 170, 255), width=2))
+        self.plot_q2 = pg.PlotWidget(title="Speed from the encoder")
+        self.plot_q2.setLabel("left", "Speed", "rpm (mechanical)")
+        self.plot_q2.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_q2.setXLink(self.plot_q1)
+        self.curve_qrpm = self.plot_q2.plot(pen=pg.mkPen((120, 220, 120), width=2))
+        self.plot_q3 = pg.PlotWidget(title="Currents")
+        self.plot_q3.setLabel("left", "Current", "A")
+        self.plot_q3.setLabel("bottom", "Time", "ms")
+        self.plot_q3.addLegend(offset=(10, 10))
+        self.plot_q3.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_q3.setXLink(self.plot_q1)
+        self.curve_qiq = self.plot_q3.plot(pen=pg.mkPen((255, 120, 70), width=2), name="iq")
+        self.curve_qid = self.plot_q3.plot(pen=pg.mkPen((120, 220, 120), width=2), name="id")
+        right.addWidget(self.plot_q1, 3)
+        right.addWidget(self.plot_q2, 2)
+        right.addWidget(self.plot_q3, 2)
+        self.plot_q4 = pg.PlotWidget(title="Position (position loop)")
+        self.plot_q4.setLabel("left", "Position", "deg (mechanical)")
+        self.plot_q4.addLegend(offset=(10, 10))
+        self.plot_q4.showGrid(x=True, y=True, alpha=0.25)
+        self.plot_q4.setXLink(self.plot_q1)
+        self.curve_qpa = self.plot_q4.plot(pen=pg.mkPen((90, 170, 255), width=2), name="actual")
+        self.curve_qpc = self.plot_q4.plot(pen=pg.mkPen((230, 230, 230), width=1, style=QtCore.Qt.DashLine), name="command")
+        right.addWidget(self.plot_q4, 2)
+        self.q_metrics = QtWidgets.QLabel("no test yet")
+        self.q_metrics.setStyleSheet("font-family:Consolas,monospace;font-size:12px;padding:4px")
+        self.q_metrics.setTextFormat(QtCore.Qt.RichText)
+        self.q_metrics.setWordWrap(True)
+        right.addWidget(self.q_metrics)
+
+        self.qei_pin_timer = QtCore.QTimer(self)
+        self.qei_pin_timer.setInterval(300)
+        self.qei_pin_timer.timeout.connect(self._qei_poll)
+        self.qei_pin_timer.start()
+        self._qei_cpr_changed()
+        self._qei_mode_changed()
+
+    def _qei_cpr_changed(self, *_):
+        cpr = 4 * self.q_lines.value()
+        self.q_cpr.setText(f"{cpr}" + ("" if cpr <= 65535 else " (max 65535)"))
+
+    def _qei_mode_changed(self, *_):
+        pos = self.q_pos_en.isChecked()
+        speed = self.q_control.currentData() == "speed"
+        self.q_iq.setEnabled(not speed and not pos)
+        self.q_speed.setEnabled(speed and not pos)
+        self.q_control.setEnabled(not pos)
+        for w in (self.q_pos_kp, self.q_pos_vmax, self.q_pos_step):
+            w.setEnabled(pos)
+
+    def _set_qei_buttons(self):
+        c = getattr(self, "connected", False) and not getattr(self, "busy", False)
+        ok = c and self.qei_supported
+        for w in self.qei_btns:
+            w.setEnabled(bool(ok))
+        self.stop_btn_q.setEnabled(getattr(self, "connected", False))
+        if getattr(self, "connected", False) and not self.qei_supported:
+            self.q_status.setText("The firmware on the chip has no encoder mode - build and flash the updated mb_float.X.")
+
+    def _qei_poll(self):
+        """live position count / index capture (the firmware refreshes them every millisecond)"""
+        if not (getattr(self, "connected", False) and self.qei_supported) or getattr(self, "busy", False):
+            return
+        if self.rotor_tabs.currentWidget() is not self.qei_page or self.tabs.currentWidget() is not self.rotor_tabs:
+            return
+        if (self.job is not None and self.job.isRunning()) or (self.poll_job is not None and self.poll_job.isRunning()):
+            return
+        try:
+            m = self.tuner.qei_monitor()
+        except Exception:                                      # noqa: BLE001
+            return
+        self.q_live.setText(f"position {m['pos']:5d} / {m['cpr']}   index capture {m['idx']:5d}   (turn the shaft by hand)")
+
+    def qei_params(self) -> "QeiParams":
+        reuse = self.q_reuse.isChecked() and self.qei_cal is not None
+        return QeiParams(
+            lines=self.q_lines.value(), control=str(self.q_control.currentData()), iq=self.q_iq.value(),
+            speed_rpm=self.q_speed.value(), max_rpm=self.q_maxrpm.value(), i_slew=self.q_slew.value(),
+            cal_current=self.q_ical.value(), cal_rate=self.q_rate.value(), calibrate=not reuse,
+            zero=self.qei_cal[0] if reuse else None, dir=self.qei_cal[1] if reuse else 1,
+            swap_ab=self.q_swap.isChecked(), use_index=self.q_index.isChecked(), speed_cycles=self.q_win.value(),
+            speed_filt=self.q_filt.value(), offset_deg=self.q_off.value(), pos_loop=self.q_pos_en.isChecked(),
+            pos_kp=self.q_pos_kp.value(), pos_speed_max=self.q_pos_vmax.value(), pos_step_deg=self.q_pos_step.value(), t_hold=self.q_hold.value(), t_run=self.q_run.value())
+
+    def do_qei(self, full: bool):
+        if self.tuner is None or not self.qei_supported:
+            return
+        qp = self.qei_params()
+        if qp.cpr > 65535:
+            self.append_log("the decoder counts at most 65535 per revolution: reduce the lines per revolution")
+            return
+        if isinstance(self.backend, SimBackend):
+            self.append_log("the encoder needs the real board (the simulator has none)")
+            return
+        what = ("then the motor gets " + (f"torque current iq = {qp.iq:.1f} A" if qp.control == "torque"
+                                          else f"a speed command of {qp.speed_rpm:.0f} rpm")) if full else "no torque follows"
+        if QtWidgets.QMessageBox.question(
+                self, "Encoder test",
+                (f"The rotor is aligned with {qp.cal_current:.1f} A and the field is turned a quarter electrical revolution "
+                 "forward and back (the shaft moves slightly), " if qp.calibrate else "The stored zero is used, ")
+                + f"{what}.\n\nThe shaft must be free to turn. Continue?",
+                QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No) != QtWidgets.QMessageBox.Yes:
+            return
+        t = self.tuner
+        self.q_status.setText("running ...")
+        self.append_log("Encoder test: " + ("calibration, then closed loop on the encoder angle" if full else "calibration only"))
+
+        def fail(msg):
+            self.q_status.setText("<span style='color:#e66'>" + msg + "</span>")
+
+        self.run_job(lambda: t.run_qei(qp) if full else t.qei_calibrate(qp), self.on_qei_result, "QEI", on_fail=fail)
+
+    def on_qei_result(self, r: "QeiResult"):
+        self.qei_cal = (r.zero, r.dir)
+        self.q_cal_lbl.setText(f"zero count {r.zero}, direction {'+' if r.dir >= 0 else '-'}, "
+                               f"counts per electrical rev. {r.ratio * 100:.0f} % of expected")
+        cap = r.cap
+        if cap is not None:
+            d = cap.data
+            t = np.arange(len(d["mcf.qei.rpm"])) * cap.dt * 1000.0
+            self.curve_qth.setData(t, np.degrees(np.unwrap(d["mcf.qei.theta"])))
+            self.curve_qrpm.setData(t, d["mcf.qei.rpm"])
+            self.curve_qiq.setData(t, d[FW.I_Q])
+            self.curve_qid.setData(t, d[FW.I_D])
+            if "mcf.qei.posAct" in d:
+                self.curve_qpa.setData(t, d["mcf.qei.posAct"])
+                self.curve_qpc.setData(t, d["mcf.qei.posCmd"])
+            else:
+                self.curve_qpa.setData([], [])
+                self.curve_qpc.setData([], [])
+
+        def col(ok):
+            return "#7d7" if ok else "#e96"
+        rows = [("Zero count", f"{r.zero}", True), ("Counting direction", "+" if r.dir >= 0 else "-", True),
+                ("Counts per electrical rev.", f"{r.ratio * 100:.0f} % of expected", 0.85 <= r.ratio <= 1.15)]
+        ok = 0.85 <= r.ratio <= 1.15
+        if cap is not None:
+            rows += [("Torque current reached", f"{r.iq_end:.2f} A", True), ("Speed at the end", f"{r.rpm_end:.0f} rpm", True),
+                     ("d current (rms)", f"{r.id_rms:.2f} A", r.id_rms < 1.0),
+                     ("Speed ripple", f"{r.speed_ripple_pct:.1f} %", r.speed_ripple_pct < 15.0)]
+            if not math.isnan(r.pos_error_deg):
+                rows += [("Position at the end", f"{r.pos_final:.1f} deg (error {r.pos_error_deg:+.1f} deg)", abs(r.pos_error_deg) < 3.0),
+                         ("Overshoot", f"{r.pos_overshoot_pct:.1f} %", r.pos_overshoot_pct < 10.0)]
+        self.q_metrics.setText("<table>" + "".join(f"<tr><td>{a}&nbsp;&nbsp;</td><td style='color:{col(k)}'>{b}</td></tr>"
+                                                    for a, b, k in rows) + "</table>")
+        self.q_status.setText("done" if ok else "<span style='color:#e96'>unusual counts per electrical revolution: check lines and pole pairs</span>")
+
+    # ---------------------------------------------------------------- rotor position solution selection
+    def _build_rotor_select_page(self):
+        page = QtWidgets.QWidget()
+        self.rotor_tabs.insertTab(0, page, "Selection")
+        lay = QtWidgets.QVBoxLayout(page)
+        box = QtWidgets.QGroupBox("Rotor position solution")
+        bl = QtWidgets.QVBoxLayout(box)
+        self.rs_est = QtWidgets.QRadioButton("Sensorless estimator")
+        self.rs_hfi = QtWidgets.QRadioButton("HFI (standstill): initial position detection + high-frequency injection from zero speed")
+        self.rs_hall = QtWidgets.QRadioButton("Hall sensors: angle from the three Hall sensors (test only, not part of the firmware export yet)")
+        self.rs_qei = QtWidgets.QRadioButton("Encoder (QEI): angle from an incremental quadrature encoder (test only, not part of the firmware export yet)")
+        self.rs_group = QtWidgets.QButtonGroup(page)
+        for b in (self.rs_est, self.rs_hfi, self.rs_hall, self.rs_qei):
+            self.rs_group.addButton(b)
+            bl.addWidget(b)
+        self.rs_note = QtWidgets.QLabel("")
+        self.rs_note.setWordWrap(True)
+        bl.addWidget(self.rs_note)
+        lay.addWidget(box)
+        lay.addStretch(1)
+        self.rs_est.setChecked(True)
+        self.rs_hfi.toggled.connect(self._rotor_select_changed)
+        self.rs_hall.toggled.connect(self._rotor_select_hall)
+        self.rs_qei.toggled.connect(self._rotor_select_hall)
+        self._rotor_select_sync()
+        self.rotor_tabs.setCurrentIndex(0)
+
+    def _rotor_select_changed(self, hfi_on):
+        if self.h_enable.isChecked() != hfi_on:
+            self.h_enable.setChecked(hfi_on)
+
+    def _rotor_select_hall(self, on):
+        if on and self.h_enable.isChecked():
+            self.h_enable.setChecked(False)               # Hall / encoder and HFI exclude each other
+
+    def _rotor_select_sync(self):
+        if not hasattr(self, "rs_hfi"):
+            return
+        ok = getattr(self, "hfi_ok", False)
+        self.rs_hfi.setEnabled(ok)
+        self.rs_note.setText("" if ok else "HFI is not available: Ld and Lq differ too little (see the HFI tab).")
+        want = self.h_enable.isChecked() and ok
+        hall = self.rs_hall.isChecked() and not want
+        qei = self.rs_qei.isChecked() and not want
+        for b in (self.rs_hfi, self.rs_hall, self.rs_qei):
+            b.blockSignals(True)
+        self.rs_hfi.setChecked(want)
+        self.rs_hall.setChecked(hall)
+        self.rs_qei.setChecked(qei)
+        self.rs_est.setChecked(not want and not hall and not qei)
+        for b in (self.rs_hfi, self.rs_hall, self.rs_qei):
+            b.blockSignals(False)
+
     def _hfi_enable_changed(self, *_):
+        self._rotor_select_sync()
         on = self.h_enable.isChecked()
         self.h_pct.setEnabled(on)
         self.h_pct_rpm.setText(f"= {self.hfi_target_rpm():.0f} rpm of the nominal {self.n_rated.value():.0f} rpm")
