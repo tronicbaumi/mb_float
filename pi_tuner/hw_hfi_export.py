@@ -56,11 +56,12 @@ def cmd_build(args):
     if not ok:
         print(out[-3000:])
         return 1
-    hexf = res.hex_path
-    r = subprocess.run([MPLAB + "/mplab_platform/mplab_ipe/ipecmd.exe", "-P33AK128MC106", "-TPPKOB4", "-F" + hexf, "-M", "-OL",
-                        "-OWDdsPIC33AK-MC_DFP,1.6.272,Microchip", "-OWT2.0.1881"], capture_output=True, text=True, cwd=HERE)
-    print("\n".join([l for l in (r.stdout + r.stderr).splitlines() if l.strip()][-5:]))
-    return 0 if "Succeeded" in r.stdout else 1
+    # the board runs behind the boot loader: program boot loader + this application (never the application hex alone)
+    import tempfile
+    import boot_image, boot_update
+    ok, out = boot_update.program_boot_and_app(boot_image.build_image(res.hex_path), os.path.join(tempfile.gettempdir(), "pi_tuner_boot"))
+    print("\n".join([l for l in out.splitlines() if l.strip()][-5:]))
+    return 0 if ok else 1
 
 
 def connect(name="hfi_test"):

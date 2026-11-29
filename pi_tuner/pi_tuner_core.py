@@ -66,6 +66,7 @@ class FW:
     KP_Q = "mcf.ctl.piQ.kp"
     KI_Q = "mcf.ctl.piQ.ki"
     STATE = "mcf.sys.state"
+    BOOT_REQUEST = "mcf.sys.bootRequest"                 # 0xB007: reset into the boot loader (firmware update, boot_update.py)
     FAULTS = "mcf.sys.faults"
     VDC = "mcf.meas.vdc"
     IMAG = "mcf.meas.iMag"
@@ -240,6 +241,7 @@ class SafetyLimits:
     """Write ranges and watch limits enforced by the tool itself (not by the firmware)."""
     write: Dict[str, Tuple[float, float]] = field(default_factory=lambda: {
         FW.GUARD: (0, GUARD_KEY),
+        FW.BOOT_REQUEST: (0, 0xB007),
         FW.OP_MODE: (0, 6),
         FW.OVERRIDES: (0, 255),
         FW.OVR_OMEGA: (-12000.0, 12000.0),                   # rad/s el (1.9 kHz electrical)

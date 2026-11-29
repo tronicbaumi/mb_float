@@ -7,7 +7,8 @@ What goes into the installation (same folder layout as the repository, so the to
 
   <install dir>\\pi_tuner\\pi_tuner_gui.exe      the GUI (build it first: pi_tuner\\build_exe.ps1)
   <install dir>\\pi_tuner\\README.md, docs\\      user guide, algorithm documentation with figures
-  <install dir>\\mb_float.X\\                    harness firmware project (necessary code only) + the built hex / ELF
+  <install dir>\\mb_float.X\\                    harness firmware project (necessary code only) + the built hex / ELF / update image (.bin)
+  <install dir>\\bootloader.X\\                  MDFU boot loader project + the built hex (GUI tab 'Boot loader')
   <install dir>\\motors\\                        motorBench motor files
   <install dir>\\README.md
 
@@ -72,15 +73,18 @@ def main() -> int:
     shutil.copytree(os.path.join(ROOT, "motors"), os.path.join(stage, "motors"))
     proj = os.path.join(stage, "mb_float.X")
     shutil.copytree(os.path.join(ROOT, "mb_float.X"), proj)
-    if not args.no_firmware:
-        if build_firmware(proj):
-            keep = os.path.join(proj, "dist", "default", "production")
-            for name in os.listdir(keep):
-                if not name.endswith((".hex", ".elf")):
-                    p = os.path.join(keep, name)
-                    shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+    bproj = os.path.join(stage, "bootloader.X")
+    shutil.copytree(os.path.join(ROOT, "bootloader.X"), bproj)
+    for stage_proj, keep_ext in ((proj, (".hex", ".elf", ".bin")), (bproj, (".hex", ".elf"))):
+        if not args.no_firmware:
+            if build_firmware(stage_proj):
+                keep = os.path.join(stage_proj, "dist", "default", "production")
+                for name in os.listdir(keep):
+                    if not name.endswith(keep_ext):
+                        p = os.path.join(keep, name)
+                        shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
         for junk in ("build", "debug", ".generated_files"):
-            shutil.rmtree(os.path.join(proj, junk), ignore_errors=True)
+            shutil.rmtree(os.path.join(stage_proj, junk), ignore_errors=True)
     payload = os.path.join(work, "payload.zip")
     with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for d, _, files in os.walk(stage):

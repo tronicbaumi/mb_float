@@ -3,7 +3,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File build_exe.ps1
 #
-# Needs: pip install -r requirements.txt pyinstaller
+# Needs: pip install -r requirements.txt pyinstaller   (requirements.txt includes pymdfu: boot loader tab)
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $tmp = Join-Path $env:TEMP "pi_tuner_pyinstaller"
@@ -14,7 +14,8 @@ Push-Location $here
 try {
     python -m PyInstaller --noconfirm --clean --onefile --windowed --name pi_tuner_gui `
         --workpath "$tmp\build" --distpath "$tmp\dist" --specpath "$tmp" `
-        --hidden-import pyx2cscope.x2cscope --add-data "$here\fw_template;fw_template" @exArgs pi_tuner_gui.py
+        --hidden-import pyx2cscope.x2cscope --hidden-import pymdfu.mdfu --hidden-import pymdfu.transport.uart_transport `
+        --hidden-import pymdfu.mac.serial_mac --hidden-import pymdfu.mac.exceptions --add-data "$here\fw_template;fw_template" @exArgs pi_tuner_gui.py
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed ($LASTEXITCODE)" }
     Copy-Item "$tmp\dist\pi_tuner_gui.exe" (Join-Path $here "pi_tuner_gui.exe") -Force
     Write-Host ("built: " + (Join-Path $here "pi_tuner_gui.exe"))

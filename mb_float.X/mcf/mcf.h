@@ -26,6 +26,10 @@ typedef struct
     float out;       /* last output                     */
 } MCF_PI;
 
+/* write MCF_BOOT_REQUEST_KEY to mcf.sys.bootRequest (X2Cscope): when the motor is idle the device resets into the
+   boot loader (bootloader.X), which then waits for a new application image (MDFU protocol over the X2Cscope UART) */
+#define MCF_BOOT_REQUEST_KEY  0xB007u
+
 typedef enum
 {
     MCF_ST_INIT = 0,      /* power-up, offset calibration                */
@@ -473,6 +477,7 @@ typedef struct
         bool      hwFaultPending;
         uint16_t  isrCount;
         uint16_t  mainCount;
+        uint16_t  bootRequest;    /* MCF_BOOT_REQUEST_KEY: reset into the boot loader (firmware update over UART) */
     } sys;
 
     /* ---------------- test harness (see mcf_test.h) ----------------- */

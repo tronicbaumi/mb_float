@@ -23,6 +23,7 @@
 #include "timing.h"
 #include "diagnostics.h"
 #include "mcf_test.h"
+#include "mdfu_boot_entry.h"
 
 MCF_DATA mcf;
 
@@ -2228,4 +2229,13 @@ void MCF_MainLoop(void)
     MCF_TestStepMain(&mcf.systest);       /* test harness: seizure / stack overflow tests */
     HAL_WATCHDOG_Timer_Clear();
     mcf.sys.mainCount++;
+
+    if (mcf.sys.bootRequest != 0u)
+    {
+        const MCF_STATE s = mcf.sys.state;
+        const bool idle = (s == MCF_ST_INIT) || (s == MCF_ST_STOPPED) || (s == MCF_ST_FAULT) || (s == MCF_ST_TEST_DISABLE);
+        if ((mcf.sys.bootRequest == MCF_BOOT_REQUEST_KEY) && idle)
+            MDFU_BootEntry();             /* sets the boot entry key and resets: does not return */
+        mcf.sys.bootRequest = 0u;         /* wrong key or the motor is not idle: request dropped */
+    }
 }

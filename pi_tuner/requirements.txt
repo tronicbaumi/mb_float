@@ -5,3 +5,4 @@ numpy
 scipy
 pyserial
 matplotlib   # only for hw_check.py plots
+pymdfu>=2.9        # firmware update with the boot loader (boot loader tab)

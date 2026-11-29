@@ -30,6 +30,7 @@ import pi_tuner_core as core
 import fw_source
 import fw_export
 import motor_xml
+from boot_tab import BootTabMixin
 from hall_tuner import HallParams, HallResult
 from qei_tuner import QeiParams, QeiResult, QeiTuner
 from pi_tuner_core import (CoggingResult, FW, MCF_FLUX_E, MCF_RPM_TO_RADS, VLIM_PER_VDC, ke_text, ke_v_per_krpm, run_bandwidth, AxisResult, EstResult, EstTuner, FrictionResult, HardwareBackend,
@@ -74,6 +75,7 @@ class Bridge(QtCore.QObject):
     capture = QtCore.pyqtSignal(object)
     partial = QtCore.pyqtSignal(object)
     stage = QtCore.pyqtSignal(str, str, float, str)      # turnkey: key, status, seconds, text
+    boot_progress = QtCore.pyqtSignal(float)             # firmware update: 0 ... 1
 
 
 def spin(minimum, maximum, value, decimals=3, step=None, suffix="", width=92):
@@ -92,7 +94,7 @@ def spin(minimum, maximum, value, decimals=3, step=None, suffix="", width=92):
 # ---------------------------------------------------------------------------
 # main window
 # ---------------------------------------------------------------------------
-class MainWindow(QtWidgets.QMainWindow):
+class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
     def __init__(self, args):
         super().__init__()
         self.setWindowTitle("MCAF float - controller / estimator tuner (current loop, speed loop, sensorless estimator, firmware export)")
@@ -111,6 +113,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.est_supported = False
         self.bridge = Bridge()
         self.bridge.log.connect(self.append_log)
+        self.bridge.boot_progress.connect(lambda f: self.b_progress.setValue(int(f * 1000)))
         self.bridge.capture.connect(self.on_capture)
         self.bridge.partial.connect(self._show_measurement)
         self.meas = MotorMeasurement()
@@ -410,6 +413,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._build_qei_page()
         self._build_rotor_select_page()
         self._build_export_page()
+        self._build_boot_page()
         self._build_ident_page()
         self._build_turnkey_page()
         self.tabs.setCurrentIndex(0)
@@ -438,7 +442,8 @@ class MainWindow(QtWidgets.QMainWindow):
                     bw=self.bw_spin.value(), os=self.os_spin.value(), delay=self.delay_spin.value(),
                     port=self.port_combo.currentText(), elf=self.elf_edit.text(),
                     xdir=self.x_dir.text(), xname=self.x_name.text(), xopt=self.x_opt.currentData(), xoc=self.x_oc.value(),
-                    hfi_en=self.h_enable.isChecked(), hfi_pct=self.h_pct.value())
+                    hfi_en=self.h_enable.isChecked(), hfi_pct=self.h_pct.value(),
+                    boot_image=self.b_image.text(), boot_baud=self.b_baud.value())
 
     def _load_settings(self):
         try:
@@ -464,6 +469,10 @@ class MainWindow(QtWidgets.QMainWindow):
             self.x_oc.setValue(float(s["xoc"]))
         if s.get("xopt") in ("1", "2", "3", "s"):
             self.x_opt.setCurrentIndex(self.x_opt.findData(s["xopt"]))
+        if s.get("boot_image") and os.path.exists(s["boot_image"]):
+            self.b_image.setText(s["boot_image"])
+        if isinstance(s.get("boot_baud"), int):
+            self.b_baud.setValue(s["boot_baud"])
         if "elf" in s and os.path.exists(s["elf"]) and not self.args.elf:
             self.elf_edit.setText(s["elf"])
 

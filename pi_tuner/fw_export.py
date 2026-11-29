@@ -12,6 +12,8 @@ What the generated project contains
       mcf_config_mK.h    the source project's configuration with motor K's identified / tuned parameters written in
       mcf_hw_m1.c        motor 1 bound to the MCLV-48V-300W (own ADC interrupt); mcf_hw_mK.c (K > 1): skeletons
       mcf_app.c/.h       start-up, main loop, 1 ms tick, board user interface; mcf_app_config.h: MCF_NUM_MOTORS
+  * boot loader support: p33AK128MC106.gld + mdfu/ (executable region 0x806000, header, boot entry request, post build step that
+    writes <name>.X.production.bin for bootloader.X / the GUI)
   * nbproject         : configurations.xml (compiler optimisation raised, test harness file removed) + project.xml
     The makefiles are regenerated with MPLAB X's prjMakefilesGenerator when it is installed; MPLAB X does the same on open.
 
@@ -45,6 +47,7 @@ DEFAULT_SOURCE_PROJECT = os.path.normpath(os.path.join(HERE, "..", "mb_float.X")
 class ExportResult:
     project_dir: str
     hex_path: str
+    bin_path: str = ""            # MDFU update image for the boot loader (written by the post build step)
     files: int = 0
     pruned: int = 0
     makefiles_generated: bool = False
@@ -196,11 +199,25 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              "## Open, build, program",
              "",
              f"1. MPLAB X: *File > Open Project* -> `{name}.X`  (XC-DSC v4.00, DFP dsPIC33AK-MC_DFP 1.6.272; the makefiles are regenerated on open).",
-             f"2. Build (optimisation level -O{opt_level}; if your XC-DSC licence does not allow it, the compiler falls back to the highest allowed level), program the board.",
+             f"2. Build (optimisation level -O{opt_level}; if your XC-DSC licence does not allow it, the compiler falls back to the highest allowed level).",
+             f"   The project is an *application for the boot loader* (`bootloader.X` of the repository, programmed once with a programmer): the build also writes the update image",
+             f"   `dist/default/production/{name}.X.production.bin` (post build step `mdfu/postBuild`). Load it into the board with the PI tuner GUI (tab *Boot loader*) or",
+             f"   `pymdfu update --tool serial --image {name}.X.production.bin --port COMx --baudrate 460800`. Do **not** program the application hex with a programmer",
+             "   (its reset vector at 0x800000 would replace the boot loader's), see *Boot loader* below.",
              "3. Run: button 1 enables/stops the selected motor, the potentiometer sets its speed and direction (centre = 0 rpm)"
              + (", button 2 selects the next motor (while the selected one is stopped)." if n > 1 else "."),
              "   Over X2Cscope, motor k (0 ... " + str(n - 1) + "): `mcf.motor[k].cmd.remote = 1`, `mcf.motor[k].cmd.speedRefRpmRemote`, "
              "`mcf.motor[k].cmd.runRemote = 1`; `mcf.motor[k].cmd.clearFault = 1` acknowledges a fault.",
+             "",
+             "## Boot loader (firmware update over the X2Cscope UART)",
+             "",
+             "| | |", "|---|---|",
+             "| boot loader | `bootloader.X` of the repository: MDFU boot loader (Microchip dsPIC bootloader MDFU, single image, CRC-32Q), UART1 460800 baud on the pins of X2Cscope (RC10 TX / RC11 RX). Flash 0x800000 - 0x805FFF |",
+             "| application | flash 0x806000 - 0x81FFFF (`p33AK128MC106.gld`: header at 0x806000, interrupt vector table at 0x806080 by `--ivt=0x806080`; `mdfu/`) |",
+             "| entering the boot loader | `mcf.sys.bootRequest = 0xB007` over X2Cscope (the PI tuner GUI does this) - honoured when no motor runs, the device resets into the boot loader (LED1 on); also automatically when no valid application is present |",
+             "| update | the GUI or `pymdfu update`, see step 2; the boot loader verifies the CRC and starts the application |",
+             "| first installation | program the unified hex (boot loader + this application) once with a programmer: GUI tab *Boot loader* or `python boot_image.py` + ipecmd (`pi_tuner/README.md`) |",
+             "| configuration bits | `mcc_generated_files/system/src/config_bits.c` is identical to the boot loader's: flash protection regions (PR0 boot loader, PR1 application) and the watchdog |",
              "",
              "## Structure",
              "",
@@ -387,7 +404,9 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     with open(conf_src, encoding="utf-8") as fh:
         conf_text = fh.read()
     items = _referenced_items(conf_text)
-    res = ExportResult(project_dir=proj, hex_path=os.path.join(proj, "dist", "default", "production", f"{name}.X.production.hex"))
+    prod = os.path.join(proj, "dist", "default", "production")
+    res = ExportResult(project_dir=proj, hex_path=os.path.join(prod, f"{name}.X.production.hex"),
+                       bin_path=os.path.join(prod, f"{name}.X.production.bin"))
 
     # 1. MCC generated drivers + libraries: everything that is built or a header; unreferenced sources are dropped
     srcroot = os.path.join(src_project, "mcc_generated_files")
@@ -406,9 +425,15 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
                 continue
             shutil.copy2(os.path.join(dirpath, fn), os.path.join(proj, rel))
             n_copy += 1
-    for root_file in ("Makefile",):
+    for root_file in ("Makefile", "p33AK128MC106.gld"):                  # linker script of the boot loader memory map
         shutil.copy2(os.path.join(src_project, root_file), os.path.join(proj, root_file))
         n_copy += 1
+    # application side of the boot loader (header, IVT remap, boot entry, post build step): mdfu/
+    mdfu_src = os.path.join(src_project, "mdfu")
+    if not os.path.isdir(mdfu_src):
+        raise FileNotFoundError(f"source project incomplete, missing {mdfu_src}")
+    shutil.copytree(mdfu_src, os.path.join(proj, "mdfu"), dirs_exist_ok=True)
+    n_copy += sum(len(f) for _, _, f in os.walk(mdfu_src))
 
     # hardware overcurrent window (comparator CMP3 -> PWM fault) to the same level as the software phase-peak fault
     cmp3 = os.path.join(proj, "mcc_generated_files", "cmp", "src", "cmp3.c")
@@ -502,4 +527,17 @@ def build_project(proj: str, log: Callable[[str], None] = print, timeout: int = 
     if not make or not os.path.exists(os.path.join(proj, "nbproject", "Makefile-default.mk")):
         return False, "make.exe (MPLAB X) or nbproject/Makefile-default.mk not found - open the project in MPLAB X once"
     r = subprocess.run([make, "-f", "Makefile", "CONF=default", "-j8"], cwd=proj, capture_output=True, text=True, timeout=timeout)
-    return r.returncode == 0, r.stdout + r.stderr
+    out = r.stdout + r.stderr
+    ok = r.returncode == 0
+    if ok:                                    # MDFU image for the boot loader: normally made by the post build step (hexmate)
+        prod = os.path.join(proj, "dist", "default", "production")
+        hexes = sorted(f for f in os.listdir(prod) if f.endswith(".production.hex")) if os.path.isdir(prod) else []
+        if hexes and not os.path.exists(os.path.join(prod, hexes[0][:-3] + "bin")):
+            try:
+                import boot_image
+                with open(os.path.join(prod, hexes[0][:-3] + "bin"), "wb") as fh:
+                    fh.write(boot_image.build_image(os.path.join(prod, hexes[0])))
+                out += "\nMDFU image written by boot_image.py (post build step did not produce it)"
+            except Exception as exc:               # noqa: BLE001
+                out += f"\nMDFU image not created: {exc}"
+    return ok, out

@@ -32,6 +32,7 @@ The tuned values are written to the controller RAM and can be transferred into t
 9. [Sensorless estimator tab](#9-sensorless-estimator-tab)
    (+ [HFI tab (standstill)](#9b-hfi-tab-standstill))
 10. [Keeping the results: firmware source and build](#10-keeping-the-results-firmware-source-and-build)
+    (+ [Boot loader tab: firmware update](#10b-boot-loader-tab-firmware-update))
 11. [Safety](#11-safety)
 12. [Troubleshooting](#12-troubleshooting)
 13. [Files, tests and command line](#13-files-tests-and-command-line)
@@ -82,7 +83,7 @@ settings and generated projects if you ask it to). The folder layout is the one 
 ### From source (for development)
 
 ```
-pip install -r requirements.txt        # Python 3.10+, pyX2Cscope 0.7, PyQt5, pyqtgraph, numpy, scipy, pyserial
+pip install -r requirements.txt        # Python 3.10+, pyX2Cscope 0.7, PyQt5, pyqtgraph, numpy, scipy, pyserial, pymdfu
 python pi_tuner_gui.py                 # board
 python pi_tuner_gui.py --sim           # simulator
 ```
@@ -91,7 +92,8 @@ python pi_tuner_gui.py --sim           # simulator
 
 * **Firmware**: the harness build of `mb_float.X` (contains the test harness `mcf.test.*` and the run-time
   estimator parameters `mcf.estPar.*`). The GUI checks this at connect and refuses firmware that does not match the ELF.
-* **MPLAB X** (only for building the generated project and for programming the hex).
+* **MPLAB X** (only for building the generated project and the boot loader, and for programming the boot loader with the PKoB4).
+* **Boot loader** (`bootloader.X`) on the board for firmware updates, see section 10b.
 
 ## 3. Connecting to the board
 
@@ -435,6 +437,34 @@ about +0.8 kB RAM and +0.7 kB flash per further motor.
 The template of the production firmware is in `fw_template/`, the generator is `fw_export.py`, test: `python test_gui_export_sim.py`
 (exports and builds a 1-motor and a 3-motor project).
 
+## 10b. Boot loader tab: firmware update
+
+Both firmware projects (the harness `mb_float.X` and the projects generated on the export tab) run behind a boot loader
+(`../bootloader.X`, Microchip's MDFU boot loader, see its README): the firmware is replaced **over the same USB serial port that X2Cscope
+uses**, without a programmer.
+
+**One-time installation** (needs the PKoB4 programmer, MPLAB X): tab *Boot loader* -> *Build boot loader* (or use the prebuilt hex of the
+installation), select the application image, *Program boot loader + application*. This erases the chip and programs the boot loader
+together with the application as one hex. *Do not* program an application hex with a programmer on its own (it would replace the
+boot loader's reset vector); `dev/flash.sh` and `hw_hfi_export.py` already do it the right way.
+
+**Update**:
+
+1. Select the **application image**: the harness build (`mb_float.X`), the newest build of the generated project, or any `.hex` /
+   `.bin`. A `.hex` is turned into the update image here (header + CRC-32Q, the same bytes as the post build step of the projects);
+   the line below the file name shows that the image is valid (version, CRC, used size) or why it is not (for example a hex that was
+   linked without the boot loader memory map).
+2. *Update firmware* (boot loader baud rate 460800, fixed in the boot loader). The running firmware is asked over X2Cscope to restart into the
+   boot loader (`mcf.sys.bootRequest = 0xB007`; ignored while a motor runs - the update then ends with *no answer from the boot loader*),
+   the image is transferred with the MDFU protocol (about 4 s), the boot loader verifies the CRC and starts the new firmware.
+   The connection of the GUI is closed for the update: press **Connect** afterwards (the ELF must be that of the new firmware).
+3. A board that has no valid application stays in the boot loader (LED1 on): untick *Request the boot loader ...* and press *Update firmware*.
+
+Command line: `python boot_update.py update <app.hex|.bin> --port COM3 --elf <app.elf>`, `python boot_update.py program <app.hex>`
+(boot loader + application with the programmer), `python boot_update.py image <app.hex> <out.bin>`; or with Microchip's tool
+`pymdfu update --tool serial --image <app>.bin --port COM3 --baudrate 460800`.
+Test on the board: `python test_gui_hw_boot.py` (the harness updates itself); `python test_boot_image.py` (image builder, no hardware).
+
 ## 11. Safety
 
 The tool enforces its own limits (`SafetyLimits` in `pi_tuner_core.py`), independent of the firmware protection:
@@ -482,7 +512,8 @@ the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of
 | `pi_tuner_gui.py` | the GUI |
 | `pi_tuner_core.py` | engine: backends (hardware / simulator), safety limits, identification, design, auto-tune, turnkey |
 | `fw_source.py` | reading and updating `mcf_config.h` (used by the export; the GUI itself never writes into `mb_float.X`) |
-| `fw_export.py`, `fw_template/` | generated production project (last tab) |
+| `fw_export.py`, `fw_template/` | generated production project (export tab) |
+| `boot_image.py`, `boot_update.py`, `boot_tab.py` | boot loader support: update image (CRC-32Q) from the application hex, MDFU transfer / boot request / programmer, the *Boot loader* tab |
 | `prune_project.py` | reduces an MPLAB X project to the compiled sources and the headers they include |
 | `docs/ALGORITHMS.md`, `docs/make_algorithm_figures.py` | algorithm documentation and the script that draws its figures from simulator and board data |
 | `installer/` | `build_installer.py` (setup exe with IExpress), `install.ps1`, `uninstall.ps1` |
@@ -502,6 +533,7 @@ python test_wide_sim.py                          # motor identification of six v
 python test_gui_turnkey_sim.py                   # turnkey: full run, then a run stopped mid-way (values must be restored)
 python test_gui_sim.py                           # current-loop GUI smoke test
 python test_fw_source.py                         # mcf_config.h updater
+python test_boot_image.py                        # boot loader image: CRC-32Q, header, hex round trip, comparison with the post build step
 python test_motor_xml.py                         # motorBench motor files: every file in ../motors, round trip, GUI load / save
 python check_visibility.py 1480 900              # every control visible and not truncated on every tab
 python test_gui_hw.py / test_gui_hw_speed.py   # the same on the board (motor runs!)
