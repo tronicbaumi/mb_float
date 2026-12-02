@@ -5,6 +5,9 @@ usage: python make_adc512.py <mcc_generated_files/adc directory>
 import os
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "pi_tuner"))
+import mchp_license                                     # noqa: E402  standard Microchip disclaimer
+
 # (enum name, ADC, channel, PINSEL (ADnANx), SAMC, signal)   -- pins: dsPIC33AK512MC510 DIM (EV67N21A) on MCLV-48V-300W
 CH = [
     ("MCAF_ADC_PHASEA_CURRENT",      1, 0, 0, 3, "IA      OA1OUT/AD1AN0/RA2 (internal op-amp 1)"),
@@ -22,7 +25,7 @@ CH = [
 ]
 ISR = "MCAF_ADC_DCLINK_VOLTAGE"
 ADCS = (1, 2, 3)
-HDR = """/*
+HDR = mchp_license.LICENSE + """/*
  * dsPIC33AK512MC510 ADC driver for mb_float (MCLV-48V-300W + dsPIC33AK512MC510 DIM EV67N21A).
  * Same API as the MCC Melody motor-control ADC driver of the dsPIC33AK128MC106 build: the HAL
  * (motorBench/hal/hardware_access_functions.h) and the application are unchanged.  This device has

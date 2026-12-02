@@ -33,9 +33,10 @@ def wait_for(btn, timeout=300):
 names = [win.tabs.tabText(i) for i in range(win.tabs.count())]
 i_exp = names.index("Parameters / firmware export")
 rnames = [win.rotor_tabs.tabText(i) for i in range(win.rotor_tabs.count())]
-# estimator and HFI are sub tabs of "Rotor position" (HFI after the estimator); the export tab comes before the boot loader tab
+# estimator and HFI are sub tabs of "Rotor position" (HFI after the estimator); the export tab comes before the boot loader tab,
+# the pyX2Cscope tab is the last one
 ok = ("Sensorless estimator" in rnames and rnames.index("HFI (standstill)") == rnames.index("Sensorless estimator") + 1
-      and names[i_exp - 1] == "Rotor position" and names[-1] == "Boot loader")
+      and names[i_exp - 1] == "Rotor position" and names[-2:] == ["Boot loader", "pyX2Cscope"])
 print("tabs:", names, rnames, "| layout:", ok)
 
 # parameters as if identified / tuned
@@ -78,6 +79,13 @@ ok &= not os.path.exists(os.path.join(proj, "mcf", "mcf_hw_m2.c")) and "mcf/mcf_
 ok &= not re.search(r"MCF_TEST|mcf_test|systest|MCF_Test|\.test\.|timestamps\[|estPar\.", body)
 ok &= os.path.exists(os.path.join(proj, "mcc_generated_files", "motorBench", "library", "x2cscope", "libx2cscope-dspic-elf.a"))
 ok &= os.path.exists(os.path.join(proj, "README.md")) and os.path.exists(os.path.join(proj, "parameters.json"))
+# standard Microchip disclaimer in every MCU source of the export, first in the generated configuration header
+import mchp_license
+no_lic = mchp_license.missing([proj])
+cfg_text = open(os.path.join(proj, "mcf", "mcf_config_m1.h"), encoding="utf-8").read()
+lic_ok = not no_lic and cfg_text.startswith(mchp_license.LICENSE) and cfg_text.count("SOFTWARE LICENSE AGREEMENT") == 1
+print("Microchip disclaimer:", "all", len(mchp_license.source_files([proj])), "sources" if lic_ok else f"MISSING {no_lic[:5]}")
+ok &= lic_ok
 ok &= abs(cfg.value("MCF_FAULT_I_PEAK") - 22.0) < 1e-6
 cmp3 = open(os.path.join(proj, "mcc_generated_files", "cmp", "src", "cmp3.c"), encoding="utf-8", errors="replace").read()
 ok &= cmp3.count("DAC3DAT = 0xFFB0004UL") == 1 and "DAC3DAT = 0xF3300CD" not in cmp3

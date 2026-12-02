@@ -176,7 +176,7 @@ class BootTabMixin:
 
     # ------------------------------------------------------------------------------------------------------------ running
     def _boot_busy(self, busy: bool):
-        for w in (self.b_update_btn, self.b_prog_btn, self.b_build_boot_btn):
+        for w in (self.b_update_btn, self.b_prog_btn, self.b_build_boot_btn, self.tk_run_btn):
             w.setEnabled(not busy)
         self.connect_btn.setEnabled(not busy)
 
@@ -199,21 +199,28 @@ class BootTabMixin:
         if img is None:
             QtWidgets.QMessageBox.warning(self, "Boot loader", "Select a valid application image first.")
             return
-        port, baud, request = self.port_combo.currentText(), self.b_baud.value(), self.b_request.isChecked()
+        port = self.port_combo.currentText()
         if QtWidgets.QMessageBox.question(
                 self, "Update firmware",
                 f"Send the image to the board on {port}?\n\nThe motor must be stopped (the request is ignored while it runs). "
                 "The connection to the board is closed for the update.") != QtWidgets.QMessageBox.Yes:
             return
+        self._boot_start(self.b_image.text().strip(), img, self.b_request.isChecked())
+
+    def _boot_start(self, image_path: str, img: bytes, request: bool, then=None):
+        """loads `img` with the boot loader (request: ask the running firmware to enter it first);
+        then(ok, verified, msg) is called at the end (turnkey: load the harness, then connect and run)"""
+        port, baud = self.port_combo.currentText(), self.b_baud.value()
         be = self.backend if (self.connected and isinstance(self.backend, core.HardwareBackend)) else None
         tuner = self.tuner if be is not None else None
-        elf, xbaud = self.elf_edit.text(), self.baud_spin.value()
-        candidates = [elf, getattr(self, "_running_elf", "")]
-        image_path = self.b_image.text().strip()
+        xbaud = self.baud_spin.value()
+        candidates = self._elf_candidates()                                  # ELFs the running firmware may belong to
         # leave the tuner connection: nobody else may use the serial line
         self.status_timer.stop()
         if self.poll_job is not None and self.poll_job.isRunning():
             self.poll_job.wait(3000)
+        self._x2c_close_own()                                                # pyX2Cscope tab: own connection holds the port
+        self._x2c_wait()
         log, prog = self.bridge.log.emit, self.bridge.boot_progress.emit
         self.b_progress.setValue(0)
         self.b_status.setText("working ...")
@@ -234,7 +241,7 @@ class BootTabMixin:
                 if be is not None:
                     be.disconnect()
                 if request:                                                  # not connected: identify the running firmware first
-                    boot_update.request_boot_identified(port, boot_update.known_elfs(*candidates), xbaud, log)
+                    boot_update.request_boot_identified(port, candidates, xbaud, log)
             boot_update.mdfu_update(port, baud, img, prog, log)
             return boot_update.verify_running(port, img, xbaud)
 
@@ -250,9 +257,12 @@ class BootTabMixin:
                                       "Connect</span>" if res else
                                       "<span style='color:#e9a'>update finished, but the new firmware did not answer X2Cscope yet</span>")
                 self.append_log("firmware update finished" + (", new firmware verified" if res else ""))
+                self._after_boot_load(image_path, bool(res))           # generated project: connect the pyX2Cscope tab
             else:
                 self.b_status.setText(f"<span style='color:#e77'>{msg}</span>")
                 self.append_log("firmware update FAILED: " + msg)
+            if then is not None:
+                then(ok, bool(res) if ok else False, msg)
         self._boot_run(work, finished)
 
     def do_boot_build(self):

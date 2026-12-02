@@ -38,6 +38,7 @@ import boot_image
 import boot_update
 import motor_xml
 from boot_tab import BootTabMixin
+from x2c_tab import X2cTabMixin
 from hall_tuner import HallParams, HallResult
 from qei_tuner import QeiParams, QeiResult, QeiTuner
 from pi_tuner_core import (CoggingResult, FW, MCF_FLUX_E, MCF_RPM_TO_RADS, VLIM_PER_VDC, ke_text, ke_v_per_krpm, run_bandwidth, AxisResult, EstResult, EstTuner, FrictionResult, HardwareBackend,
@@ -102,7 +103,7 @@ def spin(minimum, maximum, value, decimals=3, step=None, suffix="", width=92):
 # ---------------------------------------------------------------------------
 # main window
 # ---------------------------------------------------------------------------
-class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
+class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
     def __init__(self, args):
         super().__init__()
         self.setWindowTitle("MCAF float - controller / estimator tuner (current loop, speed loop, sensorless estimator, firmware export)")
@@ -434,6 +435,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         self._build_rotor_select_page()
         self._build_export_page()
         self._build_boot_page()
+        self._build_x2c_page()
         self._build_ident_page()
         self._build_turnkey_page()
         self.tabs.setCurrentIndex(0)
@@ -465,7 +467,8 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
                     xdir=self.x_dir.text(), xname=self.x_name.text(), xopt=self.x_opt.currentData(), xoc=self.x_oc.value(),
                     hfi_en=self.h_enable.isChecked(), hfi_pct=self.h_pct.value(),
                     boot_image=self.b_image.text(), boot_baud=self.b_baud.value(),
-                    hw_board=(self.hw_board.path if self.hw_board else ""), hw_custom=list(self.hw_custom))
+                    hw_board=(self.hw_board.path if self.hw_board else ""), hw_custom=list(self.hw_custom),
+                    x2c=self._x2c_config())
 
     def _load_settings(self):
         try:
@@ -501,6 +504,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
             self.hw_custom = [p for p in s["hw_custom"] if isinstance(p, str) and os.path.exists(p)]
         if isinstance(s.get("hw_board"), str) and os.path.exists(s["hw_board"]):
             self._hw_saved = s["hw_board"]
+        self._x2c_apply_config(s.get("x2c"))
 
     def _save_settings(self):
         try:
@@ -573,7 +577,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
     # ----------------------------------------------------- busy handling
     def _set_connected(self, on: bool):
         self.connected = on
-        self.connect_btn.setText("Disconnect" if on else "Connect")
+        self.connect_btn.setText("Disconnect" if on or getattr(self, "_x2c_own", None) is not None else "Connect")
         self._set_busy(False)
 
     def _set_busy(self, busy: bool):
@@ -594,6 +598,8 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         self.stop_btn_m.setEnabled(c)
         for w in self.tk_btns:
             w.setEnabled(c and not busy)
+        # not connected: Run turnkey connects first (and loads the harness with the boot loader when it is missing)
+        self.tk_run_btn.setEnabled(not busy and not (getattr(self, "_boot_job", None) is not None and self._boot_job.isRunning()))
         self.tk_stop_btn.setEnabled(c)
         for w in self.est_write_btns:
             w.setEnabled(c and not busy and self.est_supported)
@@ -617,6 +623,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
             return
         if self.poll_job is not None and self.poll_job.isRunning():
             self.poll_job.wait(3000)                      # never two users of the serial line
+        self._x2c_wait()                                  # nor the pyX2Cscope tab
         self.tuner.cancel = False
         self._set_busy(True)
         self.job = Job(fn, self)
@@ -644,19 +651,44 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
     def toggle_connect(self):
         if self.connected:
             self.disconnect_target()
+        elif self._x2c_own is not None:                    # firmware without harness, connected for the pyX2Cscope tab
+            self._x2c_close_own()
         else:
             self.connect_target()
 
-    def connect_target(self):
+    def _after_boot_load(self, image_path: str, verified: bool):
+        """a firmware was loaded with the boot loader: a generated project (no tuner harness) is connected right away for the
+        pyX2Cscope tab (Connect identifies it by its code CRC and loads its ELF)"""
+        if not verified or self.sim_check.isChecked() or self.connected or self._x2c_own is not None:
+            return
+        harness_dir = os.path.normcase(os.path.dirname(os.path.abspath(DEFAULT_ELF)))
+        if os.path.normcase(os.path.dirname(os.path.abspath(image_path))) == harness_dir:
+            return                                         # the harness: tuning continues with Connect as usual
+        self.tabs.setCurrentWidget(self._x2c_page)
+        self.append_log(f"generated firmware {os.path.basename(image_path)} loaded: connecting for the pyX2Cscope tab ...")
+        QtCore.QTimer.singleShot(300, self.connect_target)
+
+    def _elf_candidates(self) -> list:
+        """ELFs the firmware on the chip may belong to: connection bar, firmware loaded last, export project, harness,
+        generated/*.X"""
+        extra = [self.elf_edit.text(), getattr(self, "_running_elf", "")]
+        try:
+            extra += sorted(glob.glob(os.path.join(self._export_project_dir(), "dist", "default", "production",
+                                                   "*.production.elf")))
+        except Exception:                                  # noqa: BLE001
+            pass
+        return boot_update.known_elfs(*extra)
+
+    def connect_target(self, then: Optional[Callable[[bool], None]] = None):
+        """then(True) once the tuner is connected to the harness; then(False) for a failure or firmware without harness"""
         self._save_settings()
+        self._x2c_close_own()                              # the pyX2Cscope tab's own connection holds the port
         if self.sim_check.isChecked():
             be: core.Backend = SimBackend()
         else:
-            if not os.path.exists(self.elf_edit.text()):
-                QtWidgets.QMessageBox.warning(self, "ELF", "ELF file not found - choose it in the last tab ('Files')")
-                return
             be = HardwareBackend(self.port_combo.currentText(), self.elf_edit.text(), self.baud_spin.value(),
                                  self.limits)
+        candidates = self._elf_candidates()
         self.backend = be
         self.tuner = QeiTuner(be, self.motor(), self.limits, log=self.bridge.log.emit)
         self.tuner.on_capture = self.bridge.capture.emit
@@ -665,12 +697,38 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         self.connect_btn.setEnabled(False)
 
         def work():
+            ident = None
+            if isinstance(be, HardwareBackend):
+                # which firmware runs? its code CRC (image header in flash) selects the ELF: harness or a generated project
+                crc = boot_update.running_code_crc(be.port, be.baud)
+                ident = boot_update.elf_for_code_crc(crc, candidates) if crc is not None else None
+                if ident:
+                    be.elf = ident
+                elif not os.path.exists(be.elf):
+                    raise TunerAbort("ELF file not found and the firmware on the chip is none of the known builds - choose its "
+                                     "ELF in the last tab")
             be.connect()
-            self._check_firmware(be)
+            try:
+                self._check_firmware(be)
+            except (TunerAbort, KeyError, TypeError, ValueError):
+                if ident:                                  # known build without test harness: pyX2Cscope tab only
+                    return ("monitor", ident)
+                raise
             ep = self.tuner.read_est_params() if self.tuner.has_est_params() else None
             return (self.tuner.read_gains(), self.tuner.read_speed_gains(), ep, self.tuner.has_hfi(), self.tuner.has_hall(), self.tuner.has_qei())
 
         def done(res):
+            if res[0] == "monitor":
+                self.backend = None
+                self.tuner = None
+                self._set_connected(False)
+                self._x2c_attach_monitor(be, res[1])
+                if then is not None:
+                    then(False)
+                return
+            if isinstance(be, HardwareBackend) and os.path.normcase(be.elf) != os.path.normcase(self.elf_edit.text()):
+                self.append_log(f"firmware on the chip identified: {be.elf}")
+                self.elf_edit.setText(be.elf)
             g, gw, ep, hfi, hall, qei = res
             self.est_supported = ep is not None
             self.hfi_supported = bool(hfi)
@@ -692,6 +750,8 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
             self.status_timer.start()
             self.append_log("connected, gains read from the target")
             self.poll_status()
+            if then is not None:
+                then(True)
 
         job = Job(work, self)
         self.job = job
@@ -710,6 +770,8 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
                 self.tuner = None
                 self._set_connected(False)
                 self.backend = None
+                if then is not None:
+                    then(False)
         job.done.connect(finished)
         job.start()
 
@@ -730,6 +792,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         be, tuner = self.backend, self.tuner
         if self.poll_job is not None and self.poll_job.isRunning():
             self.poll_job.wait(3000)
+        self._x2c_wait()
 
         def work():
             if tuner:
@@ -750,6 +813,9 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         if self.job is not None and self.job.isRunning():
             return                                            # the worker owns the serial line
         if self.poll_job is not None and self.poll_job.isRunning():
+            return
+        if self._x2c_job is not None and self._x2c_job.isRunning():
+            self._x2c_poll_pending = True                 # the pyX2Cscope tab polls after its transfer
             return
         be = self.backend
 
@@ -1912,6 +1978,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
 
     def _build_turnkey_page(self):
         page = QtWidgets.QWidget()
+        self.tk_page = page
         self.tabs.insertTab(0, page, "Turnkey (one click)")
         root = QtWidgets.QHBoxLayout(page)
         col = self._one_column(root)
@@ -1958,6 +2025,9 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         self.tk_run_btn = QtWidgets.QPushButton("Run turnkey tuning")
         self.tk_run_btn.setStyleSheet("background:#2a7a3a;color:white;font-weight:bold;font-size:14px;padding:10px")
         self.tk_run_btn.clicked.connect(self.do_turnkey)
+        self.tk_run_btn.setToolTip("not connected: connects first. When the chip runs a generated project (no tuner harness) "
+                                   "or no application, the harness mb_float.X is loaded with the boot loader (after a "
+                                   "confirmation), then the tuning starts")
         self.tk_stop_btn = QtWidgets.QPushButton("STOP / SAFE STATE")
         self.tk_stop_btn.setStyleSheet("background:#a02020;color:white;font-weight:bold;padding:6px")
         self.tk_stop_btn.clicked.connect(self.do_stop)
@@ -2180,6 +2250,90 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         if not stages:
             self.append_log("turnkey: no stage selected")
             return
+        if not self.connected:                            # connect first; without harness on the chip: load it
+            self._turnkey_prepare(rpms, stages)
+            return
+        self._turnkey_go(rpms, stages)
+
+    def _is_harness_path(self, path: str) -> bool:
+        """the file (ELF / hex / bin) is a build of the tuner harness mb_float.X"""
+        harness_dir = os.path.normcase(os.path.dirname(os.path.abspath(DEFAULT_ELF)))
+        return bool(path) and os.path.normcase(os.path.dirname(os.path.abspath(path))) == harness_dir
+
+    def _tk_prep_status(self, text: str):
+        self.tk_progress.setValue(0)
+        self.tk_progress.setFormat(text)
+        self.append_log("turnkey: " + text)
+
+    def _turnkey_prepare(self, rpms, stages):
+        """Run turnkey without tuner connection: connect; when the chip runs another firmware (a generated project) or none,
+        load the harness mb_float.X with the boot loader first, then connect and start the turnkey run."""
+        def connected(ok: bool):
+            if ok and self.connected:
+                self.tabs.setCurrentIndex(self.tabs.indexOf(self.tk_page))
+                self._turnkey_go(rpms, stages)
+            else:
+                self._tk_prep_status("not started - no connection to the tuner harness")
+
+        if self.sim_check.isChecked():
+            self.connect_target(then=connected)
+            return
+        self._x2c_close_own()                             # firmware without harness connected for the pyX2Cscope tab
+        port, xbaud, candidates = self.port_combo.currentText(), self.baud_spin.value(), self._elf_candidates()
+        self._tk_prep_status("checking the firmware on the chip ...")
+
+        def work():
+            crc = boot_update.running_code_crc(port, xbaud)
+            return crc, (boot_update.elf_for_code_crc(crc, candidates) if crc is not None else None)
+
+        def identified(ok, msg, res):
+            if not ok:
+                self._tk_prep_status(f"not started - {msg}")
+                return
+            crc, elf = res
+            if elf and self._is_harness_path(elf):
+                self._tk_prep_status("tuner harness on the chip - connecting ...")
+                self.connect_target(then=connected)
+                return
+            if crc is not None and not elf:               # none of the known builds: no boot request to unknown addresses
+                self._tk_prep_status(f"unknown firmware (code CRC 0x{crc:08X}) - connecting with the ELF of the connection bar ...")
+                self.connect_target(then=connected)
+                return
+            image = boot_update.default_application_image()
+            errs = (boot_compat.check_project(hardware.MB_FLOAT)[0] if image and os.path.exists(image)
+                    else ["the harness mb_float.X is not built"])
+            try:
+                img = boot_image.load_image(image)[0] if not errs else None
+            except Exception as exc:                      # noqa: BLE001
+                errs, img = [str(exc)], None
+            if errs:
+                self._tk_prep_status("not started - the harness can not be loaded")
+                QtWidgets.QMessageBox.warning(self, "Turnkey", "The chip does not run the tuner harness mb_float.X, and the "
+                                              "harness build can not be loaded with the boot loader:\n\n- " + "\n- ".join(errs)
+                                              + "\n\nBuild mb_float.X for this board (Hardware tab: Apply and build).")
+                return
+            what = ("no application (the boot loader waits for an image)" if crc is None else
+                    os.path.basename(elf).replace(".production.elf", ""))
+            if QtWidgets.QMessageBox.question(
+                    self, "Turnkey - load the tuner harness",
+                    f"The chip runs {what}, not the tuner harness mb_float.X that the turnkey tuning needs.\n\n"
+                    f"Load the harness with the boot loader now and start the turnkey tuning afterwards?\n\n{image}\n\n"
+                    "The motor must be stopped (the boot request is ignored while it runs).") != QtWidgets.QMessageBox.Yes:
+                self._tk_prep_status("not started")
+                return
+            self._tk_prep_status("loading the tuner harness with the boot loader ...")
+
+            def loaded(ok2: bool, verified: bool, msg2: str):
+                if ok2 and verified:
+                    self._tk_prep_status("harness loaded - connecting ...")
+                    self.connect_target(then=connected)
+                else:
+                    self._tk_prep_status("not started - harness not loaded: " + (msg2 or "the new firmware did not answer"))
+            self._boot_start(image, img, request=crc is not None, then=loaded)
+
+        self._boot_run(work, identified)
+
+    def _turnkey_go(self, rpms, stages):
         t = self.tuner
         t.motor = self.motor()
         tp, sp, esp, reps = self.tune_params(), self.speed_params(), self.est_tune_params(), self.m_repeats.value()
@@ -4037,6 +4191,8 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         self.status_timer.stop()
         if self.poll_job is not None and self.poll_job.isRunning():
             self.poll_job.wait(3000)
+        self._x2c_close_own()                              # the port is needed for the boot loader
+        self._x2c_wait()
         log, prog = self.bridge.log.emit, self.bridge.boot_progress.emit
         self._export_buttons(False)
         self.connect_btn.setEnabled(False)
@@ -4090,6 +4246,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
                 "the generated firmware has no test harness - to tune again: Boot loader tab -> Harness build -> Update firmware")
             self.append_log(f"generated firmware {os.path.basename(r.project_dir)} programmed with the boot loader"
                             + (" and verified" if verified else ""))
+            self._after_boot_load(r.hex_path, verified)
         job.done.connect(finished)
         job.start()
 
@@ -4321,6 +4478,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
             self.job.wait(15000 if self.turnkey_active else 3000)     # turnkey: let the value restore finish
         if self.poll_job is not None and self.poll_job.isRunning():
             self.poll_job.wait(3000)
+        self._x2c_wait()
         self.job = Job(work, self)
         self.job.done.connect(lambda *_: (self._set_busy(False), self.append_log("safe state applied"), self.poll_status()))
         self.job.start()
@@ -4341,6 +4499,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
             self.job.wait(4000)
         if self.poll_job is not None and self.poll_job.isRunning():
             self.poll_job.wait(2000)
+        self._x2c_shutdown()
         if self.tuner and self.backend:
             try:
                 self.tuner.cancel = False

@@ -9,14 +9,132 @@
  "delay": 75.0,
  "port": "COM22",
  "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\dist\\default\\production\\mb_float.X.production.elf",
- "xdir": "C:\\Users\\M91110\\AppData\\Local\\Temp\\oneclick__hkcc5uk",
- "xname": "bl_oneclick",
- "xopt": "s",
+ "xdir": "C:\\_data\\github\\mb_float\\generated",
+ "xname": "ACT57BLF02_QEI",
+ "xopt": "2",
  "xoc": 21.2,
- "hfi_en": true,
+ "hfi_en": false,
  "hfi_pct": 15.0,
  "boot_image": "C:\\_data\\github\\mb_float\\mb_float.X\\dist\\default\\production\\mb_float.X.production.bin",
  "boot_baud": 460800,
  "hw_board": "C:\\_data\\github\\mb_float\\hardware\\boards\\mclv-48v-300w_dspic33ak512mc510.yaml",
- "hw_custom": []
+ "hw_custom": [],
+ "x2c": {
+  "watch": [
+   {
+    "name": "halData.adcInputs.potentiometer",
+    "sfr": false,
+    "live": true,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
+   },
+   {
+    "name": "mcf.motor.ctl.vabc.a[0]",
+    "sfr": false,
+    "live": true,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
+   },
+   {
+    "name": "mcf.motor.x.bootPhase[0]",
+    "sfr": false,
+    "live": true,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
+   }
+  ],
+  "scope": [
+   {
+    "name": "mcf.motor.ctl.vabc.a[0]",
+    "sfr": false,
+    "on": false,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     90,
+     170,
+     255
+    ]
+   },
+   {
+    "name": "mcf.motor.est.theta[0]",
+    "sfr": false,
+    "on": false,
+    "gain": 10.0,
+    "offset": 0.0,
+    "color": [
+     255,
+     120,
+     70
+    ]
+   },
+   {
+    "name": "cpu_load",
+    "sfr": false,
+    "on": false,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     120,
+     220,
+     120
+    ]
+   },
+   {
+    "name": "mcf.motor.est.histIdx[0]",
+    "sfr": false,
+    "on": false,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     240,
+     200,
+     80
+    ]
+   },
+   {
+    "name": "mcf.motor.meas.ia[0]",
+    "sfr": false,
+    "on": true,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     200,
+     120,
+     240
+    ]
+   },
+   {
+    "name": "mcf.motor.meas.rawIa[0]",
+    "sfr": false,
+    "on": false,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     80,
+     220,
+     220
+    ]
+   }
+  ],
+  "trig": "mcf.motor.est.theta[0]",
+  "mode": 0,
+  "edge": 0,
+  "level": 0.0,
+  "pre": 20,
+  "factor": 5,
+  "ts_us": 50.0,
+  "live": true,
+  "interval": 250,
+  "trend_s": 30.0
+ }
 }

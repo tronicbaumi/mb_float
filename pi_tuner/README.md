@@ -32,7 +32,8 @@ The tuned values are written to the controller RAM and can be transferred into t
 9. [Sensorless estimator tab](#9-sensorless-estimator-tab)
    (+ [HFI tab (standstill)](#9b-hfi-tab-standstill))
 10. [Keeping the results: firmware source and build](#10-keeping-the-results-firmware-source-and-build)
-    (+ [Boot loader tab: firmware update](#10b-boot-loader-tab-firmware-update))
+    (+ [Boot loader tab: firmware update](#10b-boot-loader-tab-firmware-update),
+    [pyX2Cscope tab: watch and scope](#10c-pyx2cscope-tab-watch-and-scope))
 11. [Safety](#11-safety)
 12. [Troubleshooting](#12-troubleshooting)
 13. [Files, tests and command line](#13-files-tests-and-command-line)
@@ -191,7 +192,7 @@ the speed tuning, and the current loop is tuned before the speed loop that sits 
 |---|---|
 | **Sequence** check boxes | Deselect stages you do not want. With stage 1 off, stage 2 uses the result shown on the *Motor identification* tab |
 | **Targets** | Current-loop bandwidth and max overshoot, speed-loop bandwidth and max overshoot. These are the *same* settings as on the current-loop and speed-loop tabs (changing one changes the other) |
-| **Run turnkey tuning** | Opens the **Motor data** popup (voltage, speed, rated current, pole pairs, Kv), then starts the sequence (green button) |
+| **Run turnkey tuning** | Opens the **Motor data** popup (voltage, speed, rated current, pole pairs, Kv), then starts the sequence (green button). Not connected: it connects first. If the chip runs a firmware without the tuner harness (a generated project) or no application, it offers to load the harness `mb_float.X` with the boot loader (after a compatibility check of the build), then connects and starts. An unknown firmware (no build with its code CRC) gets no boot request: the GUI tries the ELF of the connection bar. |
 | **STOP / SAFE STATE** | Ends the run - see below |
 
 **Display**
@@ -491,6 +492,8 @@ boot loader's reset vector); `dev/flash.sh` and `hw_hfi_export.py` already do it
    *its* `mcf.sys.bootRequest` (the address differs between the projects). Unknown firmware is not written to. After the transfer
    the code CRC of the new firmware is read back.
 3. A board that has no valid application stays in the boot loader (LED1 on): untick *Request the boot loader ...* and press *Update firmware*.
+4. After loading a **generated project** (*Update firmware* here or *Generate + build + program* on the export tab), the GUI switches to the
+   *pyX2Cscope* tab and connects by itself (the firmware is identified and its ELF loaded). After loading the harness, press *Connect* as usual.
 
 Command line: `python boot_update.py update <app.hex|.bin> --port COM3 [--elf <app.elf>]`, `python boot_update.py program <app.hex>`
 (boot loader + application with the programmer), `python boot_update.py image <app.hex> <out.bin>`; or with Microchip's tool
@@ -498,6 +501,43 @@ Command line: `python boot_update.py update <app.hex|.bin> --port COM3 [--elf <a
 Test on the board: `python test_gui_hw_boot.py` (the harness updates itself), `python test_gui_hw_export_boot.py COM3` (export tab one
 click, then the harness back); no hardware: `python test_boot_image.py` (image builder), `python test_boot_compat.py [--export]`
 (boot loader compatibility of `mb_float.X`, `generated/*.X` and fresh exports, `boot_compat.py`).
+
+## 10c. pyX2Cscope tab: watch and scope
+
+A general X2Cscope front end for **any variable of the firmware**, next to the tuning tabs:
+
+* **Connection**: the one of the connection bar. *Connect* first identifies the firmware on the chip by the code CRC of its image
+  (read from flash at 0x806018). It searches the ELF of the connection bar, the firmware loaded last, the export project, the
+  harness build and `generated/*.X`, and loads the matching ELF.
+  * Harness (`mb_float.X`): the tuner connects as usual and shares the connection with this tab.
+  * A firmware without the test harness (a generated project): the connection serves only this tab. The status shows
+    *no tuner harness: pyX2Cscope tab only*, the tuning tabs stay off, and the tab opens by itself. *Disconnect* closes it.
+  * Unknown firmware (no build with this CRC, for example not rebuilt after flashing): the ELF of the connection bar is used, as before.
+
+  *Load variables from ELF* shows the variable list without a board.
+* **Variables**: all variables of the ELF, or the SFRs of the device (*SFRs*), as a tree. Each structure and array is one entry
+  with a **+** in front that unfolds it, so 5334 variables of a generated project fit in 18 top entries. Grey entries are only
+  containers. Filter by text or with wildcards (`mcf.*.kp*`): the matching variables are shown with the structures above them,
+  unfolded. Double click a variable or press *Add to watch* / *Add to scope*. With a structure or array selected, these buttons
+  add the (filtered) variables inside it.
+* **Watch**: tick the name for live refresh (interval adjustable), or *Read all*. Per row there is a unit, scale / offset (display = raw *
+  scale + offset) and a format (auto: enums by name, dec, hex, bin). Type into *Set value* and press Enter to write. The value is in
+  display units; enum names and `0x..` / `0b..` raw integers also work. It is range-checked against the C type and read back.
+  *Trend* plots the value over time (tab *Watch trend*).
+* **Scope**: up to 8 channels. *Sample time factor*: 1 = a sample at every X2Cscope update call (control ISR, *Update period* 50 us),
+  N = every N-th call. The resulting sample time and record length are shown below it. The target reports the factor it actually uses
+  after arming; the time axis, cursors and CSV use that value. Trigger on a channel
+  (edge, level in raw units, pre-trigger in % of the record). *Normal* waits for the trigger event. *Auto* takes one free-running
+  capture when no event comes within the time-out. *Single*, *Run* (continuous), *Stop*. Gain / offset / color / visibility per
+  channel, two cursors (values, difference, dt and 1/dt), CSV / PNG export.
+* The set-up (watch rows, channels, trigger) is kept in the settings; *Save... / Load...* store it as JSON.
+
+**Writes from this tab bypass the tuner's safety limits** (`SafetyLimits`): they go to the variable as typed. The serial line has
+one user at a time: while a tuner operation runs (measurement, live mode, ...) the tab pauses, and the scope re-arms afterwards
+(the tuner's captures reconfigure the scope).
+
+Tests: `python test_gui_x2c_sim.py` (simulator), `python test_gui_hw_x2c.py COM3` (board, read only, with the firmware that is on
+the chip - harness or generated project: identification, watch, scope free running / Normal trigger with pre-trigger / Auto).
 
 ## 11. Safety
 
@@ -549,6 +589,8 @@ the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of
 | `hardware.py` | board files (motorBench custom board YAML, `../hardware/boards`): load, schema check, check against the DIM mapping of the firmware; rewrites `mb_float.X` / `bootloader.X` for a board (device files, linker script, board values) - the only place where the GUI writes into these projects. Command line: `python hardware.py list | check <file> | apply <file> | status` |
 | `fw_export.py`, `fw_template/` | generated production project (export tab) |
 | `boot_image.py`, `boot_update.py`, `boot_compat.py`, `boot_tab.py` | boot loader support: update image (CRC-32Q) from the application hex, MDFU transfer / boot request (running firmware identified by its code CRC) / programmer, compatibility check of a project, the *Boot loader* tab |
+| `x2c_tab.py` | the *pyX2Cscope* tab: variable browser, watch (read / write / trend), scope (trigger, cursors, export) for any firmware variable |
+| `mchp_license.py` | the standard Microchip source code disclaimer: `python mchp_license.py` lists MCU sources (`mb_float.X`, `bootloader.X`, `generated/`, `hardware/devices`, `fw_template`, `baseline_fixedpoint`) without a Microchip license header, `--fix [dir]` inserts it; the export and `hardware/tools/make_adc512.py` add it to the files they write |
 | `prune_project.py` | reduces an MPLAB X project to the compiled sources and the headers they include |
 | `docs/ALGORITHMS.md`, `docs/make_algorithm_figures.py` | algorithm documentation and the script that draws its figures from simulator and board data |
 | `installer/` | `build_installer.py` (setup exe with IExpress), `install.ps1`, `uninstall.ps1` |
@@ -568,10 +610,14 @@ python test_cog_sim.py / test_gui_cog_sim.py     # cogging identification, A/B c
 python test_ident_sim.py / test_gui_ident_sim.py # motor identification
 python test_wide_sim.py                          # motor identification of six very different simulated motors (drone ... servo)
 python test_gui_turnkey_sim.py                   # turnkey: full run, then a run stopped mid-way (values must be restored)
+python test_gui_turnkey_autoconnect.py [COM3]    # Run turnkey without connection: connects (sim); board: harness found / loading offered (answered no)
 python test_gui_sim.py                           # current-loop GUI smoke test
 python test_fw_source.py                         # mcf_config.h updater
+python mchp_license.py                           # every MCU source has a Microchip license header (exit code 1 when one is missing)
 python test_boot_image.py                        # boot loader image: CRC-32Q, header, hex round trip, comparison with the post build step
 python test_motor_xml.py                         # motorBench motor files: every file in ../motors, round trip, GUI load / save
+python test_gui_x2c_sim.py                       # pyX2Cscope tab: watch, write, trend, scope single / run / trigger, set-up restore
+python test_gui_hw_x2c.py COM3                   # pyX2Cscope tab on the board (read only, no motor run)
 python check_visibility.py 1480 900              # every control visible and not truncated on every tab
 python test_gui_hw.py / test_gui_hw_speed.py   # the same on the board (motor runs!)
 python test_gui_hw_ident.py COM3 all i=8 n=6000 pp=7 v=24   # complete motor identification on the board from the GUI

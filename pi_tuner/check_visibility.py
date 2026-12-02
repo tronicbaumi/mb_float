@@ -3,7 +3,9 @@ import os, sys, time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 from types import SimpleNamespace
 from PyQt5 import QtWidgets, QtCore
+import tempfile
 import pi_tuner_gui as g
+g.SETTINGS_FILE = os.path.join(tempfile.mkdtemp(), "settings.json")     # keep the user's settings untouched
 
 W, H = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (1480, 900)
 app = QtWidgets.QApplication([]); win = g.MainWindow(SimpleNamespace(sim=True, port=None, elf=None)); win.resize(W, H); win.show()

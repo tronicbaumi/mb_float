@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import fw_source
+import mchp_license
 
 HERE = fw_source.HERE
 TEMPLATE_DIR = os.path.join(HERE, "fw_template")
@@ -184,7 +185,8 @@ def _config_header(src_cfg: str, updates: Dict[str, float], summary: Sequence[Tu
     for c in changes:
         banner.append(f" *   {c.name:<22} {c.new_expr}")
     banner.append(" * ------------------------------------------------------------------------------------ */")
-    return "\n".join(banner) + "\n" + body
+    lic, body = mchp_license.split_license(body)                 # the Microchip disclaimer stays the first block
+    return lic.replace("\r\n", "\n") + "\n".join(banner) + "\n" + body
 
 
 def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequence[Tuple[str, str, str, str]],
@@ -527,6 +529,10 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     with open(os.path.join(proj, ".gitignore"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("build/\ndist/\ndebug/\n.generated_files/\nnbproject/private/\nnbproject/Makefile-*.mk\nnbproject/Makefile-*.properties\n*.log\n")
     n_copy += 3
+    # every MCU source of the project carries the standard Microchip disclaimer
+    added = mchp_license.fix([proj])
+    if added:
+        log(f"Microchip disclaimer added to {len(added)} source files")
 
     res.files, res.pruned = n_copy, n_prune
     res.notes += warnings
