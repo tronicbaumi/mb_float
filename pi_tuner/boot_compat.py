@@ -8,7 +8,8 @@ Checks every point where an application has to agree with bootloader.X (see boot
             application reset vector inside the executable region, configuration words identical to the boot loader hex,
             mcf.sys.bootRequest visible for X2Cscope, boot entry key at the address the boot loader reads (RAM 0x4000), nothing else there
 
-Checks that need the boot loader sources (bootloader.X) or MPLAB X (xc-dsc-nm) are skipped with a note when they are not there.
+Checks that need the boot loader sources (bootloader.X) or XC-DSC (xc-dsc-nm) are skipped with a note when they are not there.
+The project description is the MPLAB VS Code project file .vscode/<name>.mplab.json, the build outputs are out/<name>/.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from typing import List, Optional, Tuple
 
 import boot_image as bi
 import boot_update
+import mplab_project
 
 SHARED_MDFU = ("mdfu_config.h", "mdfu_partition.h", "mdfu_reset.h")      # identical in the boot loader and the applications
 MDFU_SOURCES = ("mdfu/src/application_header.c", "mdfu/src/application_crc.c", "mdfu/src/mdfu_boot_entry.c", "mdfu/src/mdfu_reset.c")
@@ -78,8 +80,8 @@ def elf_has_variable(elf: str, name: str) -> bool:
 
 def check_project(proj: str, src_project: Optional[str] = None, boot_project: Optional[str] = None,
                   check_build: bool = True) -> Tuple[List[str], List[str]]:
-    """returns (errors, notes) for one MPLAB X application project.  src_project: the project it was generated from (linker
-    script reference; default mb_float.X), boot_project: bootloader.X"""
+    """returns (errors, notes) for one application project (MPLAB VS Code).  src_project: the project it was generated from
+    (linker script reference; default mb_float.X), boot_project: bootloader.X"""
     import fw_export
     err: List[str] = []
     notes: List[str] = []
@@ -87,18 +89,19 @@ def check_project(proj: str, src_project: Optional[str] = None, boot_project: Op
     src_project = os.path.abspath(src_project or fw_export.DEFAULT_SOURCE_PROJECT)
     boot_project = boot_project or boot_update.bootloader_project()
     have_boot_src = os.path.exists(os.path.join(boot_project, "mdfu", "mdfu_config.h"))
-    conf_p = os.path.join(proj, "nbproject", "configurations.xml")
-    if not os.path.exists(conf_p):
-        return [f"{conf_p} missing"], notes
-    conf = _read(conf_p)
-    m = re.search(r"<targetDevice>([^<]+)</targetDevice>", conf)
-    device = m.group(1) if m else None
+    try:
+        conf_p = mplab_project.project_file(proj)
+        data = mplab_project.load(proj)
+        files = set(mplab_project.files(proj, data=data))
+        conf = mplab_project.configuration(data)
+        props = mplab_project.toolchain_properties(data)
+    except (mplab_project.ProjectError, OSError, ValueError) as exc:
+        return [f"no MPLAB VS Code project: {exc}"], notes
+    device = conf.get("device")
     gld_name = linker_script(device)
-    bconf_p = os.path.join(boot_project, "nbproject", "configurations.xml")
-    if os.path.exists(bconf_p):
-        mb = re.search(r"<targetDevice>([^<]+)</targetDevice>", _read(bconf_p))
-        if mb and device and mb.group(1).lower() != device.lower():
-            err.append(f"built for the {device}, the boot loader (bootloader.X) for the {mb.group(1)} (Hardware tab: apply the board)")
+    bdev = mplab_project.device(boot_project)
+    if bdev and device and bdev.lower() != device.lower():
+        err.append(f"built for the {device}, the boot loader (bootloader.X) for the {bdev} (Hardware tab: apply the board)")
 
     # ---- project files ----
     gld = os.path.join(proj, gld_name)
@@ -114,19 +117,20 @@ def check_project(proj: str, src_project: Optional[str] = None, boot_project: Op
         ref = os.path.join(src_project, gld_name)
         if os.path.normcase(proj) != os.path.normcase(src_project) and os.path.exists(ref) and g != _read(ref):
             err.append(f"linker script differs from {os.path.basename(src_project)}'s")
-        if f"<itemPath>{gld_name}</itemPath>" not in conf:
-            err.append("linker script not part of the project (configurations.xml, Linker Files)")
-    if f'<appendMe value="--ivt=0x{bi.EXEC_ORIGIN + bi.CODE_OFFSET:X}"/>' not in conf:
-        err.append(f"linker option --ivt=0x{bi.EXEC_ORIGIN + bi.CODE_OFFSET:X} missing")
-    if "<makeCustomizationPostStepEnabled>true</makeCustomizationPostStepEnabled>" not in conf or "postBuild" not in conf:
-        err.append("post build step (mdfu/postBuild, MDFU image) not enabled")
-    if not re.search(r'key="extra-include-directories" value="[^"]*\bmdfu\b', conf):
+        if gld_name not in files:
+            err.append("linker script not part of the project (file set of the .mplab.json)")
+    ivt = f"--ivt=0x{bi.EXEC_ORIGIN + bi.CODE_OFFSET:X}"
+    if not any(a.replace(" ", "").lower() == ivt.lower() for a in (props.get("linker.appendMe") or [])):
+        err.append(f"linker option {ivt} missing (linker.appendMe)")
+    if not any("mdfu" in st and "postBuild" in st for st in conf.get("postBuildSteps") or []):
+        err.append("post build step (mdfu/postBuild, MDFU image) missing")
+    if "mdfu" not in [d.strip().rstrip("/") for d in str(props.get("compiler.extra-include-directories", "")).split(";")]:
         err.append("include directory mdfu missing")
     for s in MDFU_SOURCES:
-        if f"<itemPath>{s}</itemPath>" not in conf:
-            err.append(f"{s} not part of the project")
-        elif not os.path.exists(os.path.join(proj, s)):
+        if not os.path.exists(os.path.join(proj, s)):
             err.append(f"{s} missing")
+        elif s not in files:
+            err.append(f"{s} not part of the project")
     cb = os.path.join(proj, CONFIG_BITS)
     if have_boot_src:
         for h in SHARED_MDFU:
@@ -144,12 +148,10 @@ def check_project(proj: str, src_project: Optional[str] = None, boot_project: Op
         return err, notes
 
     # ---- build outputs ----
-    prod = os.path.join(proj, "dist", "default", "production")
-    hexes = sorted(glob.glob(os.path.join(prod, "*.production.hex")))
-    if not hexes:
+    hx = mplab_project.image_path(proj, ".hex", data=data)
+    if not os.path.exists(hx):
         notes.append("not built: build outputs not checked")
         return err, notes
-    hx = hexes[0]
     elf, binf = hx[:-3] + "elf", hx[:-3] + "bin"
     if os.path.exists(elf) and os.path.exists(cb) and os.path.getmtime(elf) < max(os.path.getmtime(p) for p in (conf_p, cb)):
         notes.append("build is older than the project files")
@@ -160,7 +162,7 @@ def check_project(proj: str, src_project: Optional[str] = None, boot_project: Op
         err.append(f"build: {exc}")
         return err, notes
     if not os.path.exists(binf):
-        err.append("build: no .bin (post build step did not run)")
+        err.append("build: no .bin (post build step did not run - debug build? build in production mode)")
     else:
         with open(binf, "rb") as fh:
             if fh.read() != img:
@@ -168,7 +170,10 @@ def check_project(proj: str, src_project: Optional[str] = None, boot_project: Op
     reset = struct.unpack_from("<I", img, bi.CODE_OFFSET)[0]
     if not (bi.EXEC_ORIGIN + bi.CODE_OFFSET < reset < bi.EXEC_END):
         err.append(f"build: application reset vector 0x{reset:X} is outside the executable region")
-    bhex = os.path.join(boot_project, "dist", "default", "production", "bootloader.X.production.hex")
+    try:
+        bhex = mplab_project.image_path(boot_project, ".hex")
+    except (mplab_project.ProjectError, OSError, ValueError):
+        bhex = ""
     if not os.path.exists(bhex) and os.path.normcase(os.path.abspath(boot_project)) == os.path.normcase(boot_update.bootloader_project()):
         bhex = boot_update.bootloader_hex()                       # the bundled boot loader of the GUI
     if os.path.exists(bhex):

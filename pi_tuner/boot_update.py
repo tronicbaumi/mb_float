@@ -5,7 +5,7 @@ boot_update.py -- firmware update over the X2Cscope UART with the boot loader (b
                        loader: mcf.sys.bootRequest = 0xB007 (only honoured while no motor runs)
   2. mdfu_update()     the update image (boot_image.py) is sent with the MDFU protocol (pymdfu, UART, 460800 baud); the boot loader
                        programs the executable region 0x806000 - 0x81FFFF, verifies the CRC and starts the new application
-  3. program_icsp()    first installation: boot loader + application as one hex with a programmer (MPLAB X ipecmd, PKoB4)
+  3. program_icsp()    first installation: boot loader + application as one hex with a programmer (MPLAB X IPE's ipecmd, PKoB4)
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from typing import Callable, Optional, Tuple
 
 import boot_image
 import fw_source
+import mplab_project
 
 HERE = fw_source.HERE
 BOOT_REQUEST_VAR = "mcf.sys.bootRequest"
@@ -29,13 +30,8 @@ DEVICE = "33AK128MC106"                  # default; the programmer uses the devi
 
 def icsp_device() -> str:
     """ipecmd part name of the device bootloader.X is built for (Hardware tab), e.g. 33AK512MC510"""
-    import re
-    try:
-        with open(os.path.join(bootloader_project(), "nbproject", "configurations.xml"), encoding="utf-8") as fh:
-            m = re.search(r"<targetDevice>dsPIC([^<]+)</targetDevice>", fh.read())
-        return m.group(1) if m else DEVICE
-    except OSError:
-        return DEVICE
+    dev = mplab_project.device(bootloader_project()) or ""
+    return dev[len("dsPIC"):] if dev.lower().startswith("dspic") else DEVICE
 
 
 class BootError(RuntimeError):
@@ -51,11 +47,17 @@ def bootloader_project() -> str:
     return os.path.normpath(os.path.join(HERE, "..", "bootloader.X"))
 
 
+BUNDLED_BOOTLOADER = "bootloader.hex"   # the installer's prebuilt boot loader: <program>/bootloader/bootloader.hex
+
+
 def bootloader_hex() -> str:
-    """the boot loader build: bootloader.X/dist/default/production/bootloader.X.production.hex (or bundled next to the program)"""
-    cands = [os.path.join(bootloader_project(), "dist", "default", "production", "bootloader.X.production.hex"),
-             os.path.join(HERE, "bootloader", "bootloader.X.production.hex"),
-             os.path.join(getattr(sys, "_MEIPASS", HERE), "bootloader", "bootloader.X.production.hex")]
+    """the boot loader build: bootloader.X/out/bootloader/bootloader.hex (or bundled next to the program)"""
+    try:
+        built = mplab_project.image_path(bootloader_project(), ".hex")
+    except (mplab_project.ProjectError, OSError, ValueError):
+        built = os.path.join(bootloader_project(), "out", "bootloader", "bootloader.hex")
+    cands = [built, os.path.join(HERE, "bootloader", BUNDLED_BOOTLOADER),
+             os.path.join(getattr(sys, "_MEIPASS", HERE), "bootloader", BUNDLED_BOOTLOADER)]
     for c in cands:
         if os.path.exists(c):
             return c
@@ -184,7 +186,7 @@ def known_elfs(*extra: str) -> list:
     """ELFs the running firmware may belong to: the given ones, the harness build and every project in generated/"""
     out = [e for e in extra if e]
     out.append(os.path.splitext(default_application_image())[0] + ".elf" if default_application_image() else "")
-    out += sorted(glob.glob(os.path.join(HERE, "..", "generated", "*.X", "dist", "default", "production", "*.production.elf")))
+    out += sorted(glob.glob(os.path.join(HERE, "..", "generated", "*.X", "out", "*", "*.elf")))
     return [os.path.normpath(e) for e in out if e]
 
 
@@ -314,11 +316,11 @@ def program_application(port: str, image: bytes, candidates=(), request: bool = 
 # ----------------------------------------------------------------------------------------- 3. programmer (first install)
 def program_icsp(hex_path: str, log: Callable[[str], None] = print, erase: bool = True, timeout: int = 240,
                  device: Optional[str] = None) -> Tuple[bool, str]:
-    """program a hex file with the MPLAB X command line programmer (PKoB4 on the board); device: ipecmd part name
+    """program a hex file with the command line programmer of MPLAB X IPE (PKoB4 on the board); device: ipecmd part name
     (default: the device bootloader.X is built for)"""
     ipe = find_ipecmd()
     if ipe is None:
-        return False, "MPLAB X (ipecmd.exe) not found"
+        return False, "MPLAB X IPE (ipecmd.exe) not found - install MPLAB X / IPE for programming with the PKoB4"
     cmd = [ipe, f"-P{device or icsp_device()}", "-TPPKOB4", f"-F{hex_path}", "-M", "-OL", f"-OWDdsPIC33AK-MC_DFP,{DFP_VERSION},Microchip", "-OWT2.0.1881"]
     if erase:
         cmd.insert(5, "-E")
@@ -333,7 +335,7 @@ def program_boot_and_app(app_image: bytes, work_dir: str, log: Callable[[str], N
     """first installation: boot loader + application image as one hex, with a programmer"""
     bh = bootloader_hex()
     if not os.path.exists(bh):
-        return False, f"boot loader hex not found: {bh} (build bootloader.X in MPLAB X, or: sh pi_tuner/dev/build_bootloader.sh)"
+        return False, f"boot loader hex not found: {bh} (build bootloader.X: GUI tab Boot loader, VS Code, or python pi_tuner/mplab_project.py bootloader.X)"
     boot_image.check_image(app_image)
     os.makedirs(work_dir, exist_ok=True)
     out = os.path.join(work_dir, "unified.hex")
@@ -343,25 +345,13 @@ def program_boot_and_app(app_image: bytes, work_dir: str, log: Callable[[str], N
 
 
 def build_bootloader(log: Callable[[str], None] = print, timeout: int = 600) -> Tuple[bool, str]:
-    """make bootloader.X (MPLAB X make, XC-DSC); the makefiles are generated first when they are missing"""
-    import fw_export
+    """production build of bootloader.X (MPLAB VS Code project, headless: mplab_project.py, XC-DSC)"""
     proj = bootloader_project()
-    if not os.path.exists(os.path.join(proj, "nbproject", "configurations.xml")):
-        return False, f"{proj} not found"
-    make = fw_export.find_make()
-    if make is None:
-        return False, "MPLAB X (make.exe) not found"
-    if not os.path.exists(os.path.join(proj, "nbproject", "Makefile-default.mk")):
-        gen = fw_export.find_prj_makefiles_generator()
-        if gen is None:
-            return False, "MPLAB X (prjMakefilesGenerator) not found: open bootloader.X in MPLAB X once"
-        subprocess.run(["cmd", "/c", gen, f"{proj}@default"], capture_output=True, text=True, timeout=180)
-    env = dict(os.environ)
-    env["PATH"] = os.path.dirname(make) + os.pathsep + env.get("PATH", "")
+    if not mplab_project.is_project(proj):
+        return False, f"{proj}: no MPLAB VS Code project (.vscode/bootloader.mplab.json)"
     log("building bootloader.X ...")
-    r = subprocess.run([make, "-f", "Makefile", "CONF=default", "-j8"], cwd=proj, capture_output=True, text=True, timeout=timeout, env=env)
-    out = r.stdout + r.stderr
-    return r.returncode == 0 and os.path.exists(bootloader_hex()), out
+    ok, out = mplab_project.build(proj, log=log, timeout=timeout)
+    return ok and os.path.exists(bootloader_hex()), out
 
 
 # ------------------------------------------------------------------------------------------------------------------ CLI

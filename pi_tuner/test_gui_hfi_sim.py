@@ -4,6 +4,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); os.environ.setdefault("QT
 from types import SimpleNamespace
 from PyQt5 import QtWidgets
 import pi_tuner_gui as g
+g.SETTINGS_FILE = __import__("os").path.join(__import__("tempfile").mkdtemp(), "settings.json")   # keep the user's settings untouched
 OUT = sys.argv[1] if len(sys.argv) > 1 else None
 app = QtWidgets.QApplication([]); win = g.MainWindow(SimpleNamespace(sim=True, port=None, elf=None)); win.resize(1600, 1000); win.show()
 win.confirm_hfi = False
@@ -77,13 +78,13 @@ check("export table has the HFI start rows (enable, handover speed = selected pe
 import tempfile
 tmp = tempfile.mkdtemp()
 macros, table = win._export_macros()
-res = g.fw_export.export_project(tmp, "hfi_gui_test", macros, rows=table, overwrite=True, generate_makefiles=False, log=lambda s: None)
+res = g.fw_export.export_project(tmp, "hfi_gui_test", macros, rows=table, overwrite=True, log=lambda s: None)
 cfg_txt = open(os.path.join(res.project_dir, "mcf", "mcf_config_m1.h"), encoding="utf-8").read()
 app_txt = open(os.path.join(res.project_dir, "mcf", "mcf_app_config.h"), encoding="utf-8").read()
 check("generated project: HFI start compiled in and enabled for motor 1", "MCF_HFI_BUILD           1u" in app_txt and "#define MCF_HFI_ENABLE          1.0f" in cfg_txt)
 win.h_enable.setChecked(False); drain(0.2)
 macros, table = win._export_macros()
-res = g.fw_export.export_project(tmp, "hfi_gui_test2", macros, rows=table, overwrite=True, generate_makefiles=False, log=lambda s: None)
+res = g.fw_export.export_project(tmp, "hfi_gui_test2", macros, rows=table, overwrite=True, log=lambda s: None)
 app_txt = open(os.path.join(res.project_dir, "mcf", "mcf_app_config.h"), encoding="utf-8").read()
 check("generated project without the checkbox: HFI not compiled in", "MCF_HFI_BUILD           0u" in app_txt)
 import shutil

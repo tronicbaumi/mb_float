@@ -63,7 +63,7 @@ status = win.x_status.text().replace("<br>", " | ")
 print("generate + build + program: %.1f s | %s" % (time.time() - t0, status))
 win.grab().save(os.path.join(OUT, "gui_hw_export_boot.png"))
 results["generate + build + program"] = "programmed and running" in status
-hexp = os.path.join(tmp, "bl_oneclick.X", "dist", "default", "production", "bl_oneclick.X.production.hex")
+hexp = os.path.join(tmp, "bl_oneclick.X", "out", "bl_oneclick", "bl_oneclick.hex")
 
 # 2. the generated firmware runs
 img, info = boot_image.load_image(hexp)

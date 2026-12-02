@@ -1,7 +1,7 @@
 import sys, os, time, math
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 from pi_tuner_core import *
-ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "dist", "default", "production", "mb_float.X.production.elf"))
+ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
 be = HardwareBackend("COM22", ELF); be.connect()
 rpm = float(sys.argv[1]); factor = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 if len(sys.argv) > 4: be.write(FW.KP_D, float(sys.argv[3])); be.write(FW.KP_Q, float(sys.argv[3])); be.write(FW.KI_D, float(sys.argv[4])); be.write(FW.KI_Q, float(sys.argv[4]))

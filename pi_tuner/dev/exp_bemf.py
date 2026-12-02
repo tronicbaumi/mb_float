@@ -3,7 +3,7 @@ import sys, os, time, math
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 import numpy as np
 from pi_tuner_core import *
-ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "dist", "default", "production", "mb_float.X.production.elf"))
+ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
 lim = SafetyLimits(); lim.write[FW.OVR_OMEGA] = (-4000, 4000)
 be = HardwareBackend("COM22", ELF, limits=lim); be.connect()
 t = Tuner(be, MotorParams(rated_voltage=13.8, rated_current=8, rated_speed_rpm=6000, pole_pairs=7), lim, log=print)

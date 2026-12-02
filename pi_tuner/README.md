@@ -45,8 +45,8 @@ The tuned values are written to the controller RAM and can be transferred into t
 
 ## 1. Quick start
 
-1. Program the board with the harness firmware `mb_float.X/dist/default/production/mb_float.X.production.hex`
-   (MPLAB X / IPE, onboard PKoB4). Power the board with 24 V, shaft free, no load.
+1. Program the board with the boot loader and the harness firmware `mb_float.X/out/mb_float/mb_float.hex` (GUI tab
+   *Boot loader* -> *Program boot loader + application*, onboard PKoB4, MPLAB X IPE's `ipecmd`). Power the board with 24 V, shaft free, no load.
 2. Start **`pi_tuner/pi_tuner_gui.exe`** (no Python needed) - or `python pi_tuner_gui.py`.
 3. Port `COM3` (the PKoB4 virtual COM port) and the ELF (last tab, *Files*) are preset; leave *Simulation* unchecked and press **Connect**.
    The status line turns green: `state STOPPED   Vdc 24.0 V`.
@@ -62,9 +62,9 @@ No hardware at hand? Tick **Simulation (no hardware)** (or start with `--sim`) a
 ### Installer (recommended for users)
 
 `installer/output/PI_Tuner_Setup.exe` (built with `python installer/build_installer.py`, needs `pi_tuner_gui.exe` from `build_exe.ps1`
-and MPLAB X for the firmware) is a self-extracting setup (Windows IExpress). It installs for the current user - no administrator rights - into
+and XC-DSC for the firmware) is a self-extracting setup (Windows IExpress). It installs for the current user - no administrator rights - into
 `%LOCALAPPDATA%\Programs\PI Tuner` (or a folder you choose; `PI_Tuner_Setup.exe /Q` installs silently): the GUI, this guide and the
-algorithm documentation, the harness firmware (`mb_float.X` source project **and** the built `dist\default\production\*.hex / *.elf`)
+algorithm documentation, the harness firmware (`mb_float.X` source project **and** the built `out\mb_float\*.hex / *.elf / *.bin`)
 and the motor files, with Start menu and desktop shortcuts and an entry in *Apps & features* (uninstaller keeps your reports,
 settings and generated projects if you ask it to). The folder layout is the one of the repository, which the tool relies on.
 
@@ -73,7 +73,7 @@ settings and generated projects if you ask it to). The folder layout is the one 
 `pi_tuner/pi_tuner_gui.exe` is a single Windows executable that contains Python and all libraries.
 
 * Keep it **inside the `pi_tuner` folder** of this repository: it finds the firmware ELF
-  (`../mb_float.X/dist/default/production/mb_float.X.production.elf`), `mcf_config.h`, its settings file and the
+  (`../mb_float.X/out/mb_float/mb_float.elf`), `mcf_config.h`, its settings file and the
   backup folder relative to its own location. Elsewhere it still runs, but you have to choose the ELF and
   `mcf_config.h` paths by hand.
 * The first start takes a few seconds (the exe unpacks itself to a temporary folder).
@@ -93,7 +93,10 @@ python pi_tuner_gui.py --sim           # simulator
 
 * **Firmware**: the harness build of `mb_float.X` (contains the test harness `mcf.test.*` and the run-time
   estimator parameters `mcf.estPar.*`). The GUI checks this at connect and refuses firmware that does not match the ELF.
-* **MPLAB X** (only for building the generated project and the boot loader, and for programming the boot loader with the PKoB4).
+* **XC-DSC v4.00 + dsPIC33AK-MC_DFP 1.6.272** for building the firmware projects (they are MPLAB VS Code projects,
+  `<project>.X/.vscode/<name>.mplab.json`: VS Code with the MPLAB extensions builds them, the GUI builds them without VS Code with
+  `mplab_project.py`; the DFP is searched in `~/.mchp_packs` of VS Code and in the MPLAB X `packs` folders), and **MPLAB X IPE**
+  (`ipecmd`) only for programming the boot loader with the PKoB4.
 * **Boot loader** (`bootloader.X`) on the board for firmware updates, see section 10b.
 
 ## 3. Connecting to the board
@@ -366,6 +369,38 @@ agrees with it within 35 % for 20 ms: the injection stops and the state goes STA
 If the pulses fail (no saliency, polarity not detectable, pulse current limit) the **I-f startup is used instead** (`mcf.motor[k].hfi.fallbacks` counts it); loss of the HFI observer while running on it is the fault `MCF_FLT_HFI`
 (0x0080). Monitor and tuning variables: `mcf.motor[k].hfi.*` (`state`, `error`, `theta`, `rpm`, `thetaDet`, `enable`, `injMode`, `vh`, `fh`, `pllBw`).
 
+**Hall sensors (generated firmware).** Rotor position tab -> *Selection* -> **Hall sensors**, after a calibration on the *Hall sensors* tab
+(*Calibrate the Hall sectors*; the sector table, the input bits, the inversion mask, the offset and *interpolate* are saved in the settings).
+The export tab then lists `MCF_HALL_*` (enable, table `SEQ0..5` / `EDGE0..5` [rad el], bits, inversion, offset, interpolation) and the
+generated project commutates on the Hall angle (compiled in only when a motor has `MCF_HALL_ENABLE = 1`). **No speed ramp-up:** a start goes
+STOPPED -> RUNNING directly, the speed loop runs on the Hall speed from 0 rpm (no I-f startup, no minimum speed before closed loop; the
+speed reference still follows the configured acceleration). Angle: sector centre at standstill, sector boundary at each transition,
+boundary + speed x time in between (`hall.interp`); speed = angle / time of the last sectors within 10 ms. Test variables
+`mcf.motor[k].hall.*`, updated in every control cycle (also stopped, also as a monitor next to the sensorless estimator): Hall signals
+`a`, `b`, `c`, `code`, `sector`, `port`, `edges`, `seqErrors`, `valid`, `error`; angles `thetaStep` (no interpolation), `theta`
+(interpolated, used), `errEst` (estimator minus Hall angle); `omega`, `rpm`, `period`. `hall.simRpm` (only while stopped) replaces the
+lines by a virtual rotor (`simTheta`, `errSim`): on the board the tracking measured the speed within 0.1 % from 60 to 3000 rpm
+(drone motor, 7 pole pairs) with an interpolation error of 0.2 deg at 60 rpm and at most one control cycle (6.3 deg el) at 3000 rpm.
+Faults `MCF_FLT_HALL` (0x0100): code 000 / 111, skipped sector, no table, or no transition for 0.5 s at half the current limit or more.
+**Unconnected Hall inputs can float to a valid code** (seen on the dsPIC33AK512MC510 DIM: `010`): check `hall.code` while turning the shaft
+by hand before the first start.
+
+**Encoder (generated firmware).** Rotor position tab -> *Selection* -> **Encoder (QEI)**, after a calibration on the encoder tab (it
+gives the counting direction; lines, A/B swap, offset, speed window / filter and the calibration current are taken from that tab and
+saved in the settings). The export tab then lists `MCF_QEI_*` and the generated project commutates on the encoder angle
+`dir * (pos - zero) / cpr * 2 pi * pole pairs + offset` (compiled in only when a motor has `MCF_QEI_ENABLE = 1`). **No forced
+start-up:** no I-f startup, no minimum speed - the speed loop runs on the encoder speed from 0 rpm. An incremental encoder does not
+know the angle at power-up, so the **first start after power-up** aligns the rotor once with a d current (`MCF_QEI_ALIGN_I`) at
+90 deg el and then 0 deg el, 0.3 s each (the rotor moves at most half an electrical revolution, no ramp): the count at 0 deg is the
+electrical zero, and the second step must move the rotor by about cpr / (4 pole pairs) counts in the calibrated direction - otherwise
+`MCF_FLT_QEI` (0x0200, `qei.error` = no movement / wrong direction / ratio) before any closed loop. All later starts go STOPPED ->
+RUNNING directly (the decoder keeps counting while stopped). Test variables `mcf.motor[k].qei.*` (every control cycle, also while
+stopped): `pos`, `zero`, `zeroOk`, `state`, `active`, `error`, `alignMove`, `ratio`, `theta`, `omega`, `rpm`, `posDeg` (multi-turn),
+`errEst` (estimator minus encoder angle); `realign` = 1 forgets the zero. `qei.simRpm` (only while stopped) replaces the decoder by a
+virtual encoder (`simTheta`, `errSim`): on the board the speed was exact from 30 to 3000 rpm in both directions and the angle within
+one count; without an encoder the decoder stays at 0 counts (the alignment check then refuses the start). No count for 0.5 s at half
+the current limit or more while running: `MCF_FLT_QEI` (`error` 6), the next start aligns again.
+
 Notes: with a **free, light rotor** a torque of several amperes accelerates it to the speed limit within milliseconds - for a
 high-torque test clamp or load the shaft (or use the speed mode). The sine mode has a lower PLL bandwidth than the square wave and
 needs a gentler slew (set by *Suggest settings*); use the square wave when the rotor accelerates fast. HFI is a standstill / low-speed method:
@@ -429,12 +464,13 @@ limit; the firmware has no field weakening, the motor simply stops accelerating 
 in the session (the startup and estimator thresholds would then be the ones of the source project's `mcf_config.h`, made for the
 ACT57 motor: run the identification or the turnkey tuning first - both provide the setup).
 
-**Generate MPLAB X project** creates `<output directory>\<name>.X`: a standalone project for dsPIC33AK128MC106 / MCLV-48V-300W with
+**Generate project** creates `<output directory>\<name>.X`: a standalone MPLAB VS Code project (`.vscode/<name>.mplab.json`) for dsPIC33AK128MC106 / MCLV-48V-300W with
 X2Cscope and **without** the test harness. Compared with `mb_float.X` the production firmware has no harness code or test states,
 the estimator parameters are compile-time constants (no divide in the ISR), sin/cos is a polynomial, and the project is compiled
 with -O2 (selectable: -O3, -Os, -O1). The PI gains stay writable over X2Cscope. Unused MCAF sources are left out. The source
 project (`mb_float.X`, taken from the `mcf_config.h` path) is not modified; all other settings (ADC scaling, startup, protection
-thresholds) are taken over from its `mcf_config.h` - review them for another motor. *Build generated project* runs MPLAB X's make.
+thresholds) are taken over from its `mcf_config.h` - review them for another motor. *Build generated project* runs the headless build (`mplab_project.py`: XC-DSC with the
+options of the project file, production build, output `out/<name>/<name>.elf / .hex / .bin`); VS Code builds the same project.
 
 **Multi-motor structure** (up to 4 motors per core). The generated code is organised per motor, so further motors can be added
 without touching the control code:
@@ -472,7 +508,7 @@ Both firmware projects (the harness `mb_float.X` and the projects generated on t
 (`../bootloader.X`, Microchip's MDFU boot loader, see its README): the firmware is replaced **over the same USB serial port that X2Cscope
 uses**, without a programmer.
 
-**One-time installation** (needs the PKoB4 programmer, MPLAB X): tab *Boot loader* -> *Build boot loader* (or use the prebuilt hex of the
+**One-time installation** (needs the PKoB4 programmer, MPLAB X IPE): tab *Boot loader* -> *Build boot loader* (or use the prebuilt hex of the
 installation), select the application image, *Program boot loader + application*. This erases the chip and programs the boot loader
 together with the application as one hex. *Do not* program an application hex with a programmer on its own (it would replace the
 boot loader's reset vector); `dev/flash.sh` and `hw_hfi_export.py` already do it the right way.
@@ -591,7 +627,8 @@ the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of
 | `boot_image.py`, `boot_update.py`, `boot_compat.py`, `boot_tab.py` | boot loader support: update image (CRC-32Q) from the application hex, MDFU transfer / boot request (running firmware identified by its code CRC) / programmer, compatibility check of a project, the *Boot loader* tab |
 | `x2c_tab.py` | the *pyX2Cscope* tab: variable browser, watch (read / write / trend), scope (trigger, cursors, export) for any firmware variable |
 | `mchp_license.py` | the standard Microchip source code disclaimer: `python mchp_license.py` lists MCU sources (`mb_float.X`, `bootloader.X`, `generated/`, `hardware/devices`, `fw_template`, `baseline_fixedpoint`) without a Microchip license header, `--fix [dir]` inserts it; the export and `hardware/tools/make_adc512.py` add it to the files they write |
-| `prune_project.py` | reduces an MPLAB X project to the compiled sources and the headers they include |
+| `prune_project.py` | reduces a firmware project to the compiled sources and the headers they include |
+| `mplab_project.py` | the MPLAB VS Code projects (`.vscode/<name>.mplab.json`): device, file set, outputs, and the headless production build with XC-DSC (`python mplab_project.py <project.X> ...`, `--debug`, `--clean`, `--print` shows the command lines) |
 | `docs/ALGORITHMS.md`, `docs/make_algorithm_figures.py` | algorithm documentation and the script that draws its figures from simulator and board data |
 | `installer/` | `build_installer.py` (setup exe with IExpress), `install.ps1`, `uninstall.ps1` |
 | `motor_xml.py` | reading and writing motorBench motor files (`<pmsm>` format 2.15) |
@@ -602,8 +639,12 @@ the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of
 
 ```
 python test_core_sim.py                          # current-loop algorithm against the simulator
-python test_hardware.py [--build]               # board files, checks, device switch AK128 <-> AK512 of copies of mb_float.X / bootloader.X (with MPLAB X builds)
+python test_hardware.py [--build]               # board files, checks, device switch AK128 <-> AK512 of copies of mb_float.X / bootloader.X (with headless builds)
 python test_gui_hardware.py                      # Hardware tab: board list, custom files, apply to copies, export guard
+python test_hall_export.py                       # Hall commutation in the generated firmware: table checks, export, build, X2Cscope variables
+python test_gui_hall_export_sim.py               # rotor position 'Hall sensors' -> export rows, refusal without calibration, settings
+python test_qei_export.py                        # encoder commutation in the generated firmware: checks, export, build, X2Cscope variables
+python test_gui_qei_export_sim.py                # rotor position 'Encoder (QEI)' -> export rows, refusal without calibration, settings
 python test_speed_sim.py / test_gui_speed_sim.py # speed loop
 python test_est_sim.py / test_gui_est_sim.py     # estimator tab
 python test_cog_sim.py / test_gui_cog_sim.py     # cogging identification, A/B comparison, live switch
@@ -858,7 +899,7 @@ Tools for the PLL back-EMF estimator (`mcf.est.*`, parameters `mcf.estPar.*`).
 
 ## Writing the parameters into a firmware project
 
-The GUI no longer writes into `mb_float.X`. The values go into a separate generated project (last tab, *Generate MPLAB X project*);
+The GUI no longer writes into `mb_float.X`. The values go into a separate generated project (last tab, *Generate project*);
 `fw_source.py` can still be used from scripts to edit an `mcf_config.h`. The firmware reads the macros at start-up
 (`MCF_KP_ID/KI_ID/KP_IQ/KI_IQ`, `MCF_KP_W/KI_W`, `MCF_RS`, `MCF_L0`, `MCF_KE_MECH`, `MCF_PLL_KFILT_ESDQ/VEL`).
 

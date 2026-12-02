@@ -44,7 +44,7 @@ New-Link (Join-Path $menu "$name.lnk") $exe "" (Join-Path $Dir "pi_tuner") "Moto
 New-Link (Join-Path $menu "$name (simulator).lnk") $exe "--sim" (Join-Path $Dir "pi_tuner") "PI Tuner with the built-in motor simulator"
 New-Link (Join-Path $menu "Algorithm documentation.lnk") (Join-Path $Dir "pi_tuner\docs\ALGORITHMS.md") "" (Join-Path $Dir "pi_tuner\docs") "How the parameters are measured and tuned"
 New-Link (Join-Path $menu "User guide.lnk") (Join-Path $Dir "pi_tuner\README.md") "" (Join-Path $Dir "pi_tuner") "User guide"
-New-Link (Join-Path $menu "Firmware (hex, ELF, MPLAB X project).lnk") (Join-Path $Dir "mb_float.X") "" $Dir "Harness firmware to program into the board"
+New-Link (Join-Path $menu "Firmware (hex, ELF, MPLAB VS Code project).lnk") (Join-Path $Dir "mb_float.X") "" $Dir "Harness firmware to program into the board"
 New-Link (Join-Path $menu "Uninstall $name.lnk") "powershell.exe" "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Dir 'uninstall.ps1')`"" $Dir "Remove $name"
 New-Link (Join-Path ([Environment]::GetFolderPath("Desktop")) "$name.lnk") $exe "" (Join-Path $Dir "pi_tuner") "Motor identification and controller tuning"
 

@@ -41,24 +41,25 @@ executable region is transferred); it keeps a unified programming consistent.
 
 The boot loader is programmed once with a programmer, together with an application:
 
-* GUI: tab **Boot loader** -> *Build boot loader*, select the application, *Program boot loader + application* (MPLAB X `ipecmd`, PKoB4;
+* GUI: tab **Boot loader** -> *Build boot loader*, select the application, *Program boot loader + application* (MPLAB X IPE `ipecmd`, PKoB4;
   the chip is erased), or
-* `python pi_tuner/boot_update.py program mb_float.X/dist/default/production/mb_float.X.production.hex`
+* `python pi_tuner/boot_update.py program mb_float.X/out/mb_float/mb_float.hex`
 
 **Never program an application hex alone with a programmer**: it contains the application's reset vector for 0x800000 and would replace the
 boot loader's. The tools build the unified hex (boot loader + application image) for you.
 
-Recovery: programming only `bootloader.X.production.hex` leaves a board without application; it stays in the boot loader (LED1 on)
+Recovery: programming only `out/bootloader/bootloader.hex` leaves a board without application; it stays in the boot loader (LED1 on)
 and accepts an image (`boot_update.py update <image> --port COM3 --no-request`, or the GUI with the request box unticked).
 
-Debugging with MPLAB X was not tried with this setup: debug builds do not create the update image (the post build step skips them),
+Debugging (MPLAB X before, VS Code now) was not tried with this setup: debug builds do not create the update image (the post build step skips them),
 and the application only runs behind the boot loader (flash protection regions, IVT at 0x806080). Production builds are what the GUI
 and `pymdfu` use.
 
 ## Update
 
-1. Build the application in MPLAB X (production configuration): the post build step `mdfu/postBuild.bat` (hexmate, CRC-32Q) writes
-   `<project>.X.production.bin`. The GUI can also use the `.hex` (`pi_tuner/boot_image.py` computes the same image byte for byte).
+1. Build the application in production mode (VS Code: production build; or `python pi_tuner/mplab_project.py <project.X>`): the post
+   build step `mdfu/postBuild.bat` (hexmate, CRC-32Q; in the headless build `pi_tuner/boot_image.py`) writes `out/<name>/<name>.bin`.
+   The GUI can also use the `.hex` (`pi_tuner/boot_image.py` computes the same image byte for byte).
 2. GUI tab **Boot loader** -> *Update firmware*, or
    `python pi_tuner/boot_update.py update <app.hex|.bin> --port COM3 --elf <app.elf>`, or
    `pymdfu update --tool serial --image <app>.bin --port COM3 --baudrate 460800` (after the board is in the boot loader).
@@ -69,9 +70,9 @@ A motor that runs ignores the request (`mcf.sys.bootRequest` is cleared again).
 
 ## Build
 
-MPLAB X v6.35, XC-DSC v4.00, dsPIC33AK-MC_DFP 1.6.272: open `bootloader.X`, or
-`python -c "import boot_update; print(boot_update.build_bootloader()[0])"` in `pi_tuner` (also the *Build boot loader* button).
-The result is `dist/default/production/bootloader.X.production.hex` (about 11 kB of the 24 kB region).
+MPLAB VS Code project `.vscode/bootloader.mplab.json` (XC-DSC v4.00, dsPIC33AK-MC_DFP 1.6.272): open the folder `bootloader.X` in
+VS Code, or `python pi_tuner/mplab_project.py bootloader.X` (headless production build, also the *Build boot loader* button).
+The result is `out/bootloader/bootloader.hex` (about 11 kB of the 24 kB region).
 
 ## Changing the memory map
 

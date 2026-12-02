@@ -1101,7 +1101,7 @@ static void HallStep(void)
                 const float edgeAng = (d == 1u) ? hallEdge[i] : hallEdge[il];
                 if ((hallCnt > 0u) && (hallCnt < (uint32_t)(2.0f / ts)))
                 {
-                    const float w = dir * hallSpan[il] / ((float)hallCnt * ts);
+                    const float w = dir * hallSpan[il] / ((float)(hallCnt + 1u) * ts);   /* + 1: the cycle of this transition */
                     hallOmegaF += MCF_HALL_K_OMEGA * (w - hallOmegaF);
                 }
                 h->theta = wrapPi(edgeAng + h->offset);

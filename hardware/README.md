@@ -41,13 +41,13 @@ themselves, with the same paths as in the project. Applying a board does the fol
 
 1. Copies these files into the project.
 2. Replaces the linker script.
-3. Sets the device and the linker script in `nbproject/configurations.xml`.
+3. Sets the device (and an explicitly listed linker script) in the MPLAB VS Code project file `.vscode/<name>.mplab.json`.
+   VS Code regenerates its CMake files from the changed project file on the next build.
 4. Writes the board values.
 5. Records the board in `hardware.json` in the project root.
-6. Regenerates the makefiles with MPLAB X's prjMakefilesGenerator.
-7. Deletes the object files (`build/`), so the next build compiles everything.
+6. Deletes the object files (`_build/`), so the next build compiles everything.
 
-   MPLAB's make does not recompile unchanged shared sources when only the device changes. Objects compiled against the other device's header (interrupt-flag bit positions) would then be linked. That made the first dsPIC33AK512MC510 boot loader build silent on the UART. The export does the same when it overwrites a project.
+   The copied device files keep their old time stamps, so an incremental build would not recompile the shared sources. Objects compiled against the other device's header (interrupt-flag bit positions) would then be linked. That made the first dsPIC33AK512MC510 boot loader build (then still with MPLAB X's make) silent on the UART. The export does the same when it overwrites a project.
 
 Switching back restores every file (`pi_tuner/test_hardware.py --build`). The generated projects copy the device
 files from mb_float.X, so they always follow the hardware of the self-commissioning project. The export tab refuses

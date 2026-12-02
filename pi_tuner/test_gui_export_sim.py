@@ -1,5 +1,5 @@
-"""Headless GUI test: 'Parameters / firmware export' tab -> standalone MPLAB X project in a temporary directory
-(+ real XC-DSC build of it when MPLAB X is installed). The harness project is not touched."""
+"""Headless GUI test: 'Parameters / firmware export' tab -> standalone MPLAB VS Code project in a temporary directory
+(+ real XC-DSC build of it when XC-DSC is installed). The harness project is not touched."""
 import os, re, shutil, sys, tempfile, time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 from types import SimpleNamespace
@@ -71,11 +71,16 @@ for k, v in chk.items():
     if not good:
         print("  MISMATCH", k, got, v)
 ok &= not os.path.exists(os.path.join(proj, "mcf", "mcf_test.c")) and not os.path.exists(os.path.join(proj, "mcf", "mcf_test.h"))
-conf = open(os.path.join(proj, "nbproject", "configurations.xml"), encoding="utf-8").read()
-ok &= "mcf_test" not in conf and "mb_float" not in conf and 'key="optimization-level" value="2"' in conf
+import mplab_project  # noqa: E402
+conf = open(os.path.join(proj, ".vscode", "foc_gui_test.mplab.json"), encoding="utf-8").read()
+pfiles = mplab_project.files(proj)
+ok &= ("mcf_test" not in conf and "mb_float" not in conf and not any("mcf_test" in f for f in pfiles)
+       and mplab_project.toolchain_properties(mplab_project.load(proj))["compiler.optimization-level"] == "2"
+       and mplab_project.image_path(proj, ".hex") == os.path.join(proj, "out", "foc_gui_test", "foc_gui_test.hex")
+       and not os.path.exists(os.path.join(proj, "nbproject")) and not os.path.exists(os.path.join(proj, "Makefile")))
 body = "".join(open(os.path.join(proj, "mcf", f)).read() for f in os.listdir(os.path.join(proj, "mcf")) if f.endswith((".c", ".h")))
 ok &= "MCF_NUM_MOTORS          1u" in open(os.path.join(proj, "mcf", "mcf_app_config.h")).read()
-ok &= not os.path.exists(os.path.join(proj, "mcf", "mcf_hw_m2.c")) and "mcf/mcf_cfg_m1.c" in conf and "mcf/mcf_motor.c" in conf
+ok &= not os.path.exists(os.path.join(proj, "mcf", "mcf_hw_m2.c")) and "mcf/mcf_cfg_m1.c" in pfiles and "mcf/mcf_motor.c" in pfiles
 ok &= not re.search(r"MCF_TEST|mcf_test|systest|MCF_Test|\.test\.|timestamps\[|estPar\.", body)
 ok &= os.path.exists(os.path.join(proj, "mcc_generated_files", "motorBench", "library", "x2cscope", "libx2cscope-dspic-elf.a"))
 ok &= os.path.exists(os.path.join(proj, "README.md")) and os.path.exists(os.path.join(proj, "parameters.json"))
@@ -97,12 +102,12 @@ win.x_name.setText("1bad"); win.do_export(); drain(0.3)
 win.x_name.setText("foc_gui_test"); win.do_export(); wait_for(win.x_flash_btn)
 ok &= "project written" in win.x_status.text()
 
-if fx.find_make() and fx.find_prj_makefiles_generator():
+if mplab_project.find_compiler():
     win.do_build_export(); wait_for(win.x_flash_btn, 600)
     print(win.x_status.text().replace("<br>", " | "))
-    ok &= "build OK" in win.x_status.text() and os.path.exists(os.path.join(proj, "dist", "default", "production", "foc_gui_test.X.production.hex"))
+    ok &= "build OK" in win.x_status.text() and os.path.exists(os.path.join(proj, "out", "foc_gui_test", "foc_gui_test.hex"))
 else:
-    print("MPLAB X not found: build step skipped")
+    print("XC-DSC not found: build step skipped")
 # ---- multi-motor: motor 2 from a saved parameter set (another motor), motor 3 = copy of motor 1
 set_path = os.path.join(tmp, "set_m2.json")
 macros, table = win._export_macros()
@@ -124,10 +129,11 @@ pj = json.load(open(os.path.join(pm, "parameters.json")))
 ok &= [m["name"] for m in pj["motors"]] == ["motor 1", "drone 3110", "motor 3 (copy of motor 1)"]
 ok &= len(fx.load_parameter_set(os.path.join(pm, "parameters.json"))) == 3
 print("multi-motor project OK so far:", ok)
-if fx.find_make() and fx.find_prj_makefiles_generator():
+if mplab_project.find_compiler():
     win.do_build_export(); wait_for(win.x_flash_btn, 600)
     print(win.x_status.text().replace("<br>", " | ")[:300])
-    ok &= "build OK" in win.x_status.text() and os.path.exists(os.path.join(pm, "dist", "default", "production", "foc_gui_multi.X.production.hex"))
+    ok &= "build OK" in win.x_status.text() and os.path.exists(os.path.join(pm, "out", "foc_gui_multi", "foc_gui_multi.hex"))
+    ok &= all(f in mplab_project.files(pm) for f in ("mcf/mcf_hw_m2.c", "mcf/mcf_hw_m3.c", "mcf/mcf_cfg_m3.c"))
 # ---- values changed by hand in the table (motor 1 only)
 win.x_nmot.setValue(1); win.tabs.setCurrentIndex(i_exp); drain(0.3)
 

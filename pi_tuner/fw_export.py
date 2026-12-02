@@ -1,5 +1,5 @@
 """
-fw_export.py -- generate a standalone, size/speed optimised MPLAB X project (MCLV-48V-300W with the dsPIC33AK128MC106 or
+fw_export.py -- generate a standalone, size/speed optimised MPLAB VS Code project (MCLV-48V-300W with the dsPIC33AK128MC106 or
 dsPIC33AK512MC510 DIM: the device and the board values of the source project, see hardware.py)
 for sensorless FOC with X2Cscope from the identified / tuned parameters.
 
@@ -14,9 +14,10 @@ What the generated project contains
       mcf_hw_m1.c        motor 1 bound to the MCLV-48V-300W (own ADC interrupt); mcf_hw_mK.c (K > 1): skeletons
       mcf_app.c/.h       start-up, main loop, 1 ms tick, board user interface; mcf_app_config.h: MCF_NUM_MOTORS
   * boot loader support: the linker script of the device (p33AK128MC106.gld / p33AK512MC510.gld) + mdfu/ (executable region 0x806000, header, boot entry request, post build step that
-    writes <name>.X.production.bin for bootloader.X / the GUI)
-  * nbproject         : configurations.xml (compiler optimisation raised, test harness file removed) + project.xml
-    The makefiles are regenerated with MPLAB X's prjMakefilesGenerator when it is installed; MPLAB X does the same on open.
+    writes out/<name>/<name>.bin for bootloader.X / the GUI)
+  * .vscode/<name>.mplab.json : the project description of the source project (MPLAB Extensions for VS Code) with the
+    application files of the multi-motor structure, the compiler optimisation raised and the output out/<name>/<name>.elf.
+    VS Code builds it with CMake; build_project() builds it without VS Code (mplab_project.py, XC-DSC).
 
 Nothing is changed in the source project.
 """
@@ -28,15 +29,15 @@ import json
 import math
 import os
 import re
+import copy
 import shutil
-import subprocess
 import sys
-import uuid
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import fw_source
 import mchp_license
+import mplab_project
 
 HERE = fw_source.HERE
 TEMPLATE_DIR = os.path.join(HERE, "fw_template")
@@ -52,7 +53,7 @@ class ExportResult:
     bin_path: str = ""            # MDFU update image for the boot loader (written by the post build step)
     files: int = 0
     pruned: int = 0
-    makefiles_generated: bool = False
+    project_file: str = ""        # .vscode/<name>.mplab.json
     notes: List[str] = field(default_factory=list)
     motors: int = 1
 
@@ -70,6 +71,79 @@ def hw_comparator_dac(amps: float, i_fullscale: float = I_FULLSCALE_A) -> Tuple[
     lo = int(round(2047.5 - amps * counts_per_a))
     hi, lo = min(hi, 4095), max(lo, 0)
     return hi, lo, (hi << 16) | lo
+
+
+HALL_KEYS = (["MCF_HALL_ENABLE", "MCF_HALL_INTERP", "MCF_HALL_OFFSET", "MCF_HALL_BIT_A", "MCF_HALL_BIT_B", "MCF_HALL_BIT_C",
+              "MCF_HALL_INVERT"] + [f"MCF_HALL_SEQ{k}" for k in range(6)] + [f"MCF_HALL_EDGE{k}" for k in range(6)])
+
+
+def hall_table_ok(seq: Sequence[float], edge: Sequence[float]) -> Tuple[bool, str]:
+    """the firmware's check of a Hall sector table (mcf_motor.c HallBuildTables): codes a permutation of 1 ... 6, sector
+    widths 0.4 ... 1.9 rad (23 ... 109 deg)"""
+    codes = [int(round(v)) for v in seq]
+    if sorted(codes) != [1, 2, 3, 4, 5, 6]:
+        return False, f"the six sector codes {codes} are not a permutation of 1 ... 6"
+    for k in range(6):
+        w = (edge[(k + 1) % 6] - edge[k]) % (2 * math.pi)
+        if not (0.4 <= w <= 1.9):
+            return False, f"sector {k} is {math.degrees(w):.0f} deg wide (23 ... 109 deg expected)"
+    return True, ""
+
+
+def check_hall(updates: Dict[str, float]) -> List[str]:
+    """Hall-sensor commutation (MCF_HALL_ENABLE = 1): complete, consistent table; raises on nonsense, returns warnings"""
+    missing = [k for k in HALL_KEYS if k not in updates]
+    if missing:
+        raise ValueError("Hall sensors selected, but " + ", ".join(missing) + " missing (calibrate on the Hall tab first)")
+    if updates.get("MCF_HFI_ENABLE", 0.0) > 0.5:
+        raise ValueError("Hall sensors and the HFI start exclude each other (rotor position selection)")
+    ok, why = hall_table_ok([updates[f"MCF_HALL_SEQ{k}"] for k in range(6)], [updates[f"MCF_HALL_EDGE{k}"] for k in range(6)])
+    if not ok:
+        raise ValueError("Hall sector table: " + why + " - repeat the calibration on the Hall tab")
+    for k in ("MCF_HALL_BIT_A", "MCF_HALL_BIT_B", "MCF_HALL_BIT_C"):
+        if not (0 <= updates[k] <= 15 and abs(updates[k] - round(updates[k])) < 1e-9):
+            raise ValueError(f"{k} = {updates[k]} is not a port bit 0 ... 15")
+    if len({int(updates[k]) for k in ("MCF_HALL_BIT_A", "MCF_HALL_BIT_B", "MCF_HALL_BIT_C")}) != 3:
+        raise ValueError("the three Hall inputs must be three different port bits")
+    if not (0 <= updates["MCF_HALL_INVERT"] <= 7):
+        raise ValueError("MCF_HALL_INVERT is a 3-bit mask 0 ... 7")
+    warn = []
+    if abs(updates["MCF_HALL_OFFSET"]) > math.radians(45):
+        warn.append(f"Hall angle offset {math.degrees(updates['MCF_HALL_OFFSET']):.0f} deg is large - check the calibration")
+    return warn
+
+
+QEI_KEYS = ["MCF_QEI_ENABLE", "MCF_QEI_CPR", "MCF_QEI_DIR", "MCF_QEI_SWAP_AB", "MCF_QEI_OFFSET", "MCF_QEI_SPEED_CYCLES",
+            "MCF_QEI_SPEED_FILT", "MCF_QEI_ALIGN_I", "MCF_QEI_ALIGN_TIME"]
+
+
+def check_qei(updates: Dict[str, float]) -> List[str]:
+    """encoder commutation (MCF_QEI_ENABLE = 1): complete and plausible settings; raises on nonsense, returns warnings"""
+    missing = [k for k in QEI_KEYS if k not in updates]
+    if missing:
+        raise ValueError("encoder selected, but " + ", ".join(missing) + " missing (calibrate on the encoder tab first)")
+    cpr = updates["MCF_QEI_CPR"]
+    if not (4 <= cpr <= 65535 and abs(cpr - round(cpr)) < 1e-9):
+        raise ValueError(f"MCF_QEI_CPR = {cpr}: counts per revolution 4 ... 65535 (4 x lines)")
+    if updates["MCF_QEI_DIR"] not in (1.0, -1.0):
+        raise ValueError("MCF_QEI_DIR must be +1 or -1 (calibration result)")
+    pp = updates.get("MCF_POLE_PAIRS", 1.0)
+    if cpr / pp < 24:
+        raise ValueError(f"{cpr:.0f} counts per revolution for {pp:.0f} pole pairs: fewer than 24 counts per electrical revolution")
+    if not (4 <= updates["MCF_QEI_SPEED_CYCLES"] <= 2000):
+        raise ValueError("MCF_QEI_SPEED_CYCLES: 4 ... 2000 control cycles")
+    if not (0.02 <= updates["MCF_QEI_SPEED_FILT"] <= 1.0):
+        raise ValueError("MCF_QEI_SPEED_FILT: 0.02 ... 1")
+    ia, ta = updates["MCF_QEI_ALIGN_I"], updates["MCF_QEI_ALIGN_TIME"]
+    if not (0.1 <= ia) or not (0.05 <= ta <= 3.0):
+        raise ValueError("alignment: current >= 0.1 A, 0.05 ... 3 s per step")
+    iq = updates.get("MCF_IQ_MAX")
+    if iq is not None and ia > iq:
+        raise ValueError(f"alignment current {ia:.1f} A above the current limit MCF_IQ_MAX {iq:.1f} A")
+    warn = []
+    if cpr / pp < 200:
+        warn.append(f"only {cpr / pp:.0f} counts per electrical revolution: coarse angle ({360 * pp / cpr:.1f} deg el per count)")
+    return warn
 
 
 def _patch_comparator(cmp3_c: str, amps: float, i_fullscale: float = I_FULLSCALE_A) -> str:
@@ -109,6 +183,9 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
     if smax is not None and ovs is not None and ovs <= smax:
         raise ValueError(f"the overspeed fault ({ovs:.0f} rpm) must be above the maximum speed ({smax:.0f} rpm)")
     warn: List[str] = []
+    sel = [k for k in ("MCF_HFI_ENABLE", "MCF_HALL_ENABLE", "MCF_QEI_ENABLE") if updates.get(k, 0.0) > 0.5]
+    if len(sel) > 1:
+        raise ValueError("HFI start, Hall sensors and encoder exclude each other (rotor position selection): " + ", ".join(sel))
     if updates.get("MCF_HFI_ENABLE", 0.0) > 0.5:
         ld, lq = updates.get("MCF_LD"), updates.get("MCF_LQ")
         if ld is None or lq is None or max(ld, lq) <= 0 or abs(lq - ld) / max(ld, lq) < 0.10 - 1e-9:
@@ -126,6 +203,10 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
         vh, f_h = updates.get("MCF_HFI_VH", 0.0), updates.get("MCF_HFI_FH", 0.0)
         if not (0.0 < vh <= 20.0) or not (100.0 <= f_h <= 8000.0):
             raise ValueError("HFI injection: amplitude 0 ... 20 V, sine frequency 100 ... 8000 Hz")
+    if updates.get("MCF_HALL_ENABLE", 0.0) > 0.5:
+        warn += check_hall(updates)
+    if updates.get("MCF_QEI_ENABLE", 0.0) > 0.5:
+        warn += check_qei(updates)
     pp = updates.get("MCF_POLE_PAIRS")
     if pp is not None and (abs(pp - round(pp)) > 1e-6 or pp < 1 or pp > 50):
         raise ValueError(f"pole pairs {pp} is not a plausible integer")
@@ -141,35 +222,20 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
     return warn
 
 
-def _referenced_items(conf_text: str) -> set:
-    return set(re.findall(r"<itemPath>([^<]+)</itemPath>", conf_text))
-
-
-def _edit_configurations(text: str, name: str, opt_level: str, n_motors: int = 1) -> str:
-    # test harness / MCC project files of the source project are not part of the new project
-    text = re.sub(r"[ \t]*<itemPath>mcf/mcf_test\.c</itemPath>\r?\n", "", text)
-    # application sources of the multi-motor structure instead of mcf.c / mcf_traps.c
+def project_description(src: dict, name: str, opt_level: str, n_motors: int = 1) -> dict:
+    """the .mplab.json of a generated project from the source project's: the application files of the multi-motor
+    structure instead of mb_float's mcf/ (no test harness), the optimisation level, the image out/<name>/<name>.elf"""
+    d = copy.deepcopy(src)
+    d.pop("importedFrom", None)
+    for c in d.get("configurations", []):
+        c["imagePath"] = f"./out/{name}/{name}.elf"
+        mplab_project.toolchain_properties(d, c["name"])["compiler.optimization-level"] = opt_level
     srcs, hdrs = project_sources(n_motors)
-    text = re.sub(r"[ \t]*<itemPath>mcf/mcf_traps\.c</itemPath>\r?\n", "", text)
-    text, n = re.subn(r"([ \t]*)<itemPath>mcf/mcf\.c</itemPath>(\r?\n)",
-                      lambda mo: "".join(f"{mo.group(1)}<itemPath>{f}</itemPath>{mo.group(2)}" for f in srcs), text, count=1)
-    if n != 1:
-        raise RuntimeError("configurations.xml: mcf/mcf.c item not found")
-    text = re.sub(r"[ \t]*<itemPath>mcf/mcf_test\.h</itemPath>\r?\n", "", text)
-    text = re.sub(r"[ \t]*<itemPath>mb_float\.mc3</itemPath>\r?\n", "", text)
-    text = re.sub(r"[ \t]*<itemPath>mcc_generated_files/motorBench/test_harness(?:_timestamps)?\.h</itemPath>\r?\n", "", text)
-    # header files of the application
-    hdr = ('      <logicalFolder name="mcf" displayName="mcf" projectFiles="true">\n'
-           + "".join(f"        <itemPath>{h}</itemPath>\n" for h in hdrs)
-           + '      </logicalFolder>\n')
-    text, n = re.subn(r'(\r?\n    </logicalFolder>\r?\n    <logicalFolder name="ExternalFiles")', "\n" + hdr.rstrip("\n") + r"\1", text, count=1)
-    if n != 1:
-        raise RuntimeError("configurations.xml: header folder anchor not found")
-    # optimisation
-    text, n = re.subn(r'(<property key="optimization-level" value=")[^"]*(")', r"\g<1>%s\g<2>" % opt_level, text)
-    if n != 1:
-        raise RuntimeError("configurations.xml: optimization-level not found")
-    return text.replace("mb_float", name)
+    fs = mplab_project.file_set(d)
+    keep = [f for f in fs.get("files", []) if not (isinstance(f, str) and (f.startswith("mcf/") or f == "Makefile"
+                                                                            or "test_harness" in f or f.endswith(".mc3")))]
+    fs["files"] = keep + srcs + hdrs
+    return d
 
 
 def _config_header(src_cfg: str, updates: Dict[str, float], summary: Sequence[Tuple[str, str, str, str]],
@@ -203,11 +269,12 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              "",
              "## Open, build, program",
              "",
-             f"1. MPLAB X: *File > Open Project* -> `{name}.X`  (XC-DSC v4.00, DFP dsPIC33AK-MC_DFP 1.6.272; the makefiles are regenerated on open).",
+             f"1. VS Code with the MPLAB extensions: *File > Open Folder* -> `{name}.X` (MPLAB VS Code project `.vscode/{name}.mplab.json`;",
+             "   XC-DSC v4.00, DFP dsPIC33AK-MC_DFP 1.6.272). Without VS Code: `python pi_tuner/mplab_project.py <path>/" + name + ".X` (what the PI tuner GUI runs).",
              f"2. Build (optimisation level -O{opt_level}; if your XC-DSC licence does not allow it, the compiler falls back to the highest allowed level).",
-             f"   The project is an *application for the boot loader* (`bootloader.X` of the repository, programmed once with a programmer): the build also writes the update image",
-             f"   `dist/default/production/{name}.X.production.bin` (post build step `mdfu/postBuild`). Load it into the board with the PI tuner GUI (tab *Boot loader*) or",
-             f"   `pymdfu update --tool serial --image {name}.X.production.bin --port COMx --baudrate 460800`. Do **not** program the application hex with a programmer",
+             f"   The project is an *application for the boot loader* (`bootloader.X` of the repository, programmed once with a programmer): a production build also",
+             f"   writes the update image `out/{name}/{name}.bin` (post build step `mdfu/postBuild`; debug builds skip it). Load it into the board with the PI tuner GUI (tab *Boot loader*) or",
+             f"   `pymdfu update --tool serial --image out/{name}/{name}.bin --port COMx --baudrate 460800`. Do **not** program the application hex with a programmer",
              "   (its reset vector at 0x800000 would replace the boot loader's), see *Boot loader* below.",
              "3. Run: button 1 enables/stops the selected motor, the potentiometer sets its speed and direction (centre = 0 rpm)"
              + (", button 2 selects the next motor (while the selected one is stopped)." if n > 1 else "."),
@@ -290,6 +357,34 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              "  If the pulses fail, the I-f startup is used (`mcf.motor[k].hfi.fallbacks` counts them). Monitor: `mcf.motor[k].hfi.*`",
              "  (`state`, `error`, `theta`, `rpm`, `thetaDet`, ...); `hfi.enable`, `hfi.injMode`, `hfi.vh`, `hfi.fh`, `hfi.pllBw` can be changed while stopped.",
              "  Loss of the HFI observer in the start phase is the fault `MCF_FLT_HFI` (0x0080).",
+             "* **Hall sensors** (compiled in when a motor has `MCF_HALL_ENABLE` = 1: rotor position selection *Hall sensors* in the",
+             "  PI tuner, with the sector table of its Hall tab calibration): commutation and speed loop on the Hall angle, **closed loop",
+             "  from standstill** - no I-f startup, no minimum speed to reach (STOPPED -> RUNNING directly). Angle = sector centre at",
+             "  standstill, sector boundary at each transition, interpolated with the speed measured between the transitions",
+             "  (`hall.interp` = 1). The back-EMF estimator runs alongside. Test variables `mcf.motor[k].hall.*` (updated in every control",
+             "  cycle, also while stopped - turn the shaft by hand): Hall signals `a`, `b`, `c`, `code`, `sector`, `port`, `edges`,",
+             "  `seqErrors`, `valid`, `error`; angles `thetaStep` (without interpolation), `theta` (interpolated, used), `errEst`",
+             "  (estimator minus Hall angle); speed `omega`, `rpm`, `period`. Table `seq0..5` / `edge0..5`, `offset`, `invert`,",
+             "  `bitA/B/C`, `interp`, `enable` are writable while stopped. Test without sensors: `hall.simRpm` != 0 (while stopped)",
+             "  replaces the lines by a virtual rotor at that speed (`simTheta`, interpolation error `errSim`). Invalid code 000 / 111,",
+             "  a skipped sector, no table, or no transition for 0.5 s while the speed loop asks for half the current limit or more:",
+             "  fault `MCF_FLT_HALL` (0x0100, cause in `hall.error`); a start with an invalid code is refused before the inverter is",
+             "  switched on. Unconnected Hall inputs may float to a *valid* code: check `hall.code` while turning the shaft by hand",
+             "  before the first start (it must step through the six codes of the table).",
+             "* **Quadrature encoder** (compiled in when a motor has `MCF_QEI_ENABLE` = 1: rotor position selection *Encoder (QEI)*",
+             "  in the PI tuner, with the counting direction of its encoder tab calibration): commutation and speed loop on the encoder",
+             "  angle `dir * (pos - zero) / cpr * 2 pi * pole pairs + offset`, **closed loop from standstill** - no I-f startup, no",
+             "  minimum speed. An incremental encoder does not know the angle at power-up: the **first start after power-up** aligns",
+             "  the rotor with `MCF_QEI_ALIGN_I` at 90 deg el and then 0 deg el (`MCF_QEI_ALIGN_TIME` each, the rotor moves at most",
+             "  half an electrical revolution); the second step must move it by about cpr / (4 pole pairs) counts in the calibrated",
+             "  direction, otherwise the fault `MCF_FLT_QEI` (0x0200) is set before any closed loop. Every later start (the decoder",
+             "  keeps counting while stopped / coasting) goes STOPPED -> RUNNING directly. Test variables `mcf.motor[k].qei.*`",
+             "  (every control cycle, also while stopped): `pos`, `zero`, `zeroOk`, `state`, `active`, `error`, `alignMove`,",
+             "  `ratio`, `theta`, `omega`, `rpm`, `posDeg` (multi-turn), `errEst` (estimator minus encoder angle); writable while",
+             "  stopped: `enable`, `cpr`, `dir`, `swapAB`, `offset`, `speedCycles`, `speedFilt`, `alignI`, `realign` (1 = align",
+             "  again at the next start). Test without an encoder: `qei.simRpm` != 0 (while stopped) replaces the decoder by a",
+             "  virtual encoder (`simTheta`, `errSim`). No count for 0.5 s while the speed loop asks for half the current limit or",
+             "  more: `MCF_FLT_QEI` (`error` 6), the next start aligns again.",
               "",
               "## Safety",
               "",
@@ -302,14 +397,8 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
     return "\n".join(lines)
 
 
-def find_prj_makefiles_generator() -> Optional[str]:
-    found = sorted(glob.glob("C:/Program Files/Microchip/MPLABX/*/mplab_platform/bin/prjMakefilesGenerator.bat"))
-    return found[-1] if found else None
-
-
-def find_make() -> Optional[str]:
-    found = sorted(glob.glob("C:/Program Files/Microchip/MPLABX/*/gnuBins/GnuWin32/bin/make.exe"))
-    return found[-1] if found else None
+# ignore file of a generated project: outputs of VS Code (CMake) and of build_project()
+GITIGNORE = "_build/\nout/\ncmake/**/.generated/\ncmake/**/CMake*\n*.log\n"
 
 
 TEMPLATE_STATIC = ("mcf_types.h", "mcf_hw.h", "mcf_motor_cfg.h", "mcf_motor.h", "mcf_motor.c", "mcf_hw_m1.c",
@@ -366,7 +455,7 @@ def load_parameter_set(path: str) -> List[dict]:
 def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_project: str = DEFAULT_SOURCE_PROJECT,
                    opt_level: str = "2", overwrite: bool = False, oc_peak_a: float = DEFAULT_OC_PEAK_A,
                    rows: Sequence[Tuple[str, str, str, str]] = (), log: Callable[[str], None] = print,
-                   generate_makefiles: bool = True, more_motors: Sequence[dict] = (),
+                   more_motors: Sequence[dict] = (),
                    motor1_name: str = "motor 1", i_fullscale: Optional[float] = None) -> ExportResult:
     """more_motors: parameter sets of motors 2 ... (each {"name", "macros", "rows"}); up to 4 motors in total.
     Motor 1 is bound to the board, the others get skeleton hardware bindings.
@@ -378,7 +467,10 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     if opt_level not in ("1", "2", "3", "s"):
         raise ValueError("optimisation level must be 1, 2, 3 or s")
     src_project = os.path.abspath(src_project)
-    conf_src = os.path.join(src_project, "nbproject", "configurations.xml")
+    try:
+        conf_src = mplab_project.project_file(src_project)
+    except mplab_project.ProjectError as exc:
+        raise FileNotFoundError(f"source project incomplete: {exc}") from exc
     cfg_src = os.path.join(src_project, "mcf", "mcf_config.h")
     for p in (conf_src, cfg_src, os.path.join(src_project, "mcf", "mcf_traps.c"),
               os.path.join(src_project, "mcc_generated_files")):
@@ -398,10 +490,9 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
         pass
     if i_fullscale is None:
         i_fullscale = float(board.get("i_fullscale", I_FULLSCALE_A))
-    m_dev = re.search(r"<targetDevice>([^<]+)</targetDevice>", open(conf_src, encoding="utf-8").read())
-    device = m_dev.group(1) if m_dev else "dsPIC33AK128MC106"
-    m_gld = re.search(r"<itemPath>([^<]+\.gld)</itemPath>", open(conf_src, encoding="utf-8").read())
-    linker_script = m_gld.group(1) if m_gld else "p33AK128MC106.gld"
+    src_data = mplab_project.load(src_project)
+    device = mplab_project.device(src_project) or "dsPIC33AK128MC106"
+    linker_script = mplab_project.linker_script(src_project, data=src_data) or "p33AK128MC106.gld"
     if not (1.0 <= oc_peak_a <= i_fullscale + 1e-9):
         raise ValueError(f"overcurrent trip {oc_peak_a} A must be 1 ... {i_fullscale:.2f} A (full scale of the board's current sensing)")
     updates = dict(updates)
@@ -420,16 +511,20 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     if os.path.isdir(proj) and os.listdir(proj) and not overwrite:
         raise FileExistsError(f"{proj} exists and is not empty")
     os.makedirs(proj, exist_ok=True)
-    for d in ("build", "debug"):            # overwrite: sources are copied with their old time stamps - compile everything
+    # overwrite: sources are copied with their old time stamps - compile everything (_build/); an export of an earlier
+    # version was an MPLAB X project (nbproject/, Makefile, build/, dist/ ...): removed
+    for d in ("_build",) + mplab_project.LEGACY_DIRS:
         if os.path.isdir(os.path.join(proj, d)):
             shutil.rmtree(os.path.join(proj, d), ignore_errors=True)
+    if os.path.isfile(os.path.join(proj, "Makefile")):
+        os.remove(os.path.join(proj, "Makefile"))
+    for old in glob.glob(os.path.join(proj, mplab_project.PROJECT_DIR, "*" + mplab_project.PROJECT_SUFFIX)):
+        if os.path.basename(old) != name + mplab_project.PROJECT_SUFFIX:
+            os.remove(old)
 
-    with open(conf_src, encoding="utf-8") as fh:
-        conf_text = fh.read()
-    items = _referenced_items(conf_text)
-    prod = os.path.join(proj, "dist", "default", "production")
-    res = ExportResult(project_dir=proj, hex_path=os.path.join(prod, f"{name}.X.production.hex"),
-                       bin_path=os.path.join(prod, f"{name}.X.production.bin"))
+    items = set(mplab_project.files(src_project, data=src_data))
+    out_base = os.path.join(proj, "out", name, name)
+    res = ExportResult(project_dir=proj, hex_path=out_base + ".hex", bin_path=out_base + ".bin")
 
     # 1. MCC generated drivers + libraries: everything that is built or a header; unreferenced sources are dropped
     srcroot = os.path.join(src_project, "mcc_generated_files")
@@ -451,9 +546,8 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     for old in glob.glob(os.path.join(proj, "p33*.gld")):                 # linker script of an earlier export for another device
         if os.path.basename(old) != linker_script:
             os.remove(old)
-    for root_file in ("Makefile", linker_script):                       # linker script of the device (boot loader memory map)
-        shutil.copy2(os.path.join(src_project, root_file), os.path.join(proj, root_file))
-        n_copy += 1
+    shutil.copy2(os.path.join(src_project, linker_script), os.path.join(proj, linker_script))    # boot loader memory map
+    n_copy += 1
     # application side of the boot loader (header, IVT remap, boot entry, post build step): mdfu/
     mdfu_src = os.path.join(src_project, "mdfu")
     if not os.path.isdir(mdfu_src):
@@ -493,7 +587,10 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     src_cfg = fw_source.FirmwareSource(cfg_src)
     pod = src_cfg.value("MCF_POWER_ON_DELAY_MS")
     hfi_build = int(any(mo["macros"].get("MCF_HFI_ENABLE", 0.0) > 0.5 for mo in motors))
-    write("mcf/mcf_app_config.h", _fill(tpl("mcf_app_config.h.in"), N=n_motors, POWER_ON_DELAY_MS=int(pod if pod else 50), HFI_BUILD=hfi_build))
+    hall_build = int(any(mo["macros"].get("MCF_HALL_ENABLE", 0.0) > 0.5 for mo in motors))
+    qei_build = int(any(mo["macros"].get("MCF_QEI_ENABLE", 0.0) > 0.5 for mo in motors))
+    write("mcf/mcf_app_config.h", _fill(tpl("mcf_app_config.h.in"), N=n_motors, POWER_ON_DELAY_MS=int(pod if pod else 50),
+                                        HFI_BUILD=hfi_build, HALL_BUILD=hall_build, QEI_BUILD=qei_build))
     for k, mo in enumerate(motors, start=1):
         write(f"mcf/mcf_config_m{k}.h", _config_header(cfg_src, mo["macros"], mo["rows"], motor=k, motor_name=mo["name"]))
         write(f"mcf/mcf_cfg_m{k}.c", _fill(tpl("mcf_cfg_mK.c.in"), K=k, IDX=k - 1))
@@ -503,17 +600,10 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
             n_copy += 1
     n_copy += 1
 
-    # 3. MPLAB X project description
-    os.makedirs(os.path.join(proj, "nbproject"), exist_ok=True)
-    with open(os.path.join(proj, "nbproject", "configurations.xml"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(_edit_configurations(conf_text, name, opt_level, n_motors))
-    with open(os.path.join(src_project, "nbproject", "project.xml"), encoding="utf-8") as fh:
-        px = fh.read()
-    px = px.replace("<name>mb_float</name>", f"<name>{name}</name>")
-    px = re.sub(r"<creation-uuid>[^<]*</creation-uuid>", f"<creation-uuid>{uuid.uuid4()}</creation-uuid>", px)
-    with open(os.path.join(proj, "nbproject", "project.xml"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(px)
-    n_copy += 2
+    # 3. MPLAB VS Code project description
+    desc = project_description(src_data, name, opt_level, n_motors)
+    res.project_file = mplab_project.save(proj, desc, name)
+    n_copy += 1
 
     # 4. documentation + machine readable parameter list
     with open(os.path.join(proj, "README.md"), "w", encoding="utf-8", newline="\n") as fh:
@@ -527,7 +617,7 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
                        motors=[dict(name=mo["name"], macros=mo["macros"], rows=[list(r) for r in mo["rows"]]) for mo in motors]),
                   fh, indent=1)
     with open(os.path.join(proj, ".gitignore"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("build/\ndist/\ndebug/\n.generated_files/\nnbproject/private/\nnbproject/Makefile-*.mk\nnbproject/Makefile-*.properties\n*.log\n")
+        fh.write(GITIGNORE)
     n_copy += 3
     # every MCU source of the project carries the standard Microchip disclaimer
     added = mchp_license.fix([proj])
@@ -541,37 +631,15 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
         res.notes.append(f"motors 2 ... {n_motors}: skeleton hardware bindings (mcf/mcf_hw_m2.c ...) - they stay in INIT until "
                          "bound to their own PWM generators / ADC channels (see README)")
 
-    # 5. makefiles
-    gen = find_prj_makefiles_generator() if generate_makefiles else None
-    if gen:
-        r = subprocess.run(["cmd", "/c", gen, f"{proj}@default"], capture_output=True, text=True, timeout=180)
-        res.makefiles_generated = (r.returncode == 0) and os.path.exists(os.path.join(proj, "nbproject", "Makefile-default.mk"))
-        if not res.makefiles_generated:
-            res.notes.append("prjMakefilesGenerator failed (MPLAB X creates the makefiles when the project is opened): "
-                             + (r.stdout + r.stderr).strip()[-300:])
-    else:
-        res.notes.append("MPLAB X not found: the makefiles are created when the project is opened in MPLAB X")
+    missing = [f for f in project_sources(n_motors)[0] + ["main.c", linker_script]
+               if f not in mplab_project.files(proj, data=desc)]
+    if missing:
+        raise RuntimeError(f"{res.project_file}: the file set misses {', '.join(missing)}")
     log(f"project written: {proj}  ({n_copy} files, {n_prune} unused sources left out)")
     return res
 
 
 def build_project(proj: str, log: Callable[[str], None] = print, timeout: int = 900) -> Tuple[bool, str]:
-    """make the generated project; returns (ok, output)."""
-    make = find_make()
-    if not make or not os.path.exists(os.path.join(proj, "nbproject", "Makefile-default.mk")):
-        return False, "make.exe (MPLAB X) or nbproject/Makefile-default.mk not found - open the project in MPLAB X once"
-    r = subprocess.run([make, "-f", "Makefile", "CONF=default", "-j8"], cwd=proj, capture_output=True, text=True, timeout=timeout)
-    out = r.stdout + r.stderr
-    ok = r.returncode == 0
-    if ok:                                    # MDFU image for the boot loader: normally made by the post build step (hexmate)
-        prod = os.path.join(proj, "dist", "default", "production")
-        hexes = sorted(f for f in os.listdir(prod) if f.endswith(".production.hex")) if os.path.isdir(prod) else []
-        if hexes and not os.path.exists(os.path.join(prod, hexes[0][:-3] + "bin")):
-            try:
-                import boot_image
-                with open(os.path.join(prod, hexes[0][:-3] + "bin"), "wb") as fh:
-                    fh.write(boot_image.build_image(os.path.join(prod, hexes[0])))
-                out += "\nMDFU image written by boot_image.py (post build step did not produce it)"
-            except Exception as exc:               # noqa: BLE001
-                out += f"\nMDFU image not created: {exc}"
-    return ok, out
+    """production build of a generated project (or mb_float.X) without VS Code; returns (ok, output).
+    The MDFU image out/<name>/<name>.bin is written as well (post build step, boot_image.py)."""
+    return mplab_project.build(proj, log=log, timeout=timeout)

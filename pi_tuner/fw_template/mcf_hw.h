@@ -47,6 +47,11 @@
  *   pwmBootstrapBegin / pwmBootstrapPhase(k)   power-up bootstrap charging, one phase k = 0, 1, 2 at a time
  *   pwmFaultActive    the hardware fault input (comparator / PCI) is latched
  *   pwmFaultClearBegin / pwmFaultClearEnd      clear the latched hardware fault
+ *   hallPort          the input port word that holds this motor's three Hall lines (bits: cfg hallPinA/B/C);
+ *                     NULL when the inverter has no Hall inputs (Hall operation is then refused with MCF_FLT_HALL)
+ *   qeiCount          position count of this motor's quadrature encoder decoder, 0 ... cpr - 1 (NULL: no encoder)
+ *   qeiSetup          program the decoder: modulo range cpr (counts per mechanical revolution), A / B swapped,
+ *                     count reset to 0 and the module on (called at power-up and after a change while stopped)
  *   init              peripheral set-up of this inverter (called once from MCF_Init, interrupts still off)
  *   start             start PWM / ADC trigger chain and enable this motor's interrupt (called once, last)
  */
@@ -74,6 +79,9 @@ typedef struct
     bool     (*pwmFaultActive)(void);
     void     (*pwmFaultClearBegin)(void);
     void     (*pwmFaultClearEnd)(void);
+    uint32_t (*hallPort)(void);
+    uint32_t (*qeiCount)(void);
+    void     (*qeiSetup)(uint32_t cpr, bool swapAB);
     void     (*init)(void);
     void     (*start)(void);
 } MCF_MOTOR_HW;

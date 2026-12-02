@@ -17,7 +17,8 @@ The installer installs per user (no administrator rights): the tool writes setti
 itself.  Start menu + desktop shortcuts, an entry in "Apps & features" and an uninstaller are created by install.ps1.
 `PI_Tuner_Setup.exe /Q` installs silently into %LOCALAPPDATA%\\Programs\\PI Tuner.
 
-The firmware is built from the clean source with MPLAB X (prjMakefilesGenerator + make) unless --no-firmware is given.
+The firmware is built from the clean source (MPLAB VS Code projects, headless build with XC-DSC: mplab_project.py) unless
+--no-firmware is given.
 """
 from __future__ import annotations
 
@@ -38,13 +39,11 @@ OUT = os.path.join(HERE, "output")
 
 
 def build_firmware(stage_proj: str) -> bool:
-    import fw_export
-    gen = fw_export.find_prj_makefiles_generator()
-    if not gen:
-        print("MPLAB X not found: the installation gets no prebuilt hex / ELF")
+    import mplab_project
+    if not mplab_project.find_compiler():
+        print("XC-DSC not found: the installation gets no prebuilt hex / ELF")
         return False
-    subprocess.run(["cmd", "/c", gen, f"{stage_proj}@default"], capture_output=True, text=True, timeout=300)
-    ok, out = fw_export.build_project(stage_proj, log=lambda *a: None)
+    ok, out = mplab_project.build(stage_proj, log=lambda *a: None, clean=True)
     print("firmware build:", "OK" if ok else "FAILED")
     if not ok:
         print("\n".join(out.splitlines()[-15:]))
@@ -77,16 +76,18 @@ def main() -> int:
     shutil.copytree(os.path.join(ROOT, "mb_float.X"), proj)
     bproj = os.path.join(stage, "bootloader.X")
     shutil.copytree(os.path.join(ROOT, "bootloader.X"), bproj)
+    import mplab_project
     for stage_proj, keep_ext in ((proj, (".hex", ".elf", ".bin")), (bproj, (".hex", ".elf"))):
+        for junk in ("_build", "out", "cmake") + mplab_project.LEGACY_DIRS:     # outputs of the developer's builds
+            shutil.rmtree(os.path.join(stage_proj, junk), ignore_errors=True)
         if not args.no_firmware:
             if build_firmware(stage_proj):
-                keep = os.path.join(stage_proj, "dist", "default", "production")
+                keep = mplab_project.output_dir(stage_proj)
                 for name in os.listdir(keep):
                     if not name.endswith(keep_ext):
                         p = os.path.join(keep, name)
                         shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
-        for junk in ("build", "debug", ".generated_files"):
-            shutil.rmtree(os.path.join(stage_proj, junk), ignore_errors=True)
+        shutil.rmtree(os.path.join(stage_proj, "_build"), ignore_errors=True)
     payload = os.path.join(work, "payload.zip")
     with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for d, _, files in os.walk(stage):

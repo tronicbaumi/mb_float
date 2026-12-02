@@ -4,7 +4,7 @@ pi_tuner_gui.py -- pyX2Cscope custom GUI: automated and manual PI current-contro
 
     python pi_tuner_gui.py                 # connect to the board (COM port / ELF in the GUI)
     python pi_tuner_gui.py --sim           # offline: simulated motor, no hardware
-    python pi_tuner_gui.py --port COM3 --elf path\\to\\mb_float.X.production.elf
+    python pi_tuner_gui.py --port COM3 --elf path\\to\\mb_float.X\\out\\mb_float\\mb_float.elf
 
 See README.md for the method and the safety limits.
 """
@@ -37,6 +37,7 @@ import boot_compat
 import boot_image
 import boot_update
 import motor_xml
+import mplab_project
 from boot_tab import BootTabMixin
 from x2c_tab import X2cTabMixin
 from hall_tuner import HallParams, HallResult
@@ -51,8 +52,7 @@ HERE = fw_source.HERE                     # folder of the script, or of the .exe
 if getattr(sys, "frozen", False) and sys.stderr is None:
     # windowed exe: no console - keep tracebacks / prints in a log file next to the exe
     sys.stdout = sys.stderr = open(os.path.join(HERE, "pi_tuner_gui.log"), "a", buffering=1, encoding="utf-8")
-DEFAULT_ELF = os.path.normpath(os.path.join(
-    HERE, "..", "mb_float.X", "dist", "default", "production", "mb_float.X.production.elf"))
+DEFAULT_ELF = os.path.normpath(os.path.join(HERE, "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))   # MPLAB VS Code project
 SETTINGS_FILE = os.path.join(HERE, "pi_tuner_settings.json")
 
 
@@ -466,6 +466,13 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
                     port=self.port_combo.currentText(), elf=self.elf_edit.text(),
                     xdir=self.x_dir.text(), xname=self.x_name.text(), xopt=self.x_opt.currentData(), xoc=self.x_oc.value(),
                     hfi_en=self.h_enable.isChecked(), hfi_pct=self.h_pct.value(),
+                    rotor=("hall" if self.rs_hall.isChecked() else "qei" if self.rs_qei.isChecked() else ""),
+                    hall=dict(table=[list(map(int, self.hall_table[0])), list(map(float, self.hall_table[1]))] if self.hall_table else None,
+                              pins=[self.hl_pa.value(), self.hl_pb.value(), self.hl_pc.value()], invert=self.hl_inv.value(),
+                              offset_deg=self.hl_off.value(), interp=self.hl_interp.isChecked()),
+                    qei=dict(cal=[int(self.qei_cal[0]), int(self.qei_cal[1])] if self.qei_cal else None, lines=self.q_lines.value(),
+                             swap=self.q_swap.isChecked(), offset_deg=self.q_off.value(), win=self.q_win.value(),
+                             filt=self.q_filt.value(), ical=self.q_ical.value()),
                     boot_image=self.b_image.text(), boot_baud=self.b_baud.value(),
                     hw_board=(self.hw_board.path if self.hw_board else ""), hw_custom=list(self.hw_custom),
                     x2c=self._x2c_config())
@@ -486,6 +493,40 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
             self.h_pct.setValue(float(s["hfi_pct"]))
         if "hfi_en" in s:
             self.h_enable.setChecked(bool(s["hfi_en"]))
+        hall = s.get("hall") if isinstance(s.get("hall"), dict) else {}
+        try:
+            tab = hall.get("table")
+            if tab and len(tab) == 2 and fw_export.hall_table_ok(tab[0], tab[1])[0]:
+                self.hall_table = ([int(v) for v in tab[0]], [float(v) for v in tab[1]])
+                self.hl_table_lbl.setText("sector table of an earlier calibration (settings) - calibrate again after a motor change")
+            if isinstance(hall.get("invert"), int):
+                self.hl_inv.setValue(hall["invert"])
+            if isinstance(hall.get("offset_deg"), (int, float)):
+                self.hl_off.setValue(float(hall["offset_deg"]))
+            if "interp" in hall:
+                self.hl_interp.setChecked(bool(hall["interp"]))
+        except (TypeError, ValueError):
+            pass
+        qs = s.get("qei") if isinstance(s.get("qei"), dict) else {}
+        try:
+            if isinstance(qs.get("lines"), int):
+                self.q_lines.setValue(qs["lines"])
+            if "swap" in qs:
+                self.q_swap.setChecked(bool(qs["swap"]))
+            for key, w in (("offset_deg", self.q_off), ("filt", self.q_filt), ("ical", self.q_ical)):
+                if isinstance(qs.get(key), (int, float)):
+                    w.setValue(float(qs[key]))
+            if isinstance(qs.get("win"), int):
+                self.q_win.setValue(qs["win"])
+            cal = qs.get("cal")
+            if cal and len(cal) == 2 and int(cal[1]) in (1, -1):
+                self.qei_cal = (int(cal[0]), int(cal[1]))       # the direction stays valid; the zero is found again after power-up
+        except (TypeError, ValueError):
+            pass
+        if s.get("rotor") == "hall":
+            self.rs_hall.setChecked(True)
+        elif s.get("rotor") == "qei":
+            self.rs_qei.setChecked(True)
         if s.get("xdir"):
             self.x_dir.setText(s["xdir"])
         if fw_export.valid_name(s.get("xname", "")):
@@ -673,8 +714,7 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
         generated/*.X"""
         extra = [self.elf_edit.text(), getattr(self, "_running_elf", "")]
         try:
-            extra += sorted(glob.glob(os.path.join(self._export_project_dir(), "dist", "default", "production",
-                                                   "*.production.elf")))
+            extra += sorted(glob.glob(os.path.join(self._export_project_dir(), "out", "*", "*.elf")))
         except Exception:                                  # noqa: BLE001
             pass
         return boot_update.known_elfs(*extra)
@@ -1169,7 +1209,7 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
         if ask:
             msg = (f"Rewrite mb_float.X and bootloader.X for\n{b.name} ({b.device})?\n\n"
                    "Device files (MCC drivers, pins, clock, configuration bits), linker script, current / voltage scaling "
-                   "and dead time are replaced; the makefiles are regenerated.")
+                   "and dead time are replaced in the MPLAB VS Code projects.")
             if old_dev and old_dev.lower() != b.device.lower():
                 msg += (f"\n\nThe device changes ({old_dev} -> {b.device}): put the {b.device} DIM on the board and program "
                         "the boot loader + harness once with the programmer (Boot loader tab -> Program boot loader + "
@@ -1214,7 +1254,7 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
                 errs = [ln for ln in out.splitlines() if "error" in ln.lower()][:4] or [out.strip()[-300:]]
                 self.append_log(f"{proj} build " + ("OK: " + "; ".join(mem) if good else "FAILED: " + " | ".join(errs)))
             if "mb_float.X" in built and built["mb_float.X"][0]:
-                elf = os.path.join(hardware.MB_FLOAT, "dist", "default", "production", "mb_float.X.production.elf")
+                elf = mplab_project.image_path(hardware.MB_FLOAT, ".elf")
                 if os.path.exists(elf):
                     self.elf_edit.setText(elf)
             self._hw_update_status()
@@ -2313,7 +2353,7 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
                                               + "\n\nBuild mb_float.X for this board (Hardware tab: Apply and build).")
                 return
             what = ("no application (the boot loader waits for an image)" if crc is None else
-                    os.path.basename(elf).replace(".production.elf", ""))
+                    os.path.splitext(os.path.basename(elf))[0])
             if QtWidgets.QMessageBox.question(
                     self, "Turnkey - load the tuner harness",
                     f"The chip runs {what}, not the tuner harness mb_float.X that the turnkey tuning needs.\n\n"
@@ -3402,8 +3442,10 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
         bl = QtWidgets.QVBoxLayout(box)
         self.rs_est = QtWidgets.QRadioButton("Sensorless estimator")
         self.rs_hfi = QtWidgets.QRadioButton("HFI (standstill): initial position detection + high-frequency injection from zero speed")
-        self.rs_hall = QtWidgets.QRadioButton("Hall sensors: angle from the three Hall sensors (test only, not part of the firmware export yet)")
-        self.rs_qei = QtWidgets.QRadioButton("Encoder (QEI): angle from an incremental quadrature encoder (test only, not part of the firmware export yet)")
+        self.rs_hall = QtWidgets.QRadioButton("Hall sensors: angle from the three Hall sensors, closed loop from standstill "
+                                              "(generated firmware: needs the calibration of the Hall tab)")
+        self.rs_qei = QtWidgets.QRadioButton("Encoder (QEI): angle from an incremental quadrature encoder, closed loop from standstill "
+                                             "(generated firmware: needs the calibration of the encoder tab; one alignment after power-up)")
         self.rs_group = QtWidgets.QButtonGroup(page)
         for b in (self.rs_est, self.rs_hfi, self.rs_hall, self.rs_qei):
             self.rs_group.addButton(b)
@@ -3417,6 +3459,8 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
         self.rs_hfi.toggled.connect(self._rotor_select_changed)
         self.rs_hall.toggled.connect(self._rotor_select_hall)
         self.rs_qei.toggled.connect(self._rotor_select_hall)
+        self.rs_hall.toggled.connect(lambda *_: self._export_refresh() if hasattr(self, "x_table") else None)
+        self.rs_qei.toggled.connect(lambda *_: self._export_refresh() if hasattr(self, "x_table") else None)
         self._rotor_select_sync()
         self.rotor_tabs.setCurrentIndex(0)
 
@@ -3855,7 +3899,65 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
                 rows.append((f"Setup: {desc}", f"{val:.5g}", "", "measured motor", name, val * fac))
         rows += self.run_limit_rows()
         rows += self.hfi_export_rows()
+        rows += self.hall_export_rows()
+        rows += self.qei_export_rows()
         return rows
+
+    def qei_start_selected(self) -> bool:
+        """rotor position selection 'Encoder (QEI)' (the generated firmware commutates on the encoder)"""
+        return bool(getattr(self, "rs_qei", None) is not None and self.rs_qei.isChecked())
+
+    def qei_export_rows(self) -> list:
+        """encoder commutation for the generated firmware (selection + lines / direction of the encoder tab calibration);
+        empty when not selected or not calibrated"""
+        cal = getattr(self, "qei_cal", None)
+        if not self.qei_start_selected() or not cal:
+            return []
+        cpr = 4 * self.q_lines.value()
+        d = -1 if int(cal[1]) < 0 else 1
+        tab = "encoder tab"
+        return [("Encoder: commutation + speed loop, closed loop from standstill", "1", "", "rotor position selection",
+                 "MCF_QEI_ENABLE", 1.0),
+                ("Encoder: counts per revolution (4 x lines)", f"{cpr}", "", f"{tab}: {self.q_lines.value()} lines", "MCF_QEI_CPR", float(cpr)),
+                ("Encoder: counting direction (rising electrical angle)", f"{d:+d}", "", f"{tab} calibration", "MCF_QEI_DIR", float(d)),
+                ("Encoder: A / B swapped", f"{int(self.q_swap.isChecked())}", "", tab, "MCF_QEI_SWAP_AB", float(self.q_swap.isChecked())),
+                ("Encoder: angle offset", f"{math.radians(self.q_off.value()):.5f}", "rad el", f"{tab}: {self.q_off.value():.1f} deg",
+                 "MCF_QEI_OFFSET", math.radians(self.q_off.value())),
+                ("Encoder: speed window", f"{self.q_win.value()}", "cycles", f"{tab}: {self.q_win.value() * 0.05:.1f} ms",
+                 "MCF_QEI_SPEED_CYCLES", float(self.q_win.value())),
+                ("Encoder: speed filter", f"{self.q_filt.value():.2f}", "", tab, "MCF_QEI_SPEED_FILT", float(self.q_filt.value())),
+                ("Encoder: alignment current after power-up", f"{self.q_ical.value():.2f}", "A", f"{tab}: calibration current",
+                 "MCF_QEI_ALIGN_I", float(self.q_ical.value())),
+                ("Encoder: alignment time per step (90 deg, then 0 deg)", "0.3", "s", "default", "MCF_QEI_ALIGN_TIME", 0.3)]
+
+    def hall_start_selected(self) -> bool:
+        """rotor position selection 'Hall sensors' (the generated firmware commutates on the Hall sensors)"""
+        return bool(getattr(self, "rs_hall", None) is not None and self.rs_hall.isChecked())
+
+    def hall_export_rows(self) -> list:
+        """Hall-sensor commutation for the generated firmware (selection + the sector table of the Hall tab calibration);
+        empty when not selected or not calibrated"""
+        tab = getattr(self, "hall_table", None)
+        if not self.hall_start_selected() or not tab:
+            return []
+        seq, edge = tab
+        src = "Hall tab calibration"
+        r = [("Hall sensors: commutation + speed loop, closed loop from standstill", "1", "", "rotor position selection",
+              "MCF_HALL_ENABLE", 1.0),
+             ("Hall: interpolate between the transitions", f"{int(self.hl_interp.isChecked())}", "", "Hall tab", "MCF_HALL_INTERP",
+              float(self.hl_interp.isChecked())),
+             ("Hall: angle offset", f"{math.radians(self.hl_off.value()):.5f}", "rad el", f"Hall tab: {self.hl_off.value():.1f} deg",
+              "MCF_HALL_OFFSET", math.radians(self.hl_off.value())),
+             ("Hall: input bit A", f"{self.hl_pa.value()}", "", "Hall tab", "MCF_HALL_BIT_A", float(self.hl_pa.value())),
+             ("Hall: input bit B", f"{self.hl_pb.value()}", "", "Hall tab", "MCF_HALL_BIT_B", float(self.hl_pb.value())),
+             ("Hall: input bit C", f"{self.hl_pc.value()}", "", "Hall tab", "MCF_HALL_BIT_C", float(self.hl_pc.value())),
+             ("Hall: inversion mask (bit 0 = A)", f"{self.hl_inv.value()}", "", "Hall tab", "MCF_HALL_INVERT", float(self.hl_inv.value()))]
+        for k in range(6):
+            r.append((f"Hall: code of sector {k}", f"{int(seq[k])} ({int(seq[k]):03b})", "", src, f"MCF_HALL_SEQ{k}", float(seq[k])))
+        for k in range(6):
+            r.append((f"Hall: sector {k} entered at", f"{float(edge[k]):.5f}", "rad el", f"{src}: {math.degrees(edge[k]):+.1f} deg",
+                      f"MCF_HALL_EDGE{k}", float(edge[k])))
+        return r
 
     def hfi_export_rows(self) -> list:
         """settings of the initial position detection + HFI start (HFI tab) for the generated firmware; empty when not enabled"""
@@ -4095,6 +4197,18 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
                                               f"The selected hardware is {self.hw_board.name}, but {why}.\n\n"
                                               "Apply it first (Hardware tab -> Apply to firmware).")
                 return None
+        if self.qei_start_selected() and not getattr(self, "qei_cal", None):
+            QtWidgets.QMessageBox.warning(self, "Firmware export",
+                                          "The rotor position selection is 'Encoder (QEI)', but the encoder has not been calibrated yet "
+                                          "(counting direction unknown).\n\nCalibrate it first (Encoder tab -> calibration), or select "
+                                          "another rotor position solution.")
+            return None
+        if self.hall_start_selected() and not getattr(self, "hall_table", None):
+            QtWidgets.QMessageBox.warning(self, "Firmware export",
+                                          "The rotor position selection is 'Hall sensors', but there is no Hall sector table yet.\n\n"
+                                          "Calibrate the Hall sectors first (Hall sensors tab -> Calibrate the Hall sectors), or "
+                                          "select another rotor position solution.")
+            return None
         updates, table = self._export_macros()
         more = self._export_more_motors(updates, table)
         m1name = self.x_m1name.text().strip() or "motor 1"
@@ -4151,8 +4265,7 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
                      f"{res.files} files, {res.pruned} unused sources left out, -O{p['opt']}; "
                      + (f"{res.motors} motors: motor 1 bound to the board, motors 2-{res.motors} with hardware-binding skeletons"
                         if res.motors > 1 else "1 motor (bound to the board)"),
-                     "makefiles generated, ready to build" if res.makefiles_generated
-                     else "open the project in MPLAB X (it creates the makefiles)"]
+                     f"MPLAB VS Code project {os.path.basename(res.project_file)}: open the folder in VS Code, or build it here"]
             lines += [f"<span style='color:#e9a'>{n}</span>" for n in list(p["pre_warn"]) + list(res.notes)]
             self.x_status.setText("<br>".join(lines))
             self.append_log(f"firmware project exported: {res.project_dir}")
@@ -4179,9 +4292,8 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
         tuner = self.tuner if be is not None else None
         # ELFs the running firmware may belong to; the previous build of this project is overwritten by the build: keep a copy
         prev = []
-        prod = os.path.join(p["proj"], "dist", "default", "production")
         keep = os.path.join(tempfile.gettempdir(), "pi_tuner_prev_build")
-        for f in glob.glob(os.path.join(prod, "*.production.*")):
+        for f in glob.glob(os.path.join(p["proj"], "out", "*", "*.*")):
             if f.endswith((".elf", ".hex", ".bin")):
                 os.makedirs(keep, exist_ok=True)
                 shutil.copy2(f, os.path.join(keep, os.path.basename(f)))
@@ -4252,7 +4364,7 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
 
     def do_build_export(self):
         proj = self._export_project_dir()
-        if not os.path.exists(os.path.join(proj, "nbproject", "configurations.xml")):
+        if not mplab_project.is_project(proj):
             QtWidgets.QMessageBox.warning(self, "Build", f"{proj} has not been generated yet")
             return
         self._export_buttons(False)

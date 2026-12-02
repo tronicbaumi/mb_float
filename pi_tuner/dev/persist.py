@@ -3,7 +3,7 @@ import sys, os
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 from pi_tuner_core import *
 import fw_source
-ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "dist", "default", "production", "mb_float.X.production.elf"))
+ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
 be = HardwareBackend("COM22", ELF); be.connect()
 t = MotorIdTuner(be, MotorParams(13.8, 8.0, 6000, 7), log=print)
 g, gw, ep, cfg = t.read_gains(), t.read_speed_gains(), t.read_est_params(), t.read_motor_config()

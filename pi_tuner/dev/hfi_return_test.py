@@ -8,7 +8,7 @@ from pyx2cscope.x2cscope import X2CScope
 
 name = sys.argv[1] if len(sys.argv) > 1 else "hfi_ret"
 port = sys.argv[2] if len(sys.argv) > 2 else "COM3"
-elf = os.path.normpath(os.path.join(HERE, "..", "..", "generated", name + ".X", "dist", "default", "production", f"{name}.X.production.elf"))
+elf = os.path.normpath(os.path.join(HERE, "..", "..", "generated", name + ".X", "out", name, f"{name}.elf"))
 x = X2CScope(port=port, baud_rate=115200, elf_file=elf)
 M = "mcf.motor"
 cache = {}

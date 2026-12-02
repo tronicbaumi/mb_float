@@ -1,7 +1,7 @@
 import sys, os, time, math, pickle
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 from pi_tuner_core import *
-ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "dist", "default", "production", "mb_float.X.production.elf"))
+ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
 idrag, w = float(sys.argv[1]), float(sys.argv[2])
 be = HardwareBackend("COM22", ELF); be.connect()
 t = MotorIdTuner(be, MotorParams(13.8, 8.0, 10000, 7), log=print)

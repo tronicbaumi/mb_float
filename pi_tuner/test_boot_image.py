@@ -58,15 +58,16 @@ uh = os.path.join(tmp, "unified.hex"); bi.unified_hex(bh, img, uh)
 u = bi.read_hex(uh)
 assert all(u[a] == v for a, v in bmem.items()) and bytes(u[bi.EXEC_ORIGIN + i] for i in range(bi.EXEC_LENGTH)) == img
 
-# 6. real builds: the image made here is identical to the one of the post build step (hexmate), for the harness and a generated project
+# 6. real builds: the image made here is identical to the one of the post build step (hexmate in VS Code, boot_image in the
+#    headless build), for the harness and the generated projects
 root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 checked = 0
 for proj in ["mb_float.X"] + sorted(d for d in (os.listdir(os.path.join(root, "generated")) if os.path.isdir(os.path.join(root, "generated")) else [])):
     pdir = os.path.join(root, proj) if proj == "mb_float.X" else os.path.join(root, "generated", proj)
-    prod = os.path.join(pdir, "dist", "default", "production")
+    prod = os.path.join(pdir, "out", proj[:-2])
     if not os.path.isdir(prod):
         continue
-    hexes = [f for f in os.listdir(prod) if f.endswith(".production.hex")]
+    hexes = [f for f in os.listdir(prod) if f == proj[:-2] + ".hex"]
     for f in hexes:
         b = os.path.join(prod, f[:-3] + "bin")
         if not os.path.exists(b):

@@ -2,7 +2,7 @@
 import sys, os, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 from pi_tuner_core import *
-ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "dist", "default", "production", "mb_float.X.production.elf"))
+ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
 be = HardwareBackend("COM22", ELF); be.connect()
 try:
     print("pp", be.read(FW.mot("polePairs")), "flux", be.read(FW.EP_FLUX), "stCurrent", be.read(FW.mot("stCurrent")), "state", State.name(int(be.read(FW.STATE))))

@@ -4,7 +4,7 @@ import sys, os, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 from pi_tuner_core import *
 
-ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "dist", "default", "production", "mb_float.X.production.elf"))
+ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
 port = sys.argv[1] if len(sys.argv) > 1 else "COM3"
 rpm = float(sys.argv[2]) if len(sys.argv) > 2 else 300.0
 dv = float(sys.argv[3]) if len(sys.argv) > 3 else 0.232

@@ -105,6 +105,23 @@ typedef struct
     float    hfiLd, hfiLq;                   /* inductances of the saliency model [H]         */
     float    hfiPulseV, hfiPolV, hfiPulseIMax, hfiPolMin;
     uint16_t hfiPulseCycles, hfiPolCycles, hfiSettleCycles, hfiPolInvert;
+    /* Hall sensors (MCF_HALL_BUILD): start values of hall.*, writable over X2Cscope while the motor is stopped */
+    float    hallEnable, hallInterp;         /* 1 = angle + speed from the Hall sensors / interpolate between transitions */
+    float    hallOffset;                     /* added to the Hall angle [rad el]                                   */
+    uint16_t hallBitA, hallBitB, hallBitC;   /* bit numbers of the Hall lines in the port word (hw->hallPort)      */
+    uint16_t hallInvert;                     /* XOR mask on the code A | B << 1 | C << 2                           */
+    uint16_t hallSeq[6];                     /* Hall codes of the six sectors, in the order of rising angle        */
+    float    hallEdge[6];                    /* electrical angle at which sector k is entered (rising) [rad el]     */
+    /* quadrature encoder (MCF_QEI_BUILD): start values of qei.*, writable over X2Cscope while the motor is stopped */
+    float    qeiEnable;                      /* 1 = angle + speed from the encoder                                  */
+    uint32_t qeiCpr;                         /* counts per mechanical revolution (4 x lines)                        */
+    int16_t  qeiDir;                         /* +1 / -1: counting direction for rising electrical angle (calibration) */
+    uint16_t qeiSwapAB;                      /* 1 = A and B swapped in the decoder                                  */
+    float    qeiOffset;                      /* added to the encoder angle [rad el]                                 */
+    uint16_t qeiSpeedCycles;                 /* speed measured over this many control cycles                        */
+    float    qeiSpeedFilt;                   /* speed low-pass per measurement 0.02 ... 1                           */
+    float    qeiAlignI;                      /* d current of the alignment after power-up [A]                       */
+    uint32_t qeiAlignTicks;                  /* duration of each of the two alignment steps [ISRs]                  */
     /* protection / supervision */
     float    faultIPeak, faultIMag;
     uint32_t faultIMagTicks;
@@ -126,6 +143,65 @@ typedef struct
 #endif
 #ifndef MCF_HFI_RETURN_TIME
 #define MCF_HFI_RETURN_TIME  0.050f
+#endif
+/* configurations written before the Hall sensor support existed: sensorless */
+#ifndef MCF_HALL_ENABLE
+#define MCF_HALL_ENABLE      0.0f
+#endif
+#ifndef MCF_HALL_INTERP
+#define MCF_HALL_INTERP      1.0f
+#endif
+#ifndef MCF_HALL_OFFSET
+#define MCF_HALL_OFFSET      0.0f
+#endif
+#ifndef MCF_HALL_BIT_A
+#define MCF_HALL_BIT_A       6.0f
+#define MCF_HALL_BIT_B       7.0f
+#define MCF_HALL_BIT_C       8.0f
+#endif
+#ifndef MCF_HALL_INVERT
+#define MCF_HALL_INVERT      0.0f
+#endif
+#ifndef MCF_HALL_SEQ0
+#define MCF_HALL_SEQ0 0.0f
+#define MCF_HALL_SEQ1 0.0f
+#define MCF_HALL_SEQ2 0.0f
+#define MCF_HALL_SEQ3 0.0f
+#define MCF_HALL_SEQ4 0.0f
+#define MCF_HALL_SEQ5 0.0f
+#define MCF_HALL_EDGE0 0.0f
+#define MCF_HALL_EDGE1 0.0f
+#define MCF_HALL_EDGE2 0.0f
+#define MCF_HALL_EDGE3 0.0f
+#define MCF_HALL_EDGE4 0.0f
+#define MCF_HALL_EDGE5 0.0f
+#endif
+#ifndef MCF_QEI_ENABLE
+#define MCF_QEI_ENABLE       0.0f
+#endif
+#ifndef MCF_QEI_CPR
+#define MCF_QEI_CPR          4000.0f
+#endif
+#ifndef MCF_QEI_DIR
+#define MCF_QEI_DIR          1.0f
+#endif
+#ifndef MCF_QEI_SWAP_AB
+#define MCF_QEI_SWAP_AB      0.0f
+#endif
+#ifndef MCF_QEI_OFFSET
+#define MCF_QEI_OFFSET       0.0f
+#endif
+#ifndef MCF_QEI_SPEED_CYCLES
+#define MCF_QEI_SPEED_CYCLES 100.0f
+#endif
+#ifndef MCF_QEI_SPEED_FILT
+#define MCF_QEI_SPEED_FILT   0.4f
+#endif
+#ifndef MCF_QEI_ALIGN_I
+#define MCF_QEI_ALIGN_I      3.0f
+#endif
+#ifndef MCF_QEI_ALIGN_TIME
+#define MCF_QEI_ALIGN_TIME   0.3f
 #endif
 #define MCF_CFG_MIN_(a, b)  (((a) < (b)) ? (a) : (b))
 #define MCF_CFG_TICKS_(t)    ((uint32_t)((t) / MCF_TS + 0.5f))
@@ -170,6 +246,12 @@ typedef struct
     .hfiPulseIMax = MCF_HFI_PULSE_IMAX, .hfiPolMin = MCF_HFI_POL_MIN,                                                        \
     .hfiPulseCycles = (uint16_t)MCF_HFI_PULSE_CYCLES, .hfiPolCycles = (uint16_t)MCF_HFI_POL_CYCLES,                          \
     .hfiSettleCycles = (uint16_t)MCF_HFI_SETTLE_CYCLES, .hfiPolInvert = (uint16_t)MCF_HFI_POL_INVERT,                        \
+    .hallEnable = MCF_HALL_ENABLE, .hallInterp = MCF_HALL_INTERP, .hallOffset = MCF_HALL_OFFSET,                             \
+    .hallBitA = (uint16_t)MCF_HALL_BIT_A, .hallBitB = (uint16_t)MCF_HALL_BIT_B, .hallBitC = (uint16_t)MCF_HALL_BIT_C,        \
+    .hallInvert = (uint16_t)MCF_HALL_INVERT,                                                                                 \
+    .hallSeq = { (uint16_t)MCF_HALL_SEQ0, (uint16_t)MCF_HALL_SEQ1, (uint16_t)MCF_HALL_SEQ2,                                  \
+                 (uint16_t)MCF_HALL_SEQ3, (uint16_t)MCF_HALL_SEQ4, (uint16_t)MCF_HALL_SEQ5 },                                \
+    .hallEdge = { MCF_HALL_EDGE0, MCF_HALL_EDGE1, MCF_HALL_EDGE2, MCF_HALL_EDGE3, MCF_HALL_EDGE4, MCF_HALL_EDGE5 },              .qeiEnable = MCF_QEI_ENABLE, .qeiCpr = (uint32_t)MCF_QEI_CPR, .qeiDir = (MCF_QEI_DIR < 0.0f) ? -1 : 1,                        .qeiSwapAB = (uint16_t)MCF_QEI_SWAP_AB, .qeiOffset = MCF_QEI_OFFSET,                                                          .qeiSpeedCycles = (uint16_t)MCF_QEI_SPEED_CYCLES, .qeiSpeedFilt = MCF_QEI_SPEED_FILT,                                        .qeiAlignI = MCF_QEI_ALIGN_I, .qeiAlignTicks = MCF_CFG_TICKS_(MCF_QEI_ALIGN_TIME),                                       \
     .faultIPeak = MCF_FAULT_I_PEAK, .faultIMag = MCF_FAULT_I_MAG,                                    \
     .faultIMagTicks = MCF_CFG_TICKS_(MCF_FAULT_I_MAG_TIME),                                          \
     .overspeedRpm = MCF_FAULT_OVERSPEED_RPM, .stallRatio = MCF_STALL_RATIO,                          \

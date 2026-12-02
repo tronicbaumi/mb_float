@@ -1,8 +1,5 @@
-build/
-dist/
-debug/
-.generated_files/
-nbproject/private/
-nbproject/Makefile-*.mk
-nbproject/Makefile-*.properties
+_build/
+out/
+cmake/**/.generated/
+cmake/**/CMake*
 *.log

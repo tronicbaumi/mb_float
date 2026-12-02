@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from PyQt5 import QtWidgets
 import fw_source as fs
 import pi_tuner_gui as g
+g.SETTINGS_FILE = __import__("os").path.join(__import__("tempfile").mkdtemp(), "settings.json")   # keep the user's settings untouched
 OUT = sys.argv[1] if len(sys.argv) > 1 else None
 tmp = tempfile.mkdtemp(); cfg = os.path.join(tmp, "mcf_config.h"); shutil.copy(fs.DEFAULT_CONFIG, cfg)
 fs.BACKUP_DIR = os.path.join(tmp, "bk"); fs.LOG_FILE = os.path.join(tmp, "log.txt")

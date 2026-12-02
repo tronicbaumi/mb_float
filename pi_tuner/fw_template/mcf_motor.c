@@ -953,6 +953,473 @@ static void HfiStep(MCF_MOTOR *m)
 }
 #endif /* MCF_HFI_BUILD */
 
+#if MCF_HALL_BUILD
+/* ------------------------------------------------------------------ */
+/* Hall sensors: rotor angle and speed from the three Hall lines        */
+/* ------------------------------------------------------------------ */
+/* The table (from the calibration of the PI tuner's Hall tab) gives the Hall code of each of the six sectors and the
+ * electrical angle at which the sector is entered when the angle rises.  At a transition the angle is that boundary
+ * (entering forward: the sector's own boundary, backward: the boundary of the sector left), in between it is interpolated
+ * with the speed measured over the last sector (low-pass per transition, limited so that it cannot run past the next
+ * boundary), at standstill it is the sector centre (at most 30 deg off: still 87 % of the torque).  A transition is taken
+ * after two equal samples (one control cycle of debouncing).                                                           */
+#define HALL_WINDOW      0.010f     /* [s] speed = angle / time of the last sectors within this window (1 ... 6 sectors) */
+#define HALL_OMEGA_MIN   1.0f       /* [rad/s el] below: standstill, angle = sector centre                  */
+#define HALL_PERIOD_MAX  2.0f       /* [s] a longer time between two transitions gives no speed sample      */
+#define HALL_STUCK_TIME  0.5f       /* [s] torque >= half the limit and no transition this long: MCF_FLT_HALL */
+
+static void HallLoad(MCF_MOTOR *m)
+{
+    MCF_HALL_DATA *h = &m->hall;
+    const MCF_MOTOR_CFG *c = m->cfg;
+    h->enable = (c->hallEnable > 0.5f) ? 1u : 0u;
+    h->interp = (c->hallInterp > 0.5f) ? 1u : 0u;
+    h->invert = c->hallInvert;
+    h->bitA = c->hallBitA;  h->bitB = c->hallBitB;  h->bitC = c->hallBitC;
+    h->offset = c->hallOffset;
+    h->seq0 = c->hallSeq[0];  h->seq1 = c->hallSeq[1];  h->seq2 = c->hallSeq[2];
+    h->seq3 = c->hallSeq[3];  h->seq4 = c->hallSeq[4];  h->seq5 = c->hallSeq[5];
+    h->edge0 = c->hallEdge[0];  h->edge1 = c->hallEdge[1];  h->edge2 = c->hallEdge[2];
+    h->edge3 = c->hallEdge[3];  h->edge4 = c->hallEdge[4];  h->edge5 = c->hallEdge[5];
+}
+
+/* seq0..5 / edge0..5 -> lookup tables; tableOk = 0 when they are not usable (codes not a permutation of 1 ... 6, or a
+ * sector narrower than 23 deg / wider than 109 deg) */
+static bool HallBuildTables(MCF_MOTOR *m)
+{
+    MCF_HALL_DATA *h = &m->hall;
+    const uint16_t seq[6] = { h->seq0, h->seq1, h->seq2, h->seq3, h->seq4, h->seq5 };
+    const float    edg[6] = { h->edge0, h->edge1, h->edge2, h->edge3, h->edge4, h->edge5 };
+    uint16_t idx[8];
+    float span[6];
+    for (uint16_t k = 0u; k < 8u; k++) idx[k] = 6u;
+    bool ok = true;
+    for (uint16_t k = 0u; (k < 6u) && ok; k++)
+    {
+        if ((seq[k] == 0u) || (seq[k] > 6u) || (idx[seq[k]] != 6u)) ok = false;
+        else idx[seq[k]] = k;
+    }
+    for (uint16_t k = 0u; (k < 6u) && ok; k++)
+    {
+        float s = edg[(k + 1u) % 6u] - edg[k];
+        while (s <= 0.0f) s += MCF_K_TWO_PI;
+        while (s > MCF_K_TWO_PI) s -= MCF_K_TWO_PI;
+        if ((s < 0.4f) || (s > 1.9f)) ok = false;
+        span[k] = s;
+    }
+    if (ok)
+    {
+        for (uint16_t k = 0u; k < 8u; k++) h->x.idx[k] = idx[k];
+        for (uint16_t k = 0u; k < 6u; k++) { h->x.edge[k] = wrapPi(edg[k]); h->x.span[k] = span[k]; }
+    }
+    h->tableOk = ok ? 1u : 0u;
+    return ok;
+}
+
+static inline float HallCentre(const MCF_HALL_DATA *h, uint16_t k)
+{
+    return wrapPi(h->x.edge[k] + 0.5f * h->x.span[k]);
+}
+
+/* code of the virtual rotor (TEST: simRpm) */
+static uint16_t HallSimCode(const MCF_HALL_DATA *h)
+{
+    const uint16_t seq[6] = { h->seq0, h->seq1, h->seq2, h->seq3, h->seq4, h->seq5 };
+    for (uint16_t k = 0u; k < 6u; k++)
+    {
+        const float rel = h->simTheta - h->x.edge[k];
+        float r = rel;
+        while (r < 0.0f) r += MCF_K_TWO_PI;
+        while (r >= MCF_K_TWO_PI) r -= MCF_K_TWO_PI;
+        if (r < h->x.span[k]) return seq[k];
+    }
+    return 0u;
+}
+
+/* restart the tracking at the sector of this code: angle = sector centre, speed 0 */
+static void HallResync(MCF_MOTOR *m, uint16_t code)
+{
+    MCF_HALL_DATA *h = &m->hall;
+    const uint16_t k = h->x.idx[code & 7u];
+    h->x.last = h->x.prev = code;
+    h->x.cnt = 0u;
+    h->x.omegaF = 0.0f;
+    h->x.dir = 0;
+    h->x.ringN = 0u;
+    h->sector = k;
+    h->thetaStep = h->theta = wrapPi(HallCentre(h, k) + h->offset);
+    h->omega = h->rpm = 0.0f;
+}
+
+static void HallFault(MCF_MOTOR *m, uint16_t err)
+{
+    MCF_HALL_DATA *h = &m->hall;
+    h->error = err;
+    if (h->active != 0u) h->x.fault = MCF_FLT_HALL;     /* the supervision stops the motor (FaultChecks) */
+}
+
+/* every control cycle, in every state: read the lines, follow the sectors, speed and angle */
+static void HallTrack(MCF_MOTOR *m)
+{
+    MCF_HALL_DATA *h = &m->hall;
+    const MCF_MOTOR_CFG *c = m->cfg;
+    const float ts = c->ts;
+
+    if ((h->active == 0u) && (++h->x.div >= 20u))        /* tables (writable over X2Cscope) at 1 kHz while not in use */
+    {
+        h->x.div = 0u;
+        (void)HallBuildTables(m);
+    }
+
+    uint16_t code;
+    const bool sim = (h->simRpm != 0.0f) && (h->active == 0u) && (h->tableOk != 0u);
+    if ((sim ? 1u : 0u) != h->x.sim)
+    {
+        h->x.sim = sim ? 1u : 0u;                      /* switched between the lines and the virtual rotor: start over */
+        h->valid = 0u;
+    }
+    if (sim)
+    {
+        h->simTheta = wrapPi(h->simTheta + h->simRpm * c->radPerRpmEl * ts);
+        code = HallSimCode(h);
+    }
+    else
+    {
+        if (m->hw->hallPort == 0)
+        {
+            h->valid = 0u;
+            h->error = MCF_HALL_ERR_NO_INPUT;
+            return;
+        }
+        const uint32_t p = m->hw->hallPort();
+        h->port = p;
+        code = (uint16_t)(((p >> (h->bitA & 31u)) & 1u) | (((p >> (h->bitB & 31u)) & 1u) << 1)
+                          | (((p >> (h->bitC & 31u)) & 1u) << 2));
+        code ^= (uint16_t)(h->invert & 7u);
+    }
+    h->code = code;
+    h->a = code & 1u;  h->b = (code >> 1) & 1u;  h->c = (code >> 2) & 1u;
+
+    if (h->tableOk == 0u)
+    {
+        h->valid = 0u;
+        HallFault(m, MCF_HALL_ERR_TABLE);
+        return;
+    }
+    if ((code == 0u) || (code > 6u))
+    {
+        h->valid = 0u;
+        HallFault(m, MCF_HALL_ERR_INVALID);
+        h->x.prev = code;
+        return;
+    }
+    if (h->valid == 0u)                                  /* first valid code (power-up, after an error) */
+    {
+        HallResync(m, code);
+        h->valid = 1u;
+        return;
+    }
+
+    if ((code == h->x.prev) && (code != h->x.last))     /* two equal samples in a row: a real transition */
+    {
+        const uint16_t i = h->x.idx[code], il = h->x.idx[h->x.last];
+        const uint16_t d = (uint16_t)((i + 6u - il) % 6u);
+        if ((d != 1u) && (d != 5u))
+        {
+            h->seqErrors++;
+            HallFault(m, MCF_HALL_ERR_SEQUENCE);
+            HallResync(m, code);
+            return;
+        }
+        const int16_t dir = (d == 1u) ? 1 : -1;
+        const float edgeAng = (d == 1u) ? h->x.edge[i] : h->x.edge[il];
+        const uint32_t cyc = h->x.cnt + 1u;              /* control cycles since the previous transition, this one included */
+        if ((dir != h->x.dir) || ((float)cyc * ts >= HALL_PERIOD_MAX))
+        {
+            h->x.omegaF = 0.0f;                          /* first transition / reversal / long stop: no speed sample yet */
+            h->x.ringN = 0u;
+        }
+        else
+        {
+            /* the sector just left was crossed completely: its width and time go into the ring of the last six; the speed
+             * is total angle / total time of the newest sectors within HALL_WINDOW (no bias from the 1 / time of short,
+             * quantised sector times; widths from the calibration, so uneven sectors do not show up as speed ripple) */
+            h->x.ringI = (uint16_t)((h->x.ringI + 1u) % 6u);
+            h->x.ringCnt[h->x.ringI]  = cyc;
+            h->x.ringSpan[h->x.ringI] = h->x.span[il];
+            if (h->x.ringN < 6u) h->x.ringN++;
+            uint32_t sumCnt = 0u;
+            float sumSpan = 0.0f;
+            const uint32_t win = (uint32_t)(HALL_WINDOW / ts);
+            for (uint16_t n = 0u, j = h->x.ringI; n < h->x.ringN; n++, j = (uint16_t)((j + 5u) % 6u))
+            {
+                sumCnt  += h->x.ringCnt[j];
+                sumSpan += h->x.ringSpan[j];
+                if (sumCnt >= win) break;
+            }
+            h->x.omegaF = (float)dir * sumSpan / ((float)sumCnt * ts);
+        }
+        h->x.dir = dir;
+        h->period = (float)cyc * ts;
+        h->thetaStep = h->theta = wrapPi(edgeAng + h->offset);     /* the interpolation below adds this cycle's omega * ts */
+        h->sector = i;
+        h->x.last = code;
+        h->x.cnt = 0u;
+        h->edges++;
+    }
+    else if (h->x.cnt < 0xFFFFFFF0u)
+    {
+        h->x.cnt++;
+    }
+    h->x.prev = code;
+
+    /* the speed must fit the time since the last transition: the rotor has not reached the next boundary yet */
+    const uint16_t k = h->x.idx[h->x.last];
+    const float elapsed = (float)h->x.cnt * ts;
+    if ((elapsed > 0.0f) && (absf(h->x.omegaF) * elapsed > h->x.span[k]))
+        h->x.omegaF = ((h->x.omegaF > 0.0f) ? 1.0f : -1.0f) * h->x.span[k] / elapsed;
+    if (absf(h->x.omegaF) < HALL_OMEGA_MIN) h->x.omegaF = 0.0f;
+    h->omega = h->x.omegaF;
+    h->rpm   = h->omega * c->rpmPerRadEl;
+
+    if (h->x.omegaF == 0.0f)
+    {
+        h->thetaStep = h->theta = wrapPi(HallCentre(h, k) + h->offset);
+    }
+    else if (h->interp != 0u)
+    {
+        float rel = wrapPi(h->theta - h->offset - h->x.edge[k]) + h->x.omegaF * ts;
+        rel = clampf(rel, 0.0f, h->x.span[k]);
+        h->theta = wrapPi(h->x.edge[k] + rel + h->offset);
+    }
+    else
+    {
+        h->theta = h->thetaStep;
+    }
+    if (sim) h->errSim = wrapPi(h->theta - h->simTheta);
+}
+
+/* start request with enable = 1: the real lines (no simulation), a usable table and a valid code */
+static bool HallCanStart(MCF_MOTOR *m)
+{
+    MCF_HALL_DATA *h = &m->hall;
+    h->simRpm = 0.0f;
+    h->error = MCF_HALL_ERR_NONE;
+    h->valid = 0u;
+    (void)HallBuildTables(m);
+    HallTrack(m);
+    return (h->valid != 0u) && (h->tableOk != 0u) && (m->hw->hallPort != 0);
+}
+#endif /* MCF_HALL_BUILD */
+
+#if MCF_QEI_BUILD
+/* ------------------------------------------------------------------ */
+/* Quadrature encoder: rotor angle and speed from the decoder count     */
+/* ------------------------------------------------------------------ */
+#define QEI_STUCK_TIME   0.5f       /* [s] torque >= half the limit and not one count this long: MCF_FLT_QEI   */
+#define QEI_MOVE_MIN     0.25f      /* alignment: at least this part of the expected movement, else NO_MOVE    */
+#define QEI_RATIO_MIN    0.5f       /* alignment: accepted movement / expected                                 */
+#define QEI_RATIO_MAX    1.5f
+
+static void QeiLoad(MCF_MOTOR *m)
+{
+    MCF_QEI_DATA *q = &m->qei;
+    const MCF_MOTOR_CFG *c = m->cfg;
+    q->enable      = (c->qeiEnable > 0.5f) ? 1u : 0u;
+    q->cpr         = c->qeiCpr;
+    q->dir         = (c->qeiDir < 0) ? -1 : 1;
+    q->swapAB      = c->qeiSwapAB;
+    q->offset      = c->qeiOffset;
+    q->speedCycles = c->qeiSpeedCycles;
+    q->speedFilt   = c->qeiSpeedFilt;
+    q->alignI      = c->qeiAlignI;
+}
+
+static inline uint16_t QeiPolePairs(const MCF_MOTOR *m)
+{
+    return (uint16_t)(m->cfg->polePairs + 0.5f);
+}
+
+/* signed difference a - b of two counts, wrapped to +-cpr / 2 */
+static int32_t QeiDelta(const MCF_QEI_DATA *q, uint32_t a, uint32_t b)
+{
+    const int32_t cpr = (int32_t)q->x.cprApplied;
+    int32_t d = (int32_t)a - (int32_t)b;
+    if (d > cpr / 2) d -= cpr;
+    else if (d < -(cpr / 2)) d += cpr;
+    return d;
+}
+
+/* electrical angle of a (fractional) count: dir * (pos - zero) / cpr * 2 pi * polePairs + offset */
+static float QeiAngle(const MCF_QEI_DATA *q, float pos, uint16_t pp)
+{
+    const float cpr = (float)q->x.cprApplied;
+    float rel = pos - (float)(q->zero % q->x.cprApplied);
+    while (rel < 0.0f) rel += cpr;
+    while (rel >= cpr) rel -= cpr;
+    float frac = rel / cpr;
+    if (q->dir < 0) frac = 1.0f - frac;
+    float phase = frac * (float)pp;
+    phase -= (float)(uint32_t)phase;
+    return wrapPi(phase * MCF_K_TWO_PI + q->offset);
+}
+
+static void QeiFault(MCF_MOTOR *m, uint16_t err)
+{
+    m->qei.error = err;
+    if (m->qei.active != 0u) m->qei.x.fault = MCF_FLT_QEI;     /* the supervision stops the motor (FaultChecks) */
+}
+
+/* every control cycle, in every state: decoder set-up, count, multi-turn position, speed, angle */
+static void QeiTrack(MCF_MOTOR *m)
+{
+    MCF_QEI_DATA *q = &m->qei;
+    const MCF_MOTOR_CFG *c = m->cfg;
+    const float ts = c->ts;
+    const uint16_t pp = QeiPolePairs(m);
+
+    if ((m->hw->qeiCount == 0) || (m->hw->qeiSetup == 0))
+    {
+        q->error = MCF_QEI_ERR_NO_INPUT;
+        return;
+    }
+    if (q->active == 0u)
+    {
+        if ((q->cpr >= 4u) && (q->cpr <= 65535u) && ((q->cpr != q->x.cprApplied) || (q->swapAB != q->x.swapApplied)))
+        {
+            m->hw->qeiSetup(q->cpr, q->swapAB != 0u);   /* new range / swap: count from 0, the electrical zero is lost */
+            q->x.cprApplied  = q->cpr;
+            q->x.swapApplied = q->swapAB;
+            q->zeroOk = 0u;
+            q->x.posPrev = q->x.posLast = q->x.simPos = 0u;
+            q->x.acc = 0;  q->x.cnt = 0u;  q->x.omegaF = 0.0f;
+        }
+        if (q->realign != 0u)
+        {
+            q->realign = 0u;
+            q->zeroOk = 0u;
+        }
+    }
+    if ((q->x.cprApplied < 4u) || (pp == 0u))
+    {
+        q->error = MCF_QEI_ERR_PARAM;
+        return;
+    }
+
+    const bool sim = (q->simRpm != 0.0f) && (q->active == 0u);
+    uint32_t pos;
+    if (sim)
+    {
+        /* virtual encoder: counts of a rotor turning at simRpm in the direction of rising electrical angle */
+        q->x.simFrac += q->simRpm * (1.0f / 60.0f) * (float)q->x.cprApplied * ts * (float)q->dir;
+        const int32_t dc = (int32_t)q->x.simFrac;
+        q->x.simFrac -= (float)dc;
+        const int32_t cpr = (int32_t)q->x.cprApplied;
+        q->x.simPos = (uint32_t)((((int32_t)q->x.simPos + (dc % cpr)) + cpr) % cpr);
+        pos = q->x.simPos;
+    }
+    else
+    {
+        pos = m->hw->qeiCount();
+    }
+    if ((sim ? 1u : 0u) != q->x.sim)                   /* switched between the decoder and the virtual encoder */
+    {
+        q->x.sim = sim ? 1u : 0u;
+        q->x.posPrev = q->x.posLast = pos;
+        q->x.cnt = 0u;
+        q->x.omegaF = 0.0f;
+    }
+    q->pos = pos;
+
+    const int32_t d1 = QeiDelta(q, pos, q->x.posLast);
+    q->x.acc += d1;
+    q->x.posLast = pos;
+    q->x.stuckCnt = (d1 != 0) ? 0u : ((q->x.stuckCnt < 0xFFFFFFF0u) ? (q->x.stuckCnt + 1u) : q->x.stuckCnt);
+    q->posDeg = (float)q->x.acc * ((q->dir < 0) ? -360.0f : 360.0f) / (float)q->x.cprApplied;
+
+    const uint16_t n = (q->speedCycles < 4u) ? 4u : q->speedCycles;
+    if (++q->x.cnt >= n)
+    {
+        const float d = (float)QeiDelta(q, pos, q->x.posPrev);
+        const float wm = ((q->dir < 0) ? -d : d) * (MCF_K_TWO_PI / (float)q->x.cprApplied) / ((float)n * ts);
+        q->x.omegaF += clampf(q->speedFilt, 0.02f, 1.0f) * (wm * (float)pp - q->x.omegaF);
+        q->x.posPrev = pos;
+        q->x.cnt = 0u;
+    }
+    q->omega = q->x.omegaF;
+    q->rpm   = q->omega * c->rpmPerRadEl;
+
+    if (q->zeroOk != 0u) q->theta = QeiAngle(q, (float)pos, pp);
+    if (sim)
+    {
+        q->simTheta = QeiAngle(q, (float)q->x.simPos + q->x.simFrac, pp);
+        q->errSim = wrapPi(q->theta - q->simTheta);
+    }
+}
+
+/* start request with enable = 1: decoder programmed, no simulation */
+static bool QeiCanStart(MCF_MOTOR *m)
+{
+    MCF_QEI_DATA *q = &m->qei;
+    q->simRpm = 0.0f;
+    q->error = MCF_QEI_ERR_NONE;
+    QeiTrack(m);                                       /* the real count (also after a simulation) */
+    return (q->error == MCF_QEI_ERR_NONE) && (m->hw->qeiCount != 0) && (q->x.cprApplied >= 4u) && (QeiPolePairs(m) > 0u);
+}
+
+/* first start after power-up: d current at 90 deg el, then at 0 deg el; the count there is the electrical zero.  The
+ * second step turns the rotor by -90 deg el: it must move by about cpr / (4 pp) counts in the calibrated direction. */
+static void QeiAlignStep(MCF_MOTOR *m)
+{
+    MCF_QEI_DATA *q = &m->qei;
+    const MCF_MOTOR_CFG *c = m->cfg;
+    const uint32_t ticks = (c->qeiAlignTicks > 10u) ? c->qeiAlignTicks : 10u;
+    const float target = clampf(q->alignI, 0.0f, c->iqMax);
+    const float step = target * 4.0f / (float)ticks;                 /* current ramp over a quarter of a step */
+    m->ctl.idqRef.d += clampf(target - m->ctl.idqRef.d, -step, step);
+    m->ctl.idqRef.q = 0.0f;
+    m->ctl.theta = (q->state == MCF_QEI_ALIGN90) ? MCF_K_HALF_PI : 0.0f;
+    q->theta = m->ctl.theta;
+    if (++q->x.timer < ticks) return;
+    q->x.timer = 0u;
+    if (q->state == MCF_QEI_ALIGN90)
+    {
+        q->x.stuckCnt = 0u;
+        q->zero = q->pos;                               /* reference of the second step */
+        q->state = MCF_QEI_ALIGN0;
+        return;
+    }
+    const int32_t mv = QeiDelta(q, q->pos, q->zero);
+    const float expect = -(float)q->dir * (float)q->x.cprApplied / (4.0f * (float)QeiPolePairs(m));
+    q->alignMove = mv;
+    q->ratio = (float)mv / expect;
+    if (absf((float)mv) < QEI_MOVE_MIN * absf(expect)) QeiFault(m, MCF_QEI_ERR_NO_MOVE);
+    else if (q->ratio < 0.0f)                           QeiFault(m, MCF_QEI_ERR_DIRECTION);
+    else if ((q->ratio < QEI_RATIO_MIN) || (q->ratio > QEI_RATIO_MAX)) QeiFault(m, MCF_QEI_ERR_RATIO);
+    else
+    {
+        q->zero = q->pos;                               /* electrical angle 0 */
+        q->zeroOk = 1u;
+        q->x.acc = 0;
+        q->theta = QeiAngle(q, (float)q->pos, QeiPolePairs(m));
+        q->state = MCF_QEI_RUN;
+        m->start.complete = true;                       /* STARTING -> RUNNING: speed loop on the encoder speed */
+    }
+}
+#endif /* MCF_QEI_BUILD */
+
+/* speed feedback of the supervision and the stop: the Hall / encoder speed while they commutate, else the estimator's */
+static inline float FeedbackOmega(const MCF_MOTOR *m)
+{
+#if MCF_QEI_BUILD
+    if ((m->qei.active != 0u) && (m->qei.state == MCF_QEI_RUN)) return m->qei.omega;
+#endif
+#if MCF_HALL_BUILD
+    if (m->hall.active != 0u) return m->hall.omega;
+#endif
+    return m->est.omega;
+}
+
 /* one active control cycle (STARTING, RUNNING or coast tracking) */
 static void ActiveStep(MCF_MOTOR *m)
 {
@@ -967,12 +1434,43 @@ static void ActiveStep(MCF_MOTOR *m)
     m->meas.pElec = 1.5f * (m->ctl.vabApplied.alpha * m->meas.iab.alpha + m->ctl.vabApplied.beta * m->meas.iab.beta);
 
     EstimatorStep(m);
-    m->ctl.omegaEst = m->est.omega;
+    m->ctl.omegaEst = FeedbackOmega(m);
 
-    /* commutation: HFI observer, open-loop startup angle, or estimator angle */
-    bool openLoop;
+    /* commutation: encoder angle, Hall angle, HFI observer, open-loop startup angle, or estimator angle */
+    bool openLoop = false;
 #if MCF_HFI_BUILD
     const bool hfiCtl = (m->hfi.active != 0u);
+#endif
+#if MCF_QEI_BUILD
+    const bool qeiCtl = (m->qei.active != 0u);
+#endif
+#if MCF_HALL_BUILD
+    const bool hallCtl = (m->hall.active != 0u);
+#endif
+#if MCF_QEI_BUILD
+    if (qeiCtl)
+    {
+        if (m->qei.state != MCF_QEI_RUN)
+        {
+            QeiAlignStep(m);                         /* first start after power-up only: find the electrical zero */
+        }
+        else
+        {
+            m->ctl.theta = m->qei.theta;             /* closed loop from standstill: no open-loop startup */
+            m->qei.errEst = wrapPi(m->est.theta - m->qei.theta);
+        }
+    }
+    else
+#endif
+#if MCF_HALL_BUILD
+    if (hallCtl)
+    {
+        m->ctl.theta = m->hall.theta;                /* closed loop from standstill: no open-loop startup */
+        m->hall.errEst = wrapPi(m->est.theta - m->hall.theta);
+    }
+    else
+#endif
+#if MCF_HFI_BUILD
     if (hfiCtl)
     {
         HfiStep(m);
@@ -1014,6 +1512,21 @@ static void ActiveStep(MCF_MOTOR *m)
     {
         m->ctl.velDiv = 0u;
         CogSlowUpdate(m);
+#if MCF_QEI_BUILD
+        if (qeiCtl)
+        {
+            if (running && (m->qei.state == MCF_QEI_RUN))
+                VelocityLoop(m, m->qei.omega, 0.0f, 0.0f);   /* speed loop on the encoder speed from 0 rpm */
+        }
+        else
+#endif
+#if MCF_HALL_BUILD
+        if (hallCtl)
+        {
+            if (running) VelocityLoop(m, m->hall.omega, 0.0f, 0.0f);   /* speed loop on the Hall speed from 0 rpm */
+        }
+        else
+#endif
 #if MCF_HFI_BUILD
         if (hfiCtl && (m->hfi.active != 0u) && (m->hfi.state == MCF_HFI_RUN))
         {
@@ -1047,6 +1560,14 @@ static void EnterFault(MCF_MOTOR *m, uint16_t flags)
     m->cmd.runRemote  = 0u;
 #if MCF_HFI_BUILD
     HfiStop(m);
+#endif
+#if MCF_HALL_BUILD
+    m->hall.active = 0u;
+#endif
+#if MCF_QEI_BUILD
+    m->qei.active = 0u;
+    m->qei.state = MCF_QEI_OFF;
+    if ((flags & MCF_FLT_QEI) != 0u) m->qei.zeroOk = 0u;    /* the zero may be wrong: align again at the next start */
 #endif
     m->hw->pwmOff();
 }
@@ -1088,12 +1609,13 @@ static void FaultChecks(MCF_MOTOR *m)
 
     if (s == MCF_ST_RUNNING)
     {
-        m->ctl.rpmEst = m->est.omega * c->rpmPerRadEl;
+        const float wFb = FeedbackOmega(m);
+        m->ctl.rpmEst = wFb * c->rpmPerRadEl;
 
         if (absf(m->ctl.rpmEst) > c->overspeedRpm)
             f |= MCF_FLT_OVERSPEED;
 
-        if (absf(m->est.omega) < c->stallRatio * absf(m->ctl.omegaCmd))
+        if (absf(wFb) < c->stallRatio * absf(m->ctl.omegaCmd))
         {
             if (++m->sys.stallTimer >= c->stallTicks)
                 f |= MCF_FLT_STALL;
@@ -1105,11 +1627,33 @@ static void FaultChecks(MCF_MOTOR *m)
     }
     else if (m->sys.coastTracking)
     {
-        m->ctl.rpmEst = m->est.omega * c->rpmPerRadEl;
+        m->ctl.rpmEst = FeedbackOmega(m) * c->rpmPerRadEl;
     }
 
 #if MCF_HFI_BUILD
     if (m->hfi.x.fault != 0u) { f |= m->hfi.x.fault; m->hfi.x.fault = 0u; }
+#endif
+#if MCF_HALL_BUILD
+    /* Hall sensors commutate, the speed loop asks for at least half the current limit and no transition follows: wrong
+     * table, disconnected / floating sensor lines (they can read a valid code) or a blocked rotor - stop the motor */
+    if ((s == MCF_ST_RUNNING) && (m->hall.active != 0u) && !m->sys.coastTracking
+        && (absf(m->ctl.idqRef.q) >= 0.5f * c->iqMax) && ((float)m->hall.x.cnt * c->ts > HALL_STUCK_TIME))
+    {
+        m->hall.error = MCF_HALL_ERR_STUCK;
+        f |= MCF_FLT_HALL;
+    }
+    if (m->hall.x.fault != 0u) { f |= m->hall.x.fault; m->hall.x.fault = 0u; }
+#endif
+#if MCF_QEI_BUILD
+    /* the encoder commutates, the speed loop asks for at least half the current limit and not one count follows:
+     * encoder lost (wiring, supply, QEI / HALL switch of the board) or rotor blocked - stop the motor */
+    if ((s == MCF_ST_RUNNING) && (m->qei.active != 0u) && (m->qei.state == MCF_QEI_RUN) && !m->sys.coastTracking
+        && (absf(m->ctl.idqRef.q) >= 0.5f * c->iqMax) && ((float)m->qei.x.stuckCnt * c->ts > QEI_STUCK_TIME))
+    {
+        m->qei.error = MCF_QEI_ERR_STUCK;
+        f |= MCF_FLT_QEI;
+    }
+    if (m->qei.x.fault != 0u) { f |= m->qei.x.fault; m->qei.x.fault = 0u; }
 #endif
     if (f != 0u) EnterFault(m, f);
 }
@@ -1202,14 +1746,28 @@ static void StoppingStep(MCF_MOTOR *m)
     if (m->sys.coastTracking)
     {
         ActiveStep(m);
-        if ((absf(m->est.omega) < c->stopTrackMinOmega) || (++m->sys.timer >= c->stopTrackTicks))
+        if ((absf(FeedbackOmega(m)) < c->stopTrackMinOmega) || (++m->sys.timer >= c->stopTrackTicks))
         {
             m->hw->pwmMinimalImpact();
             m->sys.coastTracking = false;
             m->sys.timer = 0u;
+#if MCF_HALL_BUILD
+            m->hall.active = 0u;
+#endif
+#if MCF_QEI_BUILD
+            m->qei.active = 0u;
+            m->qei.state = MCF_QEI_OFF;
+#endif
         }
         return;
     }
+#if MCF_HALL_BUILD
+    m->hall.active = 0u;
+#endif
+#if MCF_QEI_BUILD
+    m->qei.active = 0u;
+    m->qei.state = MCF_QEI_OFF;
+#endif
     if (++m->sys.timer >= c->stopCoastTicks)
     {
         m->sys.state = MCF_ST_STOPPED;
@@ -1227,6 +1785,58 @@ static void StateMachineStep(MCF_MOTOR *m)
     case MCF_ST_STOPPED:
         if (m->sys.runRequest)
         {
+#if MCF_QEI_BUILD
+            if (m->qei.enable != 0u)
+            {
+                if (!QeiCanStart(m))                   /* no encoder / parameters: never energise the motor */
+                {
+                    if (m->qei.error == MCF_QEI_ERR_NONE) m->qei.error = MCF_QEI_ERR_PARAM;
+                    EnterFault(m, MCF_FLT_QEI);
+                    break;
+                }
+                ActiveStatesInit(m);
+                m->qei.active = 1u;
+                m->qei.x.stuckCnt = 0u;
+                m->qei.x.timer = 0u;
+                m->start.state = MCF_SU_COMPLETE;       /* no I-f startup */
+                if (m->qei.zeroOk != 0u)
+                {
+                    m->qei.state = MCF_QEI_RUN;
+                    m->ctl.theta = m->qei.theta;
+                    m->start.complete = true;
+                    m->sys.state = MCF_ST_RUNNING;      /* speed loop on the encoder speed right away */
+                }
+                else
+                {
+                    m->qei.state = MCF_QEI_ALIGN90;     /* first start since power-up: alignment, then RUNNING */
+                    m->ctl.theta = MCF_K_HALF_PI;
+                    m->start.complete = false;
+                    m->sys.state = MCF_ST_STARTING;
+                }
+                sincosOf(m->ctl.theta, &m->ctl.sc);
+                break;
+            }
+#endif
+#if MCF_HALL_BUILD
+            if (m->hall.enable != 0u)
+            {
+                if (!HallCanStart(m))                  /* no lines / table, or code 000 / 111: never energise the motor */
+                {
+                    if (m->hall.error == MCF_HALL_ERR_NONE) m->hall.error = MCF_HALL_ERR_INVALID;
+                    EnterFault(m, MCF_FLT_HALL);
+                    break;
+                }
+                ActiveStatesInit(m);
+                m->hall.active = 1u;
+                m->hall.seqErrors = 0u;
+                m->ctl.theta = m->hall.theta;           /* sector centre at standstill */
+                sincosOf(m->ctl.theta, &m->ctl.sc);
+                m->start.state = MCF_SU_COMPLETE;       /* no I-f startup */
+                m->start.complete = true;
+                m->sys.state = MCF_ST_RUNNING;          /* speed loop on the Hall speed right away */
+                break;
+            }
+#endif
             ActiveStatesInit(m);                       /* direction is taken from the command */
             m->ctl.theta = m->cfg->stRampupAngle;
             sincosOf(m->ctl.theta, &m->ctl.sc);
@@ -1298,11 +1908,24 @@ void MCF_MotorInit(MCF_MOTOR *m, const MCF_MOTOR_CFG *cfg, const MCF_MOTOR_HW *h
     m->hfi.pllBw   = cfg->hfiPllBw;
     HfiParUpdate(m);
 #endif
+#if MCF_HALL_BUILD
+    HallLoad(m);
+    (void)HallBuildTables(m);
+#endif
+#if MCF_QEI_BUILD
+    QeiLoad(m);
+#endif
 }
 
 void MCF_MotorIsrStep(MCF_MOTOR *m)
 {
     MeasureStep(m);
+#if MCF_HALL_BUILD
+    HallTrack(m);                                 /* Hall signals, angle and speed in every state (monitor) */
+#endif
+#if MCF_QEI_BUILD
+    QeiTrack(m);                                  /* encoder count, angle and speed in every state (monitor) */
+#endif
     StateMachineStep(m);
     FaultChecks(m);
     m->sys.isrCount++;

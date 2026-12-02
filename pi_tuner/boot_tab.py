@@ -4,7 +4,7 @@ boot_tab.py -- GUI tab "Boot loader": firmware update over the X2Cscope UART (MD
 Mixin of pi_tuner_gui.MainWindow (uses its port / baud / ELF controls, the connection, Job and the log).
   * Update firmware: requests the boot loader from the running firmware (X2Cscope), sends the application image with the MDFU
     protocol (460800 baud), the boot loader verifies and starts it.  Works for mb_float.X and for generated projects.
-  * Program boot loader + application: first installation (or recovery) with the PKoB4 programmer through MPLAB X's ipecmd.
+  * Program boot loader + application: first installation (or recovery) with the PKoB4 programmer through MPLAB X IPE's ipecmd.
 """
 from __future__ import annotations
 
@@ -95,7 +95,7 @@ class BootTabMixin:
         colA.addStretch(1)
 
         # ---- programmer
-        g = QtWidgets.QGroupBox("First installation / recovery with the programmer (PKoB4, MPLAB X)")
+        g = QtWidgets.QGroupBox("First installation / recovery with the programmer (PKoB4, MPLAB X IPE)")
         gl = QtWidgets.QGridLayout(g)
         self.b_boot_hex = QtWidgets.QLabel("")
         self.b_boot_hex.setWordWrap(True)

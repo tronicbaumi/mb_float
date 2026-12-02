@@ -8,7 +8,7 @@ import sys, os
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 from pi_tuner_core import *
 
-ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "dist", "default", "production", "mb_float.X.production.elf"))
+ELF = os.path.normpath(os.path.join(HERE, "..", "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
 port = sys.argv[1] if len(sys.argv) > 1 else "COM3"
 lim = SafetyLimits(imag_abort_a=5.0, max_ramp_a=4.0, max_bias_a=2.5, max_test_rpm=1000.0)
 be = HardwareBackend(port, ELF, limits=lim); be.connect()

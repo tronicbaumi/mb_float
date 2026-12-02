@@ -101,7 +101,40 @@ enum
     MCF_FLT_CAL         = 0x0010,   /* current offset calibration out of range */
     MCF_FLT_STALL       = 0x0020,
     MCF_FLT_OVERSPEED   = 0x0040,
-    MCF_FLT_HFI         = 0x0080    /* high-frequency injection lost the rotor */
+    MCF_FLT_HFI         = 0x0080,   /* high-frequency injection lost the rotor */
+    MCF_FLT_HALL        = 0x0100,   /* Hall sensors: invalid code / skipped sector / no table while they give the angle */
+    MCF_FLT_QEI         = 0x0200    /* encoder: no binding, alignment without movement / wrong direction, no counts while driving */
+};
+
+/* quadrature encoder (QEI) */
+enum
+{
+    MCF_QEI_ERR_NONE = 0,
+    MCF_QEI_ERR_PARAM,           /* counts per revolution (4 ... 65535) or pole pairs not usable                  */
+    MCF_QEI_ERR_NO_INPUT,        /* the hardware binding of this motor has no encoder                            */
+    MCF_QEI_ERR_NO_MOVE,         /* alignment: the count did not change (no encoder signal, wiring, supply, switch) */
+    MCF_QEI_ERR_DIRECTION,       /* alignment: the encoder counts the other way than calibrated (dir, swapAB)     */
+    MCF_QEI_ERR_RATIO,           /* alignment: counts per 90 deg el far from cpr / (4 pole pairs)                 */
+    MCF_QEI_ERR_STUCK            /* torque >= half the limit but no count for 0.5 s (encoder lost, rotor blocked)  */
+};
+
+typedef enum
+{
+    MCF_QEI_OFF = 0,             /* not driving the motor (monitor only)                       */
+    MCF_QEI_ALIGN90,             /* first start after power-up: d current at 90 deg el          */
+    MCF_QEI_ALIGN0,              /* ... then at 0 deg el: the count there is the electrical zero */
+    MCF_QEI_RUN                  /* commutation and speed loop on the encoder                   */
+} MCF_QEI_STATE;
+
+/* Hall sensors (rotor angle from the three Hall lines) */
+enum
+{
+    MCF_HALL_ERR_NONE = 0,
+    MCF_HALL_ERR_INVALID,        /* Hall code 000 or 111: sensor supply, wiring, pin selection or inversion mask */
+    MCF_HALL_ERR_SEQUENCE,       /* a sector was skipped (glitch, wrong table, rotor faster than the sampling)    */
+    MCF_HALL_ERR_TABLE,          /* the sequence / edge table is not usable (seq0..5 a permutation of 1..6?)      */
+    MCF_HALL_ERR_NO_INPUT,       /* the hardware binding of this motor has no Hall inputs                         */
+    MCF_HALL_ERR_STUCK           /* torque >= half the limit but no transition for 0.5 s (table, open lines, blocked) */
 };
 
 /* Initial position detection + high-frequency injection (HFI) */

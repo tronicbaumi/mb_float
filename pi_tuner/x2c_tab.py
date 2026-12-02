@@ -285,6 +285,28 @@ def _split_name(name: str) -> List[str]:
     return _TOKEN.findall(name) or [name]
 
 
+def _tree_tokens(names: List[str]) -> Dict[str, List[str]]:
+    """tree path of every name: split at '.' and '[i]', but an index of an array that has only that one element (pyX2Cscope
+    names arrays of structures 'mcf.motor.hall.theta[0]') stays on the variable: 'theta[0]' instead of 'theta' -> '[0]'"""
+    count: Dict[str, int] = {}
+    toks = {n: _split_name(n) for n in names}
+    for n, t in toks.items():
+        if len(t) >= 2 and t[-1].startswith("["):
+            base = n[:len(n) - len(t[-1])]
+            count[base] = count.get(base, 0) + 1
+    for n, t in toks.items():
+        if len(t) >= 2 and t[-1].startswith("[") and not t[-2].startswith("[") and count.get(n[:len(n) - len(t[-1])]) == 1:
+            toks[n] = t[:-2] + [t[-2] + t[-1]]
+    return toks
+
+
+def _display(name: str, names) -> str:
+    """name shown in the tab: without the '[0]' of a one-element array (pyX2Cscope: 'mcf.motor.meas.vdc[0]' -> '...vdc')"""
+    if name.endswith("[0]") and (name[:-3] + "[1]") not in names:
+        return name[:-3]
+    return name
+
+
 def _natkey(s: str):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", s)]
 
@@ -700,7 +722,7 @@ class X2cTabMixin:
         the connection serves the pyX2Cscope tab only (the tuner tabs stay disabled)"""
         self._x2c_own = X2cSession(be.x2c, elf, be, own=True)
         self.connect_btn.setText("Disconnect")
-        name = os.path.basename(elf).replace(".production.elf", "")
+        name = os.path.splitext(os.path.basename(elf))[0]
         self.status_label.setText(f"connected to {name} - no tuner harness: pyX2Cscope tab only")
         self.status_label.setStyleSheet("font-weight:bold;color:#da5")
         self.append_log(f"connected to {name} ({elf}): firmware without the tuner's test harness - the tuning tabs are off, "
@@ -817,24 +839,27 @@ class X2cTabMixin:
         self._x2c_list_job.start()
 
     def _x2c_fill_list(self):
-        """variable tree: names split at '.' and '[i]' - a structure / an array is one entry that unfolds"""
+        """variable tree: names split at '.' and '[i]' - a structure / an array is one entry that unfolds (a one-element
+        array index stays on the variable: 'vdc[0]')"""
         vs, sfr = getattr(self, "_x2c_lists", ([], []))
         items = list(sfr if self.xs_sfr.isChecked() else vs)
         self._x2c_names = items
         names = set(items)
+        self._x2c_nameset = names
         model = QtGui.QStandardItemModel()
         nodes: Dict[str, QtGui.QStandardItem] = {}
         self._x2c_prefixes: Dict[str, List[str]] = {}
+        tree_tokens = _tree_tokens(items)
         for name in sorted(items, key=_natkey):
             parent = model.invisibleRootItem()
             path = ""
             pref = []
-            for tok in _split_name(name):
+            for tok in tree_tokens[name]:
                 path = path + tok if (not path or tok.startswith("[")) else path + "." + tok
                 pref.append(path)
                 it = nodes.get(path)
                 if it is None:
-                    it = QtGui.QStandardItem(tok)
+                    it = QtGui.QStandardItem(tok[:-3] if (tok.endswith("[0]") and not tok.startswith("[")) else tok)
                     it.setEditable(False)
                     it.setData(path, ROLE_PATH)
                     it.setData(path in names, ROLE_VAR)
@@ -849,6 +874,9 @@ class X2cTabMixin:
         self._x2c_model = model
         self._x2c_proxy.setSourceModel(model)
         self._x2c_filter()
+
+    def _x2c_disp(self, name: str) -> str:
+        return _display(name, getattr(self, "_x2c_nameset", ()))
 
     def _x2c_filter(self, *_):
         t = self.xs_filter.text().strip()
@@ -943,7 +971,8 @@ class X2cTabMixin:
                     it.setCheckState(QtCore.Qt.Checked if check else QtCore.Qt.Unchecked)
                 it.setFlags(fl)
                 return it
-            nm = item(r["name"] + ("  (SFR)" if r["sfr"] else ""), check=r["live"])
+            nm = item(self._x2c_disp(r["name"]) + ("  (SFR)" if r["sfr"] else ""), check=r["live"])
+            nm.setToolTip(r["name"])
             nm.setData(QtCore.Qt.UserRole, r["id"])
             t.setItem(i, W_NAME, nm)
             t.setItem(i, W_TYPE, item(""))
@@ -1085,7 +1114,8 @@ class X2cTabMixin:
             on.setFlags(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable | QtCore.Qt.ItemIsUserCheckable)
             on.setCheckState(QtCore.Qt.Checked if c["on"] else QtCore.Qt.Unchecked)
             t.setItem(i, C_ON, on)
-            nm = QtWidgets.QTableWidgetItem(c["name"] + ("  (SFR)" if c["sfr"] else ""))
+            nm = QtWidgets.QTableWidgetItem(self._x2c_disp(c["name"]) + ("  (SFR)" if c["sfr"] else ""))
+            nm.setToolTip(c["name"])
             nm.setFlags(QtCore.Qt.ItemIsEnabled | QtCore.Qt.ItemIsSelectable)
             t.setItem(i, C_NAME, nm)
             t.setItem(i, C_GAIN, QtWidgets.QTableWidgetItem(_num(c["gain"])))
@@ -1101,7 +1131,7 @@ class X2cTabMixin:
         self.xc_trig.clear()
         self.xc_trig.addItem("(none - free running)")
         for c in self._x2c_chans:
-            self.xc_trig.addItem(c["name"], (c["name"], c["sfr"]))
+            self.xc_trig.addItem(self._x2c_disp(c["name"]), (c["name"], c["sfr"]))
         k = self.xc_trig.findText(cur)
         self.xc_trig.setCurrentIndex(k if k >= 0 else 0)
         self.xc_trig.blockSignals(False)
@@ -1154,7 +1184,7 @@ class X2cTabMixin:
         for c in self._x2c_chans:
             if not c["on"]:
                 continue
-            cv = p.plot(pen=pg.mkPen(c["color"], width=2), name=c["name"])
+            cv = p.plot(pen=pg.mkPen(c["color"], width=2), name=self._x2c_disp(c["name"]))
             self._x2c_curves[c["name"]] = cv
             if last is not None and c["name"] in last[1]:
                 cv.setData(last[0] * 1e3, last[1][c["name"]] * c["gain"] + c["offset"])
@@ -1206,7 +1236,7 @@ class X2cTabMixin:
             y = data[c["name"]] * c["gain"] + c["offset"]
             ia = int(np.clip(np.searchsorted(t * 1e3, a), 0, len(t) - 1))
             ib = int(np.clip(np.searchsorted(t * 1e3, b), 0, len(t) - 1))
-            parts.append(f"{'.'.join(c['name'].split('.')[-2:])}: A {y[ia]:.5g}  B {y[ib]:.5g}  B-A {y[ib] - y[ia]:.5g}")
+            parts.append(f"{'.'.join(self._x2c_disp(c['name']).split('.')[-2:])}: A {y[ia]:.5g}  B {y[ib]:.5g}  B-A {y[ib] - y[ia]:.5g}")
         dt = b - a
         head = f"A {a:.4g} ms  B {b:.4g} ms  dt {dt:.4g} ms" + (f" ({1e3 / abs(dt):.4g} Hz)" if dt else "")
         self.xc_cursor_lbl.setText(head + "\n" + "\n".join(parts))
@@ -1226,7 +1256,7 @@ class X2cTabMixin:
                 self._x2c_tcurves[rid] = cv
             cv.setPen(pg.mkPen(COLORS[k % len(COLORS)], width=2))
             if p.plotItem.legend is not None:
-                p.plotItem.legend.addItem(cv, r["name"] + (f" [{r['unit']}]" if r["unit"] else ""))
+                p.plotItem.legend.addItem(cv, self._x2c_disp(r["name"]) + (f" [{r['unit']}]" if r["unit"] else ""))
         self._x2c_draw_trend()
 
     def _x2c_draw_trend(self):

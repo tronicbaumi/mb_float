@@ -1,17 +1,17 @@
 """
-prune_project.py -- reduce an MPLAB X firmware project to the code it needs.
+prune_project.py -- reduce an MPLAB VS Code firmware project to the code it needs.
 
 What is kept
-  * every source (.c / .s / .S) listed in nbproject/configurations.xml (these are the compiled files),
+  * every source (.c / .s / .S) of the project's file set (.vscode/<name>.mplab.json: these are the compiled files),
   * every header reachable from them through #include "..." / <...> (searched next to the including file and in the
     include directories of the project),
-  * the project description (Makefile, nbproject/*), README / LICENSE files and the files outside the code folders
+  * the project description (.vscode/), README / LICENSE files and the files outside the code folders
     (main.c, mcf/ ...) that are referenced by the project.
 What is removed
-  * build outputs (build/, dist/, debug/, .generated_files/, .closedloop/ ...), logs, backup files,
+  * build outputs (_build/, out/, cmake/ and MPLAB X's build/, dist/, debug/, .generated_files/ ...), logs, backup files,
   * code and generated metadata inside the code folders that nothing includes or compiles (unused motorBench / MCAF
     modules, aux files, manifests, model dumps),
-  * the matching <itemPath> entries of configurations.xml.
+  * explicit entries of removed files in the file set (glob patterns stay).
 
     python prune_project.py <project.X> [--apply]      (without --apply it only lists what would be removed)
 """
@@ -23,8 +23,10 @@ import shutil
 import sys
 from typing import Dict, List, Set, Tuple
 
+import mplab_project
+
 CODE_EXT = {".c", ".h", ".s", ".S", ".inc", ".cpp", ".hpp"}
-JUNK_DIRS = ("build", "dist", "debug", ".generated_files", ".closedloop", "__pycache__")
+JUNK_DIRS = ("build", "dist", "debug", ".generated_files", ".closedloop", "__pycache__", "_build", "out", "cmake", "nbproject")
 JUNK_FILES_RE = re.compile(r"(\.log|\.bak|\.o|\.d|\.elf|\.hex|\.map|\.autosave.*|-autosave\.yml|\.mc3|\.toml)$", re.I)
 KEEP_NAMES_RE = re.compile(r"^(license|readme|copying|notice)", re.I)
 INC_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
@@ -36,27 +38,27 @@ def _read(path: str) -> str:
 
 
 def project_sources(proj: str) -> List[str]:
-    """compiled sources (relative, forward slashes) from nbproject/configurations.xml"""
-    conf = os.path.join(proj, "nbproject", "configurations.xml")
-    if not os.path.exists(conf):
+    """compiled sources (relative, forward slashes) of the project's file set"""
+    if not mplab_project.is_project(proj):
         return []
-    items = re.findall(r"<itemPath>([^<]+)</itemPath>", _read(conf))
-    return [i for i in items if os.path.splitext(i)[1] in (".c", ".s", ".S") and os.path.exists(os.path.join(proj, i))]
+    return [i for i in mplab_project.sources(proj) if os.path.exists(os.path.join(proj, i))]
 
 
 def include_dirs(proj: str) -> List[str]:
     """-I directories of the project (relative); falls back to the usual MCC layout"""
-    conf = os.path.join(proj, "nbproject", "configurations.xml")
     dirs: List[str] = []
-    if os.path.exists(conf):
-        m = re.search(r"<incDir>(.*?)</incDir>", _read(conf), re.S)
-        if m:
-            dirs += re.findall(r"<pElem>([^<]+)</pElem>", m.group(1))
+    if mplab_project.is_project(proj):
+        props = mplab_project.toolchain_properties(mplab_project.load(proj))
+        for k in ("global.common-include-directories", "compiler.extra-include-directories"):
+            dirs += [d for d in str(props.get(k, "")).split(";") if d.strip()]
     dirs += ["mcc_generated_files", "mcc_generated_files/motorBench", "mcc_generated_files/motorBench/library/mc-library",
              "mcc_generated_files/motorBench/library/x2cscope", "mcf", "."]
     out, seen = [], set()
     for d in dirs:
-        d = d.replace("\\", "/").lstrip("./") or "."
+        d = d.replace("\\", "/")
+        while d.startswith("./"):
+            d = d[2:]
+        d = d or "."
         if d not in seen:
             seen.add(d)
             out.append(d)
@@ -64,13 +66,10 @@ def include_dirs(proj: str) -> List[str]:
 
 
 def project_libs(proj: str) -> List[str]:
-    """libraries / linker scripts listed in the project (they are linked, not included)"""
-    conf = os.path.join(proj, "nbproject", "configurations.xml")
-    if not os.path.exists(conf):
+    """libraries / linker scripts of the project (they are linked, not included)"""
+    if not mplab_project.is_project(proj):
         return []
-    txt = _read(conf)
-    items = re.findall(r"<itemPath>([^<]+)</itemPath>", txt) + re.findall(r"<linkerLibFileItem>([^<]+)</linkerLibFileItem>", txt)         + re.findall(r"<linkerLibProjectItem>([^<]+)</linkerLibProjectItem>", txt)
-    return [i.replace("\\", "/") for i in items
+    return [i for i in mplab_project.files(proj)
             if os.path.splitext(i)[1].lower() in (".a", ".lib", ".ld", ".gld") and os.path.exists(os.path.join(proj, i))]
 
 
@@ -103,7 +102,7 @@ def plan(proj: str) -> Tuple[List[str], List[str]]:
     proj = os.path.abspath(proj)
     sources = project_sources(proj)
     if not sources:
-        raise SystemExit(f"{proj}: no compiled sources found in nbproject/configurations.xml - this is not an MPLAB X project, not pruning")
+        raise SystemExit(f"{proj}: no compiled sources in .vscode/*.mplab.json - this is not an MPLAB VS Code project, not pruning")
     keep = header_closure(proj, sources) | set(project_libs(proj))
     code_roots = {"mcc_generated_files", "mcf"}
     rm_files: List[str] = []
@@ -116,14 +115,14 @@ def plan(proj: str) -> Tuple[List[str], List[str]]:
                 rm_dirs.append((rel_dir + "/" + d).lstrip("/"))
                 dirnames.remove(d)
         top = rel_dir.split("/")[0] if rel_dir else ""
-        if top == "nbproject":
+        if top == mplab_project.PROJECT_DIR:
             continue
         for fn in filenames:
             rel = (rel_dir + "/" + fn).lstrip("/")
             ext = os.path.splitext(fn)[1]
             if KEEP_NAMES_RE.match(fn):
                 continue
-            if rel_dir == "" and fn in ("Makefile", "main.c", "README.md", ".gitignore", "parameters.json"):
+            if rel_dir == "" and fn in ("main.c", "README.md", ".gitignore", "parameters.json", "hardware.json"):
                 continue
             if rel in keep:
                 continue
@@ -152,32 +151,17 @@ def apply(proj: str, rm_files: List[str], rm_dirs: List[str]) -> None:
     for dirpath, dirnames, filenames in os.walk(proj, topdown=False):
         if dirpath != proj and not os.listdir(dirpath):
             os.rmdir(dirpath)
-    conf = os.path.join(proj, "nbproject", "configurations.xml")
-    if os.path.exists(conf):
-        txt = _read(conf)
+    if mplab_project.is_project(proj):                   # explicit file set entries of removed files
+        data = mplab_project.load(proj)
         gone = set(rm_files)
-
-        def keep_line(line: str) -> bool:
-            m = re.search(r"<itemPath>([^<]+)</itemPath>", line)
-            return not (m and m.group(1).replace("\\", "/") in gone)
-        lines = txt.split("\n")
-        out: List[str] = []
-        i = 0
-        while i < len(lines):
-            line = lines[i]
-            m = re.search(r"<itemPath>([^<]+)</itemPath>", line)
-            if m and m.group(1) in gone:
-                i += 1
-                continue
-            out.append(line)
-            i += 1
-        # <item> blocks whose itemPath was removed (with their properties)
-        new = "\n".join(out)
-        for rel in rm_files:
-            new = re.sub(r"\s*<item path=\"" + re.escape(rel) + r"\"[^>]*/>", "", new)
-            new = re.sub(r"\s*<item path=\"" + re.escape(rel) + r"\"[^>]*>.*?</item>", "", new, flags=re.S)
-        with open(conf, "w", encoding="utf-8", newline="") as fh:
-            fh.write(new)
+        changed = False
+        for fs in data.get("fileSets", []):
+            keep = [f for f in fs.get("files", []) if not (isinstance(f, str) and f.replace("\\", "/") in gone)]
+            if keep != fs.get("files", []):
+                fs["files"] = keep
+                changed = True
+        if changed:
+            mplab_project.save(proj, data)
 
 
 def main(argv: List[str]) -> int:

@@ -228,6 +228,52 @@
 #define MCF_HFI_POL_INVERT      0.0f           /* 1 = invert the polarity decision                           */
 
 /* ------------------------------------------------------------------ */
+/* Hall sensors (rotor position from the three Hall lines)             */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only (the PI tuner writes these values from its Hall tab: sector table of
+ * the calibration, Hall input bits, inversion mask, offset).  With MCF_HALL_ENABLE = 1 the motor runs in closed loop on
+ * the Hall angle from standstill (no I-f startup): sector centre at standstill, sector boundary at each transition,
+ * interpolated with the measured speed in between (MCF_HALL_INTERP = 1).  The harness firmware (mb_float.X) has its own
+ * Hall test mode (mcf.hall). */
+#define MCF_HALL_ENABLE         0.0f           /* 1 = commutation and speed loop on the Hall sensors        */
+#define MCF_HALL_INTERP         1.0f           /* 1 = interpolate the angle between the transitions         */
+#define MCF_HALL_OFFSET         0.0f           /* rad el  added to the Hall angle                            */
+#define MCF_HALL_BIT_A          6.0f           /*     bit of Hall A in the input port (device: see pins.h)   */
+#define MCF_HALL_BIT_B          7.0f           /*     bit of Hall B                                          */
+#define MCF_HALL_BIT_C          8.0f           /*     bit of Hall C                                          */
+#define MCF_HALL_INVERT         0.0f           /*     XOR mask on the code A | B << 1 | C << 2               */
+#define MCF_HALL_SEQ0           0.0f           /*     Hall code of sector 0 (sectors in the order of rising angle) */
+#define MCF_HALL_SEQ1           0.0f           /*     Hall code of sector 1                                  */
+#define MCF_HALL_SEQ2           0.0f           /*     Hall code of sector 2                                  */
+#define MCF_HALL_SEQ3           0.0f           /*     Hall code of sector 3                                  */
+#define MCF_HALL_SEQ4           0.0f           /*     Hall code of sector 4                                  */
+#define MCF_HALL_SEQ5           0.0f           /*     Hall code of sector 5                                  */
+#define MCF_HALL_EDGE0          0.0f           /* rad el  angle at which sector 0 is entered (rising)        */
+#define MCF_HALL_EDGE1          0.0f           /* rad el  sector 1                                           */
+#define MCF_HALL_EDGE2          0.0f           /* rad el  sector 2                                           */
+#define MCF_HALL_EDGE3          0.0f           /* rad el  sector 3                                           */
+#define MCF_HALL_EDGE4          0.0f           /* rad el  sector 4                                           */
+#define MCF_HALL_EDGE5          0.0f           /* rad el  sector 5                                           */
+
+/* ------------------------------------------------------------------ */
+/* Quadrature encoder (QEI)                                            */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only (the PI tuner writes these values from its encoder tab: lines,
+ * counting direction of the calibration, A/B swap, offset, speed measurement).  With MCF_QEI_ENABLE = 1 the motor runs in
+ * closed loop on the encoder angle from standstill (no I-f startup).  The first start after power-up finds the electrical
+ * zero with MCF_QEI_ALIGN_I at 90 deg el and then 0 deg el (MCF_QEI_ALIGN_TIME each); the movement of the second step
+ * checks the counting direction.  The harness firmware (mb_float.X) has its own encoder test mode (mcf.qei). */
+#define MCF_QEI_ENABLE          0.0f           /* 1 = commutation and speed loop on the encoder             */
+#define MCF_QEI_CPR             4000.0f        /*     counts per mechanical revolution (4 x lines)          */
+#define MCF_QEI_DIR             1.0f           /*     +1 / -1 counting direction for rising electrical angle */
+#define MCF_QEI_SWAP_AB         0.0f           /* 1 = A and B swapped in the decoder                         */
+#define MCF_QEI_OFFSET          0.0f           /* rad el  added to the encoder angle                         */
+#define MCF_QEI_SPEED_CYCLES    100.0f         /*     speed window [control cycles of 50 us]                 */
+#define MCF_QEI_SPEED_FILT      0.4f           /*     speed low-pass per measurement (0.02 ... 1)            */
+#define MCF_QEI_ALIGN_I         3.0f           /* A   d current of the alignment after power-up              */
+#define MCF_QEI_ALIGN_TIME      0.3f           /* s   duration of each of the two alignment steps            */
+
+/* ------------------------------------------------------------------ */
 /* Dead-time / semiconductor voltage-drop compensation                 */
 /* ------------------------------------------------------------------ */
 /* Per phase the inverter loses  Vdt * clip(i_phase / knee, -1, 1)  (sign of the phase current; linear below the knee

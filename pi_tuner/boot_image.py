@@ -9,8 +9,8 @@ into the executable region 0x806000 ... 0x81FFFF (mb_float.X and the generated p
     0x806018  CRC-32Q of the executable space 0x806080 ... 0x81FFFF            (header item "integrity")
     0x806080  interrupt vector table + code (the unused rest of the region is filled with 0x00)
 
-The post build step of the MPLAB X projects (mdfu/postBuild.bat, hexmate) produces the same <project>.bin; build_image() does it
-without MPLAB X, so that the GUI can send any application hex file that was linked for the boot loader.
+The post build step of the projects (mdfu/postBuild.bat, hexmate; VS Code production build) produces the same <name>.bin;
+build_image() does it without hexmate (headless build mplab_project.py, the GUI: any application hex linked for the boot loader).
 
 CRC-32Q: polynomial 0x814141AB, initial value 0, no reflection, no final xor (hexmate -CK=...w-4g5p814141AB).
 """
@@ -218,16 +218,9 @@ def load_image(path: str) -> Tuple[bytes, str]:
 
 
 def default_image_path(project_dir: str) -> str:
-    """newest <name>.production.hex / .bin of an MPLAB X project folder, or ''"""
-    d = os.path.join(project_dir, "dist", "default", "production")
-    best, best_t = "", -1.0
-    if os.path.isdir(d):
-        for fn in os.listdir(d):
-            if fn.endswith(".production.hex") or fn.endswith(".production.bin"):
-                t = os.path.getmtime(os.path.join(d, fn))
-                if t > best_t or (t == best_t and fn.endswith(".bin")):
-                    best, best_t = os.path.join(d, fn), t
-    return best
+    """newest out/<name>/<name>.hex / .bin of an MPLAB VS Code project folder, or ''"""
+    import mplab_project
+    return mplab_project.newest_output(project_dir, (".hex", ".bin"))
 
 
 if __name__ == "__main__":                     # python boot_image.py app.hex [out.bin]

@@ -20,8 +20,7 @@ import numpy as np
 from pi_tuner_core import (FW, GUARD_KEY, EstTuner, MotorIdTuner, HardwareBackend, MotorParams, SafetyLimits, SpeedTuner, SpeedTuneParams, State, TuneParams, Tuner)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ELF = os.path.normpath(os.path.join(HERE, "..", "mb_float.X", "dist", "default", "production",
-                                    "mb_float.X.production.elf"))
+ELF = os.path.normpath(os.path.join(HERE, "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
 OUT = os.path.join(HERE, "hw_out")
 os.makedirs(OUT, exist_ok=True)
 

@@ -92,6 +92,26 @@ static bool PwmFaultActive(void)     { return HAL_PWM_FaultStatus_Get(); }
 static void PwmFaultClearBegin(void) { HAL_PWM_FaultClearBegin(); }
 static void PwmFaultClearEnd(void)   { HAL_PWM_FaultStatus_Clear(); HAL_PWM_FaultClearEnd(); }
 
+/* Hall connector of the board: the port is device-specific (mcc_generated_files/system/pins.h of the device names it;
+ * dsPIC33AK512MC510 DIM: PORT D, RD4/RD5/RD6), the bit numbers are in the motor configuration (MCF_HALL_PIN_A/B/C).
+ * Default (dsPIC33AK128MC106 DIM): PORT C, RC6/RC7/RC8. */
+#ifndef MCF_HALL_PORT
+#define MCF_HALL_PORT   PORTC
+#endif
+static uint32_t HallPort(void) { return (uint32_t)MCF_HALL_PORT; }
+
+/* quadrature encoder of the board (QEI1, encoder connector; MCC driver mcc_generated_files/qei) */
+static uint32_t QeiCount(void) { return (uint32_t)HAL_QEI_PositionCountGet(); }
+
+static void QeiSetup(uint32_t cpr, bool swapAB)
+{
+    MCC_QEI_Disable();
+    HAL_QEI_CountsPerRevolutionSet((uint16_t)cpr);
+    MCC_QEI_PositionCountWrite(0u);
+    if (MCC_QEI_PhaseInputSwappedGet() != swapAB) MCC_QEI_PhaseInputSwappedSet(swapAB);
+    HAL_QEI_Enable();
+}
+
 static void Init(void)
 {
     HAL_PWM_SetPeriodIdentical(HAL_PARAM_PWM_PERIOD_COUNTS);
@@ -124,6 +144,7 @@ const MCF_MOTOR_HW mcfHwM1 = {
     .pwmDuty = PwmDuty, .pwmOff = PwmOff, .pwmMinimalImpact = PwmMinimalImpact, .pwmEnableMinDuty = PwmEnableMinDuty,
     .pwmBootstrapBegin = PwmBootstrapBegin, .pwmBootstrapPhase = PwmBootstrapPhase,
     .pwmFaultActive = PwmFaultActive, .pwmFaultClearBegin = PwmFaultClearBegin, .pwmFaultClearEnd = PwmFaultClearEnd,
+    .hallPort = HallPort, .qeiCount = QeiCount, .qeiSetup = QeiSetup,
     .init = Init, .start = Start,
 };
 

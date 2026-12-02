@@ -1,16 +1,16 @@
 """hardware files and device switching (pi_tuner/hardware.py), on copies of mb_float.X and bootloader.X.
 
   python test_hardware.py            board files, check rules, AK128 -> AK512 -> AK128 round trip of both projects
-  python test_hardware.py --build    the same plus MPLAB X builds of every step (several minutes)
+  python test_hardware.py --build    the same plus builds of every step (headless build of the MPLAB VS Code projects)
 """
 import glob
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 
 import hardware as hw
+import mplab_project
 
 BUILD = "--build" in sys.argv
 ok = True
@@ -23,13 +23,13 @@ def check(name, cond, info=""):
 
 
 def tree(proj):
-    """device-relevant text of a project: every source / header / linker script / configurations.xml"""
+    """device-relevant text of a project: every source / header / linker script / the .mplab.json"""
     out = {}
     for p in glob.glob(os.path.join(proj, "**", "*"), recursive=True):
         rel = os.path.relpath(p, proj).replace("\\", "/")
-        if rel.split("/")[0] in ("build", "dist", "debug", ".generated_files") or not os.path.isfile(p):
+        if rel.split("/")[0] in ("_build", "out", "cmake") or not os.path.isfile(p):
             continue
-        if rel.endswith((".c", ".h", ".s", ".S", ".gld")) or rel == "nbproject/configurations.xml":
+        if rel.endswith((".c", ".h", ".s", ".S", ".gld", ".mplab.json")):
             with open(p, encoding="latin-1") as fh:
                 out[rel] = fh.read().replace("\r\n", "\n")
     return out
@@ -65,11 +65,9 @@ def same_but_timestamp(a, b):
 
 
 def build(proj):
-    make = sorted(glob.glob("C:/Program Files/Microchip/MPLABX/*/gnuBins/GnuWin32/bin/make.exe"))[-1]
-    r = subprocess.run([make, "-f", "nbproject/Makefile-default.mk", "CONF=default", "build", "-j8"], cwd=proj,
-                       capture_output=True, text=True, timeout=1200)
-    hexes = glob.glob(os.path.join(proj, "dist", "default", "production", "*.production.hex"))
-    return r.returncode == 0 and bool(hexes), (r.stdout + r.stderr)[-600:], (hexes[0] if hexes else None)
+    good, out = mplab_project.build(proj, log=lambda m: None, timeout=1200)
+    hx = mplab_project.image_path(proj, ".hex")
+    return good and os.path.exists(hx), out[-600:], (hx if os.path.exists(hx) else None)
 
 
 # ---- board files
@@ -140,40 +138,39 @@ except hw.BoardError as exc:
 work = os.path.join(tmp, "repo")
 for name in ("mb_float.X", "bootloader.X"):
     shutil.copytree(os.path.join(hw.REPO, name), os.path.join(work, name),
-                    ignore=shutil.ignore_patterns("build", "dist", "debug", ".generated_files"))
+                    ignore=shutil.ignore_patterns("_build", "out", "cmake", "build", "dist", "debug", ".generated_files"))
 hw.MB_FLOAT, hw.BOOTLOADER = os.path.join(work, "mb_float.X"), os.path.join(work, "bootloader.X")
 logs = []
 log = logs.append
 # start from the dsPIC33AK128MC106 build, whatever the repository projects are built for at the moment
-hw.apply_to_firmware(b128, log, makefiles=False)
+hw.apply_to_firmware(b128, log)
 orig = {n: tree(os.path.join(work, n)) for n in ("mb_float.X", "bootloader.X")}
 if BUILD:
     for n in ("mb_float.X", "bootloader.X"):
-        hw.regenerate_makefiles(os.path.join(work, n), log)
         good, out, hx = build(os.path.join(work, n))
         check(f"{n} builds (dsPIC33AK128MC106, before)", good, out[-200:] if not good else "")
         if hx:
             shutil.copy(hx, os.path.join(tmp, n + ".128.before.hex"))
 
 for n in ("mb_float.X", "bootloader.X"):                     # stale objects of the other device must not survive
-    os.makedirs(os.path.join(work, n, "build", "default", "production"), exist_ok=True)
-    open(os.path.join(work, n, "build", "default", "production", "stale.o"), "w").close()
-ch = hw.apply_to_firmware(b512, log, makefiles=BUILD)
-check("device switch removes the object files (full rebuild)", not any(os.path.exists(os.path.join(work, n, "build"))
+    os.makedirs(os.path.join(work, n, "_build", "x", "default"), exist_ok=True)
+    open(os.path.join(work, n, "_build", "x", "default", "stale.o"), "w").close()
+ch = hw.apply_to_firmware(b512, log)
+check("device switch removes the object files (full rebuild)", not any(os.path.exists(os.path.join(work, n, "_build"))
       for n in ("mb_float.X", "bootloader.X")))
 check("switch to the dsPIC33AK512MC510: files changed", len(ch["mb_float.X"]) >= 25 and len(ch["bootloader.X"]) >= 7,
       f"{len(ch['mb_float.X'])} / {len(ch['bootloader.X'])}")
-check("device and linker script in configurations.xml",
+check("device and linker script in the .mplab.json",
       hw.project_device(hw.MB_FLOAT) == "dsPIC33AK512MC510" and hw.project_linker_script(hw.MB_FLOAT) == "p33AK512MC510.gld"
       and hw.project_device(hw.BOOTLOADER) == "dsPIC33AK512MC510" and not os.path.exists(os.path.join(hw.MB_FLOAT, "p33AK128MC106.gld")))
 check("firmware_matches", hw.firmware_matches(b512)[0] and not hw.firmware_matches(b128)[0], hw.firmware_matches(b512)[1])
-check("apply again: nothing to do", hw.apply_to_firmware(b512, log, makefiles=False) == {"mb_float.X": [], "bootloader.X": []})
+check("apply again: nothing to do", hw.apply_to_firmware(b512, log) == {"mb_float.X": [], "bootloader.X": []})
 if BUILD:
     for n in ("mb_float.X", "bootloader.X"):
         good, out, hx = build(os.path.join(work, n))
         check(f"{n} builds for the dsPIC33AK512MC510", good, out[-300:] if not good else "")
 
-ch = hw.apply_to_firmware(bc if False else b128, log, makefiles=BUILD)
+ch = hw.apply_to_firmware(b128, log)
 back = {n: tree(os.path.join(work, n)) for n in ("mb_float.X", "bootloader.X")}
 for n in ("mb_float.X", "bootloader.X"):
     d = sorted(k for k in set(orig[n]) | set(back[n]) if orig[n].get(k) != back[n].get(k))
@@ -196,7 +193,7 @@ p2 = os.path.join(tmp, "custom_128.yaml")
 with open(p2, "w") as fh:
     yaml.safe_dump(c, fh)
 bc = hw.load_board(p2)
-ch = hw.apply_board(bc, hw.MB_FLOAT, "mb_float", log, makefiles=False)
+ch = hw.apply_board(bc, hw.MB_FLOAT, "mb_float", log)
 import fw_source  # noqa: E402
 cfg = fw_source.FirmwareSource(os.path.join(hw.MB_FLOAT, "mcf", "mcf_config.h"))
 with open(os.path.join(hw.MB_FLOAT, "mcc_generated_files", "motorBench", "parameters", "hal_params.h")) as fh:

@@ -59,7 +59,7 @@ LICENSE = f"""/*****************************************************************
 SOURCE_EXT = (".c", ".h", ".s", ".S", ".inc", ".c.in", ".h.in")
 # MCU source trees of the repository; support/ is Microchip's MDFU repository as shipped (its own license)
 SOURCE_DIRS = ("mb_float.X", "bootloader.X", "generated", "hardware/devices", "pi_tuner/fw_template", "baseline_fixedpoint")
-SKIP_DIRS = {"build", "dist", "debug", ".generated_files", "nbproject", "__pycache__", ".git", "support"}
+SKIP_DIRS = {"build", "dist", "debug", ".generated_files", "nbproject", "__pycache__", ".git", "support", "_build", "out", "cmake", ".vscode"}
 _HEAD = 6000                                     # the license is in the first comment block
 
 

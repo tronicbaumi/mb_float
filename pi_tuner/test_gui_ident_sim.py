@@ -4,6 +4,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); os.environ.setdefault("QT
 from types import SimpleNamespace
 from PyQt5 import QtWidgets
 import pi_tuner_gui as g
+g.SETTINGS_FILE = __import__("os").path.join(__import__("tempfile").mkdtemp(), "settings.json")   # keep the user's settings untouched
 OUT = sys.argv[1] if len(sys.argv) > 1 else None
 app = QtWidgets.QApplication([]); win = g.MainWindow(SimpleNamespace(sim=True, port=None, elf=None)); win.show()
 def drain(s):

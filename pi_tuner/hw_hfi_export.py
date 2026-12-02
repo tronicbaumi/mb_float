@@ -66,7 +66,7 @@ def cmd_build(args):
 
 def connect(name="hfi_test"):
     from pyx2cscope.x2cscope import X2CScope
-    elf = os.path.join(OUT, name + ".X", "dist", "default", "production", f"{name}.X.production.elf")
+    elf = os.path.join(OUT, name + ".X", "out", name, f"{name}.elf")
     x = X2CScope(port="COM3", baud_rate=115200, elf_file=elf)
     cache = {}
 

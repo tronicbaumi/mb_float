@@ -1,7 +1,7 @@
 """Spin check with the gains currently in the firmware (guarded by the tuner's safety layer)."""
 import os, time
 from pi_tuner_core import *
-ELF = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mb_float.X", "dist", "default", "production", "mb_float.X.production.elf"))
+ELF = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
 be = HardwareBackend("COM3", ELF); be.connect()
 t = Tuner(be, MotorParams(), log=print)
 try:

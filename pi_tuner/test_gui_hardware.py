@@ -26,7 +26,7 @@ def check(name, cond, info=""):
 
 tmp = tempfile.mkdtemp(prefix="hwgui_")
 for n in ("mb_float.X", "bootloader.X"):
-    shutil.copytree(os.path.join(hw.REPO, n), os.path.join(tmp, n), ignore=shutil.ignore_patterns("build", "dist", "debug", ".generated_files"))
+    shutil.copytree(os.path.join(hw.REPO, n), os.path.join(tmp, n), ignore=shutil.ignore_patterns("_build", "out", "cmake", "build", "dist", "debug", ".generated_files"))
 hw.MB_FLOAT, hw.BOOTLOADER = os.path.join(tmp, "mb_float.X"), os.path.join(tmp, "bootloader.X")
 g.SETTINGS_FILE = os.path.join(tmp, "settings.json")
 app = QtWidgets.QApplication([])

@@ -7,11 +7,11 @@ the supported boards are in ../hardware/boards; custom files exported from motor
 
 The firmware is built for one device and one DIM pin mapping at a time.  apply_board() rewrites a project for a board:
   * device-specific files from ../hardware/devices/<device>/<mb_float|bootloader>/ (MCC drivers, pins, clock, config bits,
-    linker script) are copied into the project, configurations.xml gets the device and the linker script
+    linker script) are copied into the project, its .vscode/<name>.mplab.json gets the device (and the linker script)
   * mb_float.X: the board values (MCF_BOARD_I_FULLSCALE, MCF_BOARD_V_FULLSCALE, MCF_BOARD_I_SIGN in mcf/mcf_config.h) and
     the dead time (HAL_PARAM_DEADTIME_COUNTS in hal_params.h)
   * hardware.json in the project root records the board (file, id, device)
-  * the makefiles are regenerated (MPLAB X prjMakefilesGenerator)
+  * the object files are removed (full rebuild; VS Code regenerates its CMake files from the changed project file)
 A custom file may change the scaling and the limits only: its device must be supported and its pins / ADC channels must be
 the ones of that device's DIM on the MCLV-48V-300W (check_board).  The generated projects (fw_export) copy the device files
 from mb_float.X, so they follow the hardware of the self-commissioning project.
@@ -25,13 +25,14 @@ import math
 import os
 import re
 import shutil
-import subprocess
 import sys
 import zipfile
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
 import yaml
+
+import mplab_project
 
 # folder of this script, or of the executable when frozen with PyInstaller (keep the .exe inside pi_tuner/)
 HERE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
@@ -72,21 +73,14 @@ def device_info(device: str) -> dict:
 
 
 def project_device(proj: str) -> Optional[str]:
-    """target device of an MPLAB X project (nbproject/configurations.xml)"""
-    try:
-        with open(os.path.join(proj, "nbproject", "configurations.xml"), encoding="utf-8") as fh:
-            m = re.search(r"<targetDevice>([^<]+)</targetDevice>", fh.read())
-        return m.group(1).strip() if m else None
-    except OSError:
-        return None
+    """target device of an MPLAB VS Code project (.vscode/<name>.mplab.json)"""
+    return mplab_project.device(proj)
 
 
 def project_linker_script(proj: str) -> Optional[str]:
     try:
-        with open(os.path.join(proj, "nbproject", "configurations.xml"), encoding="utf-8") as fh:
-            m = re.search(r"<itemPath>([^<]+\.gld)</itemPath>", fh.read())
-        return m.group(1).strip() if m else None
-    except OSError:
+        return mplab_project.linker_script(proj)
+    except (mplab_project.ProjectError, OSError, ValueError):
         return None
 
 
@@ -388,38 +382,12 @@ def deadtime_counts(b: Board) -> int:
     return int(round(b.dead_time[2] / PWM_COUNT_S))
 
 
-def regenerate_makefiles(proj: str, log: Callable[[str], None] = print) -> bool:
-    gen = sorted(glob.glob("C:/Program Files/Microchip/MPLABX/*/mplab_platform/bin/prjMakefilesGenerator.bat"))
-    if not gen:
-        log("MPLAB X not found: the makefiles are regenerated when the project is opened in MPLAB X")
-        return False
-    r = subprocess.run(["cmd", "/c", gen[-1], f"{proj}@default"], capture_output=True, text=True, timeout=240)
-    ok = r.returncode == 0 and os.path.exists(os.path.join(proj, "nbproject", "Makefile-default.mk"))
-    if ok:          # empty make stamps of the build flags (otherwise make wants to rebuild them and fails on a fresh tree)
-        mk = _read(os.path.join(proj, "nbproject", "Makefile-default.mk"))
-        for stamp in set(re.findall(r"\.generated_files/flags/default/[0-9a-f]+", mk)):
-            p = os.path.join(proj, *stamp.split("/"))
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            if not os.path.exists(p):
-                open(p, "w").close()
-    else:
-        log("prjMakefilesGenerator failed: " + (r.stdout + r.stderr).strip()[-300:])
-    return ok
-
-
 def remove_objects(proj: str) -> bool:
-    """delete the object directories of an MPLAB X project (build/, debug/, .generated_files/); outputs in dist/ stay"""
-    removed = False
-    for d in ("build", "debug"):
-        p = os.path.join(proj, d)
-        if os.path.isdir(p):
-            shutil.rmtree(p, ignore_errors=True)
-            removed = True
-    return removed
+    """delete the object files of a project (_build/ of VS Code and of the headless build); the outputs in out/ stay"""
+    return mplab_project.remove_objects(proj)
 
 
-def apply_board(b: Board, proj: str, kind: str, log: Callable[[str], None] = print,
-                makefiles: bool = True) -> List[str]:
+def apply_board(b: Board, proj: str, kind: str, log: Callable[[str], None] = print) -> List[str]:
     """rewrite a project for a board; kind 'mb_float' (self-commissioning project, also generated projects: the device
     files of mb_float.X) or 'bootloader'.  Returns the changed files (relative)."""
     errors, _w = check_board(b)
@@ -447,13 +415,10 @@ def apply_board(b: Board, proj: str, kind: str, log: Callable[[str], None] = pri
         if og != gld and os.path.exists(os.path.join(proj, og)):
             os.remove(os.path.join(proj, og))
             changed.append(f"{og} (removed)")
-    conf_p = os.path.join(proj, "nbproject", "configurations.xml")
-    conf = _read(conf_p)
-    new = re.sub(r"<targetDevice>[^<]*</targetDevice>", f"<targetDevice>{dev['device']}</targetDevice>", conf)
-    new = re.sub(r"<itemPath>[^<]*\.gld</itemPath>", f"<itemPath>{gld}</itemPath>", new)
-    if new != conf:
-        _write(conf_p, new)
-        changed.append("nbproject/configurations.xml")
+    data = mplab_project.load(proj)
+    if mplab_project.set_device(data, dev["device"]) | mplab_project.set_linker_script(data, gld):
+        conf_p = mplab_project.save(proj, data)
+        changed.append(os.path.relpath(conf_p, proj).replace("\\", "/"))
     if kind == "mb_float":
         cfg_p = os.path.join(proj, "mcf", "mcf_config.h")
         if not os.path.exists(cfg_p):                      # generated projects: one configuration per motor
@@ -499,22 +464,20 @@ def apply_board(b: Board, proj: str, kind: str, log: Callable[[str], None] = pri
         changed.append(MARKER)
     if changed:
         log(f"{os.path.basename(proj)}: {len(changed)} files for {b.name} ({dev['device']})")
-        # full rebuild: MPLAB's make does not recompile unchanged sources when the device changes (the flag hash holds
-        # "-mcpu=$(MP_PROCESSOR_OPTION)" literally), and objects of the other device's headers (interrupt bits, SFR bit
-        # positions) would be linked - the boot loader's UART then never answers
+        # full rebuild: the copied device files keep their old time stamps, so an incremental build would link objects
+        # compiled against the other device's headers (interrupt bits, SFR bit positions) - the boot loader's UART then
+        # never answers (seen with MPLAB X's make)
         if remove_objects(proj):
             log(f"{os.path.basename(proj)}: object files removed (the next build compiles everything)")
-        if makefiles and any(c.endswith(("configurations.xml", ".gld")) or c.startswith("mcc_generated_files") for c in changed):
-            regenerate_makefiles(proj, log)
     else:
         log(f"{os.path.basename(proj)}: already built for {b.name}")
     return changed
 
 
-def apply_to_firmware(b: Board, log: Callable[[str], None] = print, makefiles: bool = True) -> Dict[str, List[str]]:
+def apply_to_firmware(b: Board, log: Callable[[str], None] = print) -> Dict[str, List[str]]:
     """mb_float.X and bootloader.X for a board"""
-    return {"mb_float.X": apply_board(b, MB_FLOAT, "mb_float", log, makefiles),
-            "bootloader.X": apply_board(b, BOOTLOADER, "bootloader", log, makefiles)}
+    return {"mb_float.X": apply_board(b, MB_FLOAT, "mb_float", log),
+            "bootloader.X": apply_board(b, BOOTLOADER, "bootloader", log)}
 
 
 def firmware_matches(b: Board) -> Tuple[bool, str]:
@@ -541,7 +504,6 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="hardware files: list / check / apply to mb_float.X and bootloader.X")
     ap.add_argument("cmd", choices=["list", "check", "apply", "status"])
     ap.add_argument("board", nargs="?", help="board file (default: the MCLV-48V-300W + dsPIC33AK128MC106 file)")
-    ap.add_argument("--no-makefiles", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "list":
         for p in builtin_board_paths():
@@ -567,7 +529,7 @@ def main(argv=None) -> int:
     if a.cmd == "apply":
         if e:
             return 1
-        for proj, ch in apply_to_firmware(b, makefiles=not a.no_makefiles).items():
+        for proj, ch in apply_to_firmware(b).items():
             print(f"{proj}: {', '.join(ch) if ch else 'unchanged'}")
     return 1 if e else 0
 
