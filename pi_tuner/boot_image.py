@@ -1,8 +1,8 @@
 """
 boot_image.py -- MDFU update image for the boot loader (bootloader.X) from an application hex file
 
-The boot loader (bootloader.X, Microchip MDFU demo for the dsPIC33AK128MC106) owns 0x800000 ... 0x805FFF.  The application is linked
-into the executable region 0x806000 ... 0x81FFFF (mb_float.X and the generated projects: p33AK128MC106.gld, --ivt=0x806080):
+The boot loader (bootloader.X, Microchip MDFU demo; dsPIC33AK128MC106 or dsPIC33AK512MC510) owns 0x800000 ... 0x805FFF.  The application is linked
+into the executable region 0x806000 ... 0x81FFFF (mb_float.X and the generated projects: p33AK128MC106.gld / p33AK512MC510.gld, --ivt=0x806080):
 
     0x806000  CRC-32Q of the header                          (4 bytes, little endian)
     0x806004  header: TLV list version / integrity / data size / end            (0x7C bytes, written by the application)
@@ -97,7 +97,7 @@ def build_image(hex_path: str) -> bytes:
     boot = [a for a in mem if BOOT_ORIGIN + 4 <= a < EXEC_ORIGIN]
     if boot:
         raise ImageError(f"{os.path.basename(hex_path)} has code in the boot loader region 0x800004-0x805FFF: it was not linked "
-                         "for the boot loader (application projects use p33AK128MC106.gld with the code at 0x806000)")
+                         "for the boot loader (application projects use the p33AK...gld of their device with the code at 0x806000)")
     if not inside:
         raise ImageError(f"{os.path.basename(hex_path)} has no data in the executable region 0x806000-0x81FFFF")
     img = bytearray(EXEC_LENGTH)                       # unused locations are 0x00 (as in the post build step)

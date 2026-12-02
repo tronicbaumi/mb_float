@@ -57,7 +57,7 @@ void CLOCK_Initialize(void)
         Clock Generator 2 frequency                     : 8 MHz
         Clock Generator 3 frequency                     : 8 MHz
         Clock Generator 5 frequency                     : 200 MHz
-        Clock Generator 6 frequency                     : 320 MHz
+        Clock Generator 6 frequency                     : 100 MHz
         Clock Generator 7 frequency                     : 500 MHz
         Clock Generator 8 frequency                     : 100 MHz
         Clock Generator 12 frequency                     : 200 MHz
@@ -205,9 +205,17 @@ void CLOCK_Initialize(void)
 #endif
     
     // NOSC PLL1 Out output; OE enabled; SIDL disabled; ON enabled; BOSC Backup FRC Oscillator; FSCMEN disabled; DIVSWEN disabled; OSWEN disabled; EXTCFSEL External clock fail detection module #1; EXTCFEN disabled; RIS disabled; 
-    CLK6CON = 0x29500UL;
-    // FRACDIV 0x0; INTDIV 0x0; 
-    CLK6DIV = 0x0UL;
+    /* dsPIC33AK512MC510: ADC clock (generator 6) 100 MHz = PLL1 VCO divider 800 MHz / 8, the ADC clock of the
+       MCC configuration of this device (the dsPIC33AK128MC106 build runs its ADC at 320 MHz) */
+    CLK6CON = 0x29700UL;
+    // FRACDIV 0x0; INTDIV 0x4; 
+    CLK6DIV = 0x40000UL;
+    //enable division factor
+    CLK6CONbits.DIVSWEN = 1U;
+#ifndef __MPLAB_DEBUGGER_SIMULATOR
+    //wait for setup complete
+    while(CLK6CONbits.DIVSWEN == 1U){};
+#endif
     //enable clock switching
     CLK6CONbits.OSWEN = 1U;
 #ifndef __MPLAB_DEBUGGER_SIMULATOR    

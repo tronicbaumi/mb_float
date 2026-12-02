@@ -31,10 +31,12 @@ def wait_for(btn, timeout=300):
 
 
 names = [win.tabs.tabText(i) for i in range(win.tabs.count())]
-i_est, i_exp = names.index("Sensorless estimator"), names.index("Parameters / firmware export")
-ok = (i_exp == i_est + 2 and names[i_est + 1] == "HFI (standstill)")      # the HFI tab sits between the estimator and the export tab (last)
-print("tabs:", names, "| HFI tab after the estimator, export tab last:", ok and i_exp == len(names) - 1)
-ok = ok and i_exp == len(names) - 1
+i_exp = names.index("Parameters / firmware export")
+rnames = [win.rotor_tabs.tabText(i) for i in range(win.rotor_tabs.count())]
+# estimator and HFI are sub tabs of "Rotor position" (HFI after the estimator); the export tab comes before the boot loader tab
+ok = ("Sensorless estimator" in rnames and rnames.index("HFI (standstill)") == rnames.index("Sensorless estimator") + 1
+      and names[i_exp - 1] == "Rotor position" and names[-1] == "Boot loader")
+print("tabs:", names, rnames, "| layout:", ok)
 
 # parameters as if identified / tuned
 win.pp.setValue(4); win.i_rated.setValue(9.01); win.n_rated.setValue(5000); win.v_rated.setValue(24.0)
@@ -53,7 +55,7 @@ ok &= vals["BEMF constant, line-to-line peak"] == f"{9.21e-3 * 4 * 3 ** 0.5 * 2 
 print("V/krpm:", vals["BEMF constant, line-to-line peak"], "| warnings:", win.export_warnings())
 
 win.x_dir.setText(tmp); win.x_name.setText("foc_gui_test")
-win.x_gen_btn.click(); wait_for(win.x_gen_btn)
+win.do_export(); wait_for(win.x_flash_btn)
 proj = os.path.join(tmp, "foc_gui_test.X")
 print(win.x_status.text().replace("<br>", " | "))
 cfg = fs.FirmwareSource(os.path.join(proj, "mcf", "mcf_config_m1.h"))
@@ -83,12 +85,12 @@ print("overcurrent: MCF_FAULT_I_PEAK", cfg.value("MCF_FAULT_I_PEAK"), "| CMP3:",
 print("project files OK so far:", ok)
 
 # bad name is refused, existing dir -> overwrite path works
-win.x_name.setText("1bad"); win.x_gen_btn.click(); drain(0.3)
-win.x_name.setText("foc_gui_test"); win.x_gen_btn.click(); wait_for(win.x_gen_btn)
+win.x_name.setText("1bad"); win.do_export(); drain(0.3)
+win.x_name.setText("foc_gui_test"); win.do_export(); wait_for(win.x_flash_btn)
 ok &= "project written" in win.x_status.text()
 
 if fx.find_make() and fx.find_prj_makefiles_generator():
-    win.x_build_btn.click(); wait_for(win.x_build_btn, 600)
+    win.do_build_export(); wait_for(win.x_flash_btn, 600)
     print(win.x_status.text().replace("<br>", " | "))
     ok &= "build OK" in win.x_status.text() and os.path.exists(os.path.join(proj, "dist", "default", "production", "foc_gui_test.X.production.hex"))
 else:
@@ -101,7 +103,7 @@ fx.save_parameter_set(set_path, "drone 3110", m2, table)
 win._export_load_set(2, set_path)
 win.x_nmot.setValue(3); drain(0.2)
 ok &= "drone 3110" in win.x_slot_lbl[2].text() and win.x_slot_lbl[3].text() == "same as motor 1" and not win.x_slot_load[4].isEnabled()
-win.x_name.setText("foc_gui_multi"); win.x_gen_btn.click(); wait_for(win.x_gen_btn)
+win.x_name.setText("foc_gui_multi"); win.do_export(); wait_for(win.x_flash_btn)
 pm = os.path.join(tmp, "foc_gui_multi.X")
 print(win.x_status.text().replace("<br>", " | "))
 c1, c2, c3 = (fs.FirmwareSource(os.path.join(pm, "mcf", f"mcf_config_m{k}.h")) for k in (1, 2, 3))
@@ -115,7 +117,7 @@ ok &= [m["name"] for m in pj["motors"]] == ["motor 1", "drone 3110", "motor 3 (c
 ok &= len(fx.load_parameter_set(os.path.join(pm, "parameters.json"))) == 3
 print("multi-motor project OK so far:", ok)
 if fx.find_make() and fx.find_prj_makefiles_generator():
-    win.x_build_btn.click(); wait_for(win.x_build_btn, 600)
+    win.do_build_export(); wait_for(win.x_flash_btn, 600)
     print(win.x_status.text().replace("<br>", " | ")[:300])
     ok &= "build OK" in win.x_status.text() and os.path.exists(os.path.join(pm, "dist", "default", "production", "foc_gui_multi.X.production.hex"))
 # ---- values changed by hand in the table (motor 1 only)
@@ -151,7 +153,7 @@ ed &= win.set_export_value("MCF_KP_IQ", float("nan")) != ""
 edit_cell("MCF_KP_ID", win.x_table.item(row_of("MCF_KP_ID"), 3).text().split("was ")[1].rstrip(")"))   # typed back
 ed &= "MCF_KP_ID" not in win.x_overrides
 print("edits:", {k: round(v, 9) for k, v in win.x_overrides.items()}, "| ok:", ed)
-win.x_name.setText("foc_gui_edit"); win.x_gen_btn.click(); wait_for(win.x_gen_btn)
+win.x_name.setText("foc_gui_edit"); win.do_export(); wait_for(win.x_flash_btn)
 ce = fs.FirmwareSource(os.path.join(tmp, "foc_gui_edit.X", "mcf", "mcf_config_m1.h"))
 ed &= abs(ce.value("MCF_LD") - 101.5e-6) < 1e-12 and abs(ce.value("MCF_SPEED_MAX_RPM") - 4200) < 1e-6
 ed &= abs(ce.value("MCF_IQ_MAX") - 7.5) < 1e-6 and abs(ce.value("MCF_FAULT_I_MAG") - 9.0) < 1e-6

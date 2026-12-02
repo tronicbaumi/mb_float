@@ -55,6 +55,7 @@ void SYSTEM_Initialize(void)
     PINS_Initialize();
     ADC1_Initialize();
     ADC2_Initialize();
+    ADC3_Initialize();      /* dsPIC33AK512MC510: DC-link current / voltage and IC_EXT are on ADC3 (adc/src/adc.c) */
     CMP3_Initialize();
     DMT_Initialize();
     OPA1_Initialize();

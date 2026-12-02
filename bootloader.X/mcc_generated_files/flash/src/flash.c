@@ -9,9 +9,9 @@
  *
  * @skipline @version   Firmware Driver Version 1.0.0
  *
- * @skipline @version   PLIB Version 1.0.2
+ * @skipline @version   PLIB Version 1.0.8
  *
- * @skipline  Device : dsPIC33AK128MC106
+ * @skipline  Device : dsPIC33AK512MPS512
 */
 
 /*disclaimer*/
@@ -33,6 +33,7 @@ enum FLASH_PROGRAM_ERASE_ERROR_CODE {
 // Section: Driver Interface
 const struct FLASH_INTERFACE flash = {
     .PageErase = FLASH_PageErase,
+    .BulkErase = FLASH_BulkErase,
     .Write = FLASH_WordWrite,
     .RowWrite = FLASH_RowWrite,
     .Read = FLASH_Read,
@@ -68,7 +69,29 @@ enum FLASH_RETURN_STATUS FLASH_PageErase(flash_adr_t flashAddress, flash_key_t u
         NVMCON = FLASH_PAGE_ERASE_OPCODE;
         NVMCONbits.WR = 1U;
         while(1U == NVMCONbits.WR){};
+        NVMCONbits.WREN = 0U;
 
+        flashReturnStatus = getProgramEraseErrorCode();
+    }
+    return flashReturnStatus;
+}
+enum FLASH_RETURN_STATUS FLASH_BulkErase(enum FLASH_PANEL panel, flash_key_t unlockKey)
+{
+    enum FLASH_RETURN_STATUS flashReturnStatus = FLASH_NO_ERROR;
+    if(unlockKey != (flash_key_t)FLASH_UNLOCK_KEY)
+    {
+        flashReturnStatus = FLASH_INVALID_KEY;
+    }
+    else if (panel >= FLASH_PANEL_MAX_PANELS)
+    {
+        flashReturnStatus = FLASH_INVALID_ADDRESS;
+    }
+    else
+    {
+        NVMCON = FLASH_INACTIVE_PARTITION_ERASE_OPCODE;
+        NVMCONbits.WR = 1U;
+        while(1U == NVMCONbits.WR){};
+        NVMCONbits.WREN = 0U;
         flashReturnStatus = getProgramEraseErrorCode();
     }
     return flashReturnStatus;
@@ -101,6 +124,7 @@ enum FLASH_RETURN_STATUS FLASH_WordWrite(flash_adr_t flashAddress, flash_data_t 
 
         NVMCONbits.WR = 1U;
         while (1U == NVMCONbits.WR){};
+        NVMCONbits.WREN = 0U;
 
         flashReturnStatus = getProgramEraseErrorCode();
     }
@@ -130,6 +154,7 @@ enum FLASH_RETURN_STATUS  FLASH_RowWrite(flash_adr_t flashAddress, flash_data_t 
 
         NVMCONbits.WR = 1U;
         while (1U == NVMCONbits.WR){};
+        NVMCONbits.WREN = 0U;
 
         flashReturnStatus = getProgramEraseErrorCode();
     }

@@ -5,7 +5,9 @@
  * rad/s).  Angles and speeds in the control code are ELECTRICAL unless the
  * name says "Mech"/"Rpm".
  *
- * Target : dsPIC33AK128MC106 on MCLV-48V-300W inverter board (24 V supply)
+ * Target : MCLV-48V-300W inverter board with a dsPIC33AK128MC106 or dsPIC33AK512MC510 DIM (24 V supply);
+ *          the board values (MCF_BOARD_*) are written from the hardware file selected in the PI tuner
+ *          (Hardware tab, hardware/boards/<board>.yaml, motorBench custom board format)
  * Motor  : ACT57BLF02 (motors/low-voltage/zsmt/act57blf02.xml)
  *
  * The control parameters (gains, thresholds, ramp rates) are the physical
@@ -56,22 +58,29 @@
 /*  DC bus: R66 33k + R72 33k over R79 3k  -> divider 69k/3k = 23      */
 /*       -> 3.3 V = 75.9 V                                             */
 /* ------------------------------------------------------------------ */
+/* Board: written by the PI tuner from the selected hardware file (pi_tuner/hardware.py) - keep plain numbers   */
+#define MCF_BOARD_I_FULLSCALE   22.0441f       /* A  phase current at +-full scale (characteristics.current.phase.fullscale) */
+#define MCF_BOARD_V_FULLSCALE   75.9f          /* V  DC-link voltage at ADC full scale (characteristics.voltage.dcLink.fullscale) */
+#define MCF_BOARD_I_SIGN        -1.0f          /* -1: current channels inverted (peripherals.adc.current.a.inverted) */
+
 #define MCF_ADC_VREF            3.3f
 #define MCF_ADC_COUNTS          65536.0f
 #define MCF_ADC_VOLT_PER_COUNT  (MCF_ADC_VREF / MCF_ADC_COUNTS)
 
 #define MCF_SHUNT_OHM           0.003f
 #define MCF_ISENSE_GAIN         (4990.0f / (100.0f + 100.0f))          /* 24.95 */
-#define MCF_I_PER_COUNT         (MCF_ADC_VOLT_PER_COUNT / (MCF_SHUNT_OHM * MCF_ISENSE_GAIN)) /* 0.6727 mA */
-#define MCF_I_FULLSCALE         (32768.0f * MCF_I_PER_COUNT)           /* 22.04 A */
+/* MCLV-48V-300W: MCF_ADC_VOLT_PER_COUNT / (MCF_SHUNT_OHM * MCF_ISENSE_GAIN) = 0.6727 mA, full scale 22.04 A */
+#define MCF_I_PER_COUNT         (MCF_BOARD_I_FULLSCALE / 32768.0f)
+#define MCF_I_FULLSCALE         MCF_BOARD_I_FULLSCALE
 
 #define MCF_VDIV_RATIO          ((33000.0f + 33000.0f + 3000.0f) / 3000.0f)  /* 23 */
-#define MCF_V_PER_COUNT         (MCF_ADC_VOLT_PER_COUNT * MCF_VDIV_RATIO)    /* 1.158 mV */
-#define MCF_V_FULLSCALE         (MCF_ADC_COUNTS * MCF_V_PER_COUNT)           /* 75.9 V */
+/* MCLV-48V-300W: MCF_ADC_VOLT_PER_COUNT * MCF_VDIV_RATIO = 1.158 mV, full scale 75.9 V */
+#define MCF_V_PER_COUNT         (MCF_BOARD_V_FULLSCALE / MCF_ADC_COUNTS)
+#define MCF_V_FULLSCALE         MCF_BOARD_V_FULLSCALE
 
 /* All three phase current channels are inverted on this board/DIM:
  * i = (offset - raw) * MCF_I_PER_COUNT                                  */
-#define MCF_I_SIGN              (-1.0f)
+#define MCF_I_SIGN              (MCF_BOARD_I_SIGN)
 
 /* Per-core ADC gain compensation: the "upper voltage divider" channel of
  * each ADC core reads AVdd * 15/16 nominally.                           */

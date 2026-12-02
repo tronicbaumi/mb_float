@@ -20,6 +20,10 @@
 #error "MCF_NUM_MOTORS must be 1 ... 4"
 #endif
 
+/* firmware update: write MCF_BOOT_REQUEST_KEY to mcf.sys.bootRequest (X2Cscope); when no motor runs the device resets into the
+ * boot loader (bootloader.X), which then waits for a new application image (MDFU protocol over the X2Cscope UART) */
+#define MCF_BOOT_REQUEST_KEY  0xB007u
+
 typedef struct
 {
     MCF_MOTOR motor[MCF_NUM_MOTORS];
@@ -38,6 +42,7 @@ typedef struct
     struct
     {
         uint16_t mainCount;
+        uint16_t bootRequest;     /* MCF_BOOT_REQUEST_KEY: reset into the boot loader (firmware update over UART) */
     } sys;
 } MCF_APP;
 

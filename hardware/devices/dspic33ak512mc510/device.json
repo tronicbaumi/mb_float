@@ -1,0 +1,71 @@
+{
+ "device": "dsPIC33AK512MC510",
+ "ipe_part": "33AK512MC510",
+ "linker_script": "p33AK512MC510.gld",
+ "dim": "dsPIC33AK512MC510 Motor Control DIM (EV67N21A), DS70005553",
+ "reference_board": "mclv-48v-300w_dspic33ak512mc510.yaml",
+ "hall": {
+  "port": "D",
+  "pins": [
+   4,
+   5,
+   6
+  ],
+  "note": "Hall connector J5 (M1_HALL_A/B/C)"
+ },
+ "notes": [
+  "Ported from the dsPIC33AK128MC106 configuration: same clocks (except the ADC clock: 100 MHz), PWM, timers, UART 115200 / 460800 baud.",
+  "ADC: own driver with the API of the MCC motor-control ADC driver (tools/make_adc512.py), three ADCs; the control ISR is AD3CH2 (DC-link voltage).",
+  "PWM: MCC Melody driver of this device (PCI / IOCON / EVT split registers) with the configuration of the dsPIC33AK128MC106 build; fault PCI = comparator 3 (PSS bit 30).",
+  "Linker scripts: tools/gld512.py from the DFP script; boot loader IVT from the compiler vector names (tools/ivt_gld.py).",
+  "Boot loader flash driver: Microchip MDFU demo for the dsPIC33AK512MPS512 (same 512 KB family, same NVM controller).",
+  "U1TX PPS output code 0x13 as in the MDFU demo for the dsPIC33AK512MPS512 (the device files do not list PPS output codes).",
+  "Test point MCAF_TESTPOINT1 on RC0 (DIM TP2): RA1 is the PKoB clock PGC2 on this DIM."
+ ],
+ "dfp": "dsPIC33AK-MC_DFP",
+ "dfp_version": "1.6.272",
+ "toolchain": "XC-DSC v4.00",
+ "memory_map": {
+  "boot_loader": "0x800000-0x805FFF",
+  "executable": "0x806000-0x81FFFF"
+ },
+ "files": {
+  "mb_float": [
+   "mcc_generated_files/adc/adc.h",
+   "mcc_generated_files/adc/adc1.h",
+   "mcc_generated_files/adc/adc2.h",
+   "mcc_generated_files/adc/adc_common.h",
+   "mcc_generated_files/adc/src/adc.c",
+   "mcc_generated_files/adc/src/adc1.c",
+   "mcc_generated_files/adc/src/adc2.c",
+   "mcc_generated_files/cmp/cmp3.h",
+   "mcc_generated_files/cmp/src/cmp3.c",
+   "mcc_generated_files/opa/opa1.h",
+   "mcc_generated_files/opa/opa2.h",
+   "mcc_generated_files/opa/opa3.h",
+   "mcc_generated_files/opa/src/opa1.c",
+   "mcc_generated_files/opa/src/opa2.c",
+   "mcc_generated_files/opa/src/opa3.c",
+   "mcc_generated_files/pwm_hs/pwm.h",
+   "mcc_generated_files/pwm_hs/pwm_features.h",
+   "mcc_generated_files/pwm_hs/pwm_hs_interface.h",
+   "mcc_generated_files/pwm_hs/pwm_hs_types.h",
+   "mcc_generated_files/pwm_hs/src/pwm.c",
+   "mcc_generated_files/system/clock.h",
+   "mcc_generated_files/system/pins.h",
+   "mcc_generated_files/system/src/clock.c",
+   "mcc_generated_files/system/src/config_bits.c",
+   "mcc_generated_files/system/src/pins.c",
+   "mcc_generated_files/system/src/system.c",
+   "mcc_generated_files/system/src/traps.c"
+  ],
+  "bootloader": [
+   "mcc_generated_files/flash/flash.h",
+   "mcc_generated_files/flash/flash_interface.h",
+   "mcc_generated_files/flash/flash_types.h",
+   "mcc_generated_files/flash/src/flash.c",
+   "mcc_generated_files/system/src/config_bits.c",
+   "mcc_generated_files/system/src/pins.c"
+  ]
+ }
+}

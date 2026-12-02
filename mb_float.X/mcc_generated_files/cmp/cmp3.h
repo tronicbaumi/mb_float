@@ -155,7 +155,7 @@ void CMP3_Calibrate(void);
  */
 inline static bool CMP3_StatusGet(void)
 {
-    return (DAC3CONbits.CMPSTAT);
+    return (DAC3CMPbits.CMPSTAT);   /* dsPIC33AK512MC510: status in DAC3CMP */
 }
 
 /**

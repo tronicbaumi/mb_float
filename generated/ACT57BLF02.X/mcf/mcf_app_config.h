@@ -8,7 +8,7 @@
 
 #define MCF_NUM_MOTORS          1u            /* motor instances (1 ... 4); motors 2 ... need a hardware binding */
 
-#define MCF_HFI_BUILD           1u            /* 1: initial position detection + high-frequency injection start is compiled in */
+#define MCF_HFI_BUILD           0u            /* 1: initial position detection + high-frequency injection start is compiled in */
 
 #define MCF_POWER_ON_DELAY_MS   50u            /* before the peripherals are set up */
 #define MCF_DEBOUNCE_MS         7u             /* buttons                           */

@@ -42,27 +42,27 @@ void INTERRUPT_Initialize(void)
 {
     // U1EVT: UART 1 event interrupt
     // Priority: 1
-    IPC11bits.U1EVTIP = 1;
+    _U1EVTIP = 1;
     
     // U1E: UART 1 error interrupt
     // Priority: 1
-    IPC11bits.U1EIP = 1;
+    _U1EIP = 1;
     
     // U1TX: UART 1 TX interrupt
     // Priority: 1
-    IPC11bits.U1TXIP = 1;
+    _U1TXIP = 1;
     
     // U1RX: UART 1 RX interrupt
     // Priority: 1
-    IPC11bits.U1RXIP = 1;
+    _U1RXIP = 1;
     
 }
 
 void INTERRUPT_Deinitialize(void)
 {
     //POR default value of priority
-    IPC11bits.U1EVTIP = 4;
-    IPC11bits.U1EIP = 4;
-    IPC11bits.U1TXIP = 4;
-    IPC11bits.U1RXIP = 4;
+    _U1EVTIP = 4;
+    _U1EIP = 4;
+    _U1TXIP = 4;
+    _U1RXIP = 4;
 }

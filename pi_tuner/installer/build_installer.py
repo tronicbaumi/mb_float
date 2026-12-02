@@ -10,6 +10,7 @@ What goes into the installation (same folder layout as the repository, so the to
   <install dir>\\mb_float.X\\                    harness firmware project (necessary code only) + the built hex / ELF / update image (.bin)
   <install dir>\\bootloader.X\\                  MDFU boot loader project + the built hex (GUI tab 'Boot loader')
   <install dir>\\motors\\                        motorBench motor files
+  <install dir>\\hardware\\                      board files (motorBench custom board YAML) + device-specific firmware files
   <install dir>\\README.md
 
 The installer installs per user (no administrator rights): the tool writes settings, logs, reports and generated projects next to
@@ -71,6 +72,7 @@ def main() -> int:
     shutil.copytree(os.path.join(PI, "docs", "img"), os.path.join(stage, "pi_tuner", "docs", "img"))
     shutil.copy2(os.path.join(PI, "docs", "ALGORITHMS.md"), os.path.join(stage, "pi_tuner", "docs", "ALGORITHMS.md"))
     shutil.copytree(os.path.join(ROOT, "motors"), os.path.join(stage, "motors"))
+    shutil.copytree(os.path.join(ROOT, "hardware"), os.path.join(stage, "hardware"))       # board files + device builds (Hardware tab)
     proj = os.path.join(stage, "mb_float.X")
     shutil.copytree(os.path.join(ROOT, "mb_float.X"), proj)
     bproj = os.path.join(stage, "bootloader.X")

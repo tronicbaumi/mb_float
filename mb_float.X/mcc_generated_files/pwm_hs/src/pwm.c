@@ -1,3 +1,34 @@
+/*******************************************************************************
+* SOFTWARE LICENSE AGREEMENT
+* 
+* (c) [2024] Microchip Technology Inc. and its subsidiaries
+* 
+* Subject to your compliance with these terms, you may use this Microchip 
+* software and any derivatives exclusively with Microchip products. 
+* You are responsible for complying with third party license terms applicable to
+* your use of third party software (including open source software) that may 
+* accompany this Microchip software.
+* 
+* Redistribution of this Microchip software in source or binary form is allowed 
+* and must include the above terms of use and the following disclaimer with the
+* distribution and accompanying materials.
+* 
+* SOFTWARE IS "AS IS." NO WARRANTIES, WHETHER EXPRESS, IMPLIED OR STATUTORY,
+* APPLY TO THIS SOFTWARE, INCLUDING ANY IMPLIED WARRANTIES OF NON-INFRINGEMENT,
+* MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT WILL 
+* MICROCHIP BE LIABLE FOR ANY INDIRECT, SPECIAL, PUNITIVE, INCIDENTAL OR 
+* CONSEQUENTIAL LOSS, DAMAGE, COST OR EXPENSE OF ANY KIND WHATSOEVER RELATED TO
+* THE SOFTWARE, HOWEVER CAUSED, EVEN IF MICROCHIP HAS BEEN ADVISED OF THE 
+* POSSIBILITY OR THE DAMAGES ARE FORESEEABLE. TO THE FULLEST EXTENT ALLOWED BY
+* LAW, MICROCHIP'S TOTAL LIABILITY ON ALL CLAIMS RELATED TO THE SOFTWARE WILL
+* NOT EXCEED AMOUNT OF FEES, IF ANY, YOU PAID DIRECTLY TO MICROCHIP FOR THIS
+* SOFTWARE
+*
+* You agree that you are solely responsible for testing the code and
+* determining its suitability.  Microchip has no obligation to modify, test,
+* certify, or support the code.
+*
+*******************************************************************************/
 /**
  * PWM Generated Driver Source File
  * 
@@ -7,7 +38,7 @@
  * 
  * @brief     This is the generated driver source file for PWM driver
  *
- * @skipline @version   PLIB Version 1.3.2
+ * @skipline @version   PLIB Version 1.3.1
  *
  * @skipline  Device : 
 */
@@ -69,9 +100,9 @@ const struct PWM_HS_INTERFACE MCC_PWM = {
     .TriggerACompareValueSet                = &PWM_TriggerACompareValueSet,
     .TriggerBCompareValueSet                = &PWM_TriggerBCompareValueSet,
     .TriggerCCompareValueSet                = &PWM_TriggerCCompareValueSet,
-    .TriggerDCompareValueSet                = NULL,
-    .TriggerECompareValueSet                = NULL,
-    .TriggerFCompareValueSet                = NULL,
+    .TriggerDCompareValueSet                = &PWM_TriggerDCompareValueSet,
+    .TriggerECompareValueSet                = &PWM_TriggerECompareValueSet,
+    .TriggerFCompareValueSet                = &PWM_TriggerFCompareValueSet,
     .SoftwareUpdateRequest                  = &PWM_SoftwareUpdateRequest,
     .SoftwareUpdatePending                  = &PWM_SoftwareUpdatePending,
     .FaultModeLatchClear                    = &PWM_FaultModeLatchClear,
@@ -79,8 +110,8 @@ const struct PWM_HS_INTERFACE MCC_PWM = {
     .Trigger1Disable                        = &PWM_Trigger1Disable,
     .Trigger2Enable                         = &PWM_Trigger2Enable,
     .Trigger2Disable                        = &PWM_Trigger2Disable,
-    .DACTriggerEnable                       = NULL,
-    .DACTriggerDisable                      = NULL,
+    .DACTriggerEnable                       = &PWM_DACTriggerEnable,
+    .DACTriggerDisable                      = &PWM_DACTriggerDisable,
     .GeneratorEOCEventCallbackRegister = &PWM_GeneratorEOCEventCallbackRegister,
     
     .CommonEventCallbackRegister = &PWM_CommonEventCallbackRegister,
@@ -93,160 +124,123 @@ const struct PWM_HS_INTERFACE MCC_PWM = {
 
 void PWM_Initialize (void)
 {
-    // 
-    PG1CAP = 0x0UL;
-    // PSS Tied to 0; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Level-sensitive; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG1CLPCI = 0x0UL;
-    // MODSEL Center-Aligned; CLKSEL Master clock; TRGCNT 1; ON disabled; SOCS Self-trigger; TRGMOD PWM Generator operates in Single Trigger mode; UPDMOD SOC; MSTEN disabled; MPHSEL disabled; MPERSEL enabled; MDCSEL disabled; 
-    PG1CON = 0x4000000CUL;
-    // DC 0x0; 
-    PG1DC = 0x0UL;
-    // DCA 0x0; 
-    PG1DCA = 0x0UL;
-    // DTL 10.24; DTH 10.24; 
-    PG1DT = 0xA000AUL;
-    // PGTRGSEL EOC event; UPDTRG Duty Cycle; PWMPCI PWM1; ADTR1EN1 disabled; ADTR1EN2 disabled; ADTR1EN3 disabled; ADTR1PS 1:1; ADTR1OFS None; ADTR2EN1 disabled; ADTR2EN2 disabled; ADTR2EN3 disabled; IEVTSEL Time based interrupts disabled; SIEN disabled; FFIEN disabled; CLIEN disabled; FLTIEN disabled; 
-    PG1EVT = 0x3000008UL;
-    // PSS Tied to 0; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Level-sensitive; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG1FFPCI = 0x0UL;
-    // PSS Comparator 3 output; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Latched; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG1FPCI = 0x300001DUL;
-    // DBDAT 0x0; FFDAT 0x0; CLDAT 0x0; FLTDAT 0; OSYNC User output overrides occur when specified by UPDMOD bits; OVRDAT 0; OVRENL disabled; OVRENH disabled; SWAP disabled; CLMOD disabled; POLL Active-high; POLH Active-high; PENL enabled; PENH enabled; PMOD Complementary; DTCMPSEL PCI Sync Logic; PPSEN disabled; CAPSRC Software; 
-    PG1IOCON = 0xC0200UL;
-    // LEB disabled; PLF disabled; PLR disabled; PHF disabled; PHR disabled; 
-    PG1LEB = 0x0UL;
-    // PER 0x0; 
-    PG1PER = 0x0UL;
-    // PHASE 0x0; 
-    PG1PHASE = 0x0UL;
-    // PSS Tied to 0; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Level-sensitive; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG1SPCI = 0x0UL;
-    // UPDREQ disabled; UPDATE disabled; CAP disabled; TRCLR disabled; TRSET disabled; FFEVT disabled; CLEVT disabled; FLTEVT disabled; SEVT disabled; 
+    /* dsPIC33AK512MC510: the configuration of the dsPIC33AK128MC106 build (MCC, mb_float.X) on the PWM register set of
+       this device (PCI and IOCON / EVT registers split in two): PG1-PG3 center-aligned on the master period, PG2 / PG3
+       started by PG1, complementary active-high outputs, fault PCI = comparator 3 output, latched.  The generators stay
+       off here; the HAL sets period, dead time and ADC trigger and enables them (MCC_PWM_Enable). */
+    /* ---- PG1: phase A ---- */
+    PG1CON = 0x4000000CUL;        /* MODSEL center-aligned, CLKSEL master clock, MPERSEL (master period), self-trigger, ON = 0 */
     PG1STAT = 0x0UL;
-    // TRIGA NaN; CAHALF disabled; 
+    PG1IOCON1 = 0xCUL;         /* PENH, PENL, complementary, active-high */
+    PG1IOCON2 = 0x800UL;       /* OSYNC: overrides as specified by UPDMOD; override / fault data 0 */
+    PG1EVT1 = 0x3080000UL;     /* PGTRGSEL EOC, UPDTRG duty cycle, IEVTSEL none, ADC triggers off (HAL_PWM_SetADCTrigger) */
+    PG1EVT2 = 0x0UL;
+    PG1F1PCI1 = 0x3000000UL;   /* fault PCI: ACP latched, manual terminate (HAL_PWM_FaultClearBegin), not inverted */
+    PG1F1PCI2 = 0x40000000UL;  /* fault PCI source: comparator 3 output (overcurrent window, cmp3.c) */
+    PG1F2PCI1 = 0x0UL;
+    PG1F2PCI2 = 0x0UL;
+    PG1CLPCI1 = 0x0UL;
+    PG1CLPCI2 = 0x0UL;
+    PG1FFPCI1 = 0x0UL;
+    PG1FFPCI2 = 0x0UL;
+    PG1SPCI1 = 0x0UL;
+    PG1SPCI2 = 0x0UL;
+    PG1LEB = 0x0UL;
+    PG1PHASE = 0x0UL;
+    PG1DC = 0x0UL;
+    PG1DCA = 0x0UL;
+    PG1PER = 0x0UL;
+    PG1DT = 0xA000AUL;
     PG1TRIGA = 0x0UL;
-    // TRIGB 0x0; CAHALF disabled; 
     PG1TRIGB = 0x0UL;
-    // TRIGC 0x0; CAHALF disabled; 
     PG1TRIGC = 0x0UL;
-    // 
-    PG2CAP = 0x0UL;
-    // PSS Tied to 0; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Level-sensitive; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG2CLPCI = 0x0UL;
-    // MODSEL Center-Aligned; CLKSEL Master clock; TRGCNT 1; ON disabled; SOCS Trigger output selected by PG1 or PG5; TRGMOD PWM Generator operates in Single Trigger mode; UPDMOD SOC; MSTEN disabled; MPHSEL disabled; MPERSEL enabled; MDCSEL disabled; 
-    PG2CON = 0x4001000CUL;
-    // DC 0x0; 
-    PG2DC = 0x0UL;
-    // DCA 0x0; 
-    PG2DCA = 0x0UL;
-    // DTL 10.24; DTH 10.24; 
-    PG2DT = 0xA000AUL;
-    // PGTRGSEL EOC event; UPDTRG Duty Cycle; PWMPCI PWM1; ADTR1EN1 disabled; ADTR1EN2 disabled; ADTR1EN3 disabled; ADTR1PS 1:1; ADTR1OFS None; ADTR2EN1 disabled; ADTR2EN2 disabled; ADTR2EN3 disabled; IEVTSEL Time based interrupts disabled; SIEN disabled; FFIEN disabled; CLIEN disabled; FLTIEN disabled; 
-    PG2EVT = 0x3000008UL;
-    // PSS Tied to 0; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Level-sensitive; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG2FFPCI = 0x0UL;
-    // PSS Comparator 3 output; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Latched; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG2FPCI = 0x300001DUL;
-    // DBDAT 0x0; FFDAT 0x0; CLDAT 0x0; FLTDAT 0; OSYNC User output overrides occur when specified by UPDMOD bits; OVRDAT 0; OVRENL disabled; OVRENH disabled; SWAP disabled; CLMOD disabled; POLL Active-high; POLH Active-high; PENL enabled; PENH enabled; PMOD Complementary; DTCMPSEL PCI Sync Logic; PPSEN disabled; CAPSRC Software; 
-    PG2IOCON = 0xC0200UL;
-    // LEB disabled; PLF disabled; PLR disabled; PHF disabled; PHR disabled; 
-    PG2LEB = 0x0UL;
-    // PER 0x0; 
-    PG2PER = 0x0UL;
-    // PHASE 0x0; 
-    PG2PHASE = 0x0UL;
-    // PSS Tied to 0; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Level-sensitive; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG2SPCI = 0x0UL;
-    // UPDREQ disabled; UPDATE disabled; CAP disabled; TRCLR disabled; TRSET disabled; FFEVT disabled; CLEVT disabled; FLTEVT disabled; SEVT disabled; 
+    PG1TRIGD = 0x0UL;
+    PG1TRIGE = 0x0UL;
+    PG1TRIGF = 0x0UL;
+    PG1CAP = 0x0UL;
+    /* ---- PG2: phase B ---- */
+    PG2CON = 0x4001000CUL;        /* MODSEL center-aligned, CLKSEL master clock, MPERSEL (master period), start of cycle from the PG1 trigger output, ON = 0 */
     PG2STAT = 0x0UL;
-    // TRIGA NaN; CAHALF disabled; 
+    PG2IOCON1 = 0xCUL;         /* PENH, PENL, complementary, active-high */
+    PG2IOCON2 = 0x800UL;       /* OSYNC: overrides as specified by UPDMOD; override / fault data 0 */
+    PG2EVT1 = 0x3080000UL;     /* PGTRGSEL EOC, UPDTRG duty cycle, IEVTSEL none, ADC triggers off (HAL_PWM_SetADCTrigger) */
+    PG2EVT2 = 0x0UL;
+    PG2F1PCI1 = 0x3000000UL;   /* fault PCI: ACP latched, manual terminate (HAL_PWM_FaultClearBegin), not inverted */
+    PG2F1PCI2 = 0x40000000UL;  /* fault PCI source: comparator 3 output (overcurrent window, cmp3.c) */
+    PG2F2PCI1 = 0x0UL;
+    PG2F2PCI2 = 0x0UL;
+    PG2CLPCI1 = 0x0UL;
+    PG2CLPCI2 = 0x0UL;
+    PG2FFPCI1 = 0x0UL;
+    PG2FFPCI2 = 0x0UL;
+    PG2SPCI1 = 0x0UL;
+    PG2SPCI2 = 0x0UL;
+    PG2LEB = 0x0UL;
+    PG2PHASE = 0x0UL;
+    PG2DC = 0x0UL;
+    PG2DCA = 0x0UL;
+    PG2PER = 0x0UL;
+    PG2DT = 0xA000AUL;
     PG2TRIGA = 0x0UL;
-    // TRIGB 0x0; CAHALF disabled; 
     PG2TRIGB = 0x0UL;
-    // TRIGC 0x0; CAHALF disabled; 
     PG2TRIGC = 0x0UL;
-    // 
-    PG3CAP = 0x0UL;
-    // PSS Tied to 0; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Level-sensitive; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG3CLPCI = 0x0UL;
-    // MODSEL Center-Aligned; CLKSEL Master clock; TRGCNT 1; ON disabled; SOCS Trigger output selected by PG1 or PG5; TRGMOD PWM Generator operates in Single Trigger mode; UPDMOD SOC; MSTEN disabled; MPHSEL disabled; MPERSEL enabled; MDCSEL disabled; 
-    PG3CON = 0x4001000CUL;
-    // DC 0x0; 
-    PG3DC = 0x0UL;
-    // DCA 0x0; 
-    PG3DCA = 0x0UL;
-    // DTL 10.24; DTH 10.24; 
-    PG3DT = 0xA000AUL;
-    // PGTRGSEL EOC event; UPDTRG Duty Cycle; PWMPCI PWM1; ADTR1EN1 disabled; ADTR1EN2 disabled; ADTR1EN3 disabled; ADTR1PS 1:1; ADTR1OFS None; ADTR2EN1 disabled; ADTR2EN2 disabled; ADTR2EN3 disabled; IEVTSEL Time based interrupts disabled; SIEN disabled; FFIEN disabled; CLIEN disabled; FLTIEN disabled; 
-    PG3EVT = 0x3000008UL;
-    // PSS Tied to 0; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Level-sensitive; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG3FFPCI = 0x0UL;
-    // PSS Comparator 3 output; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Latched; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG3FPCI = 0x300001DUL;
-    // DBDAT 0x0; FFDAT 0x0; CLDAT 0x0; FLTDAT 0; OSYNC User output overrides occur when specified by UPDMOD bits; OVRDAT 0; OVRENL disabled; OVRENH disabled; SWAP disabled; CLMOD disabled; POLL Active-high; POLH Active-high; PENL enabled; PENH enabled; PMOD Complementary; DTCMPSEL PCI Sync Logic; PPSEN disabled; CAPSRC Software; 
-    PG3IOCON = 0xC0200UL;
-    // LEB disabled; PLF disabled; PLR disabled; PHF disabled; PHR disabled; 
-    PG3LEB = 0x0UL;
-    // PER 0x0; 
-    PG3PER = 0x0UL;
-    // PHASE 0x0; 
-    PG3PHASE = 0x0UL;
-    // PSS Tied to 0; PPS Not inverted; PSYNC disabled; SWTERM disabled; AQSS None; AQPS Not inverted; TERM Manual Terminate; TSYNCDIS PWM EOC; TQSS None; TQPS Not inverted; LATMOD disabled; SWPCIM PCI acceptance logic; SWPCI Drives '0'; ACP Level-sensitive; TERMPS disabled; BPSEL PWM Generator 1; BPEN disabled; 
-    PG3SPCI = 0x0UL;
-    // UPDREQ disabled; UPDATE disabled; CAP disabled; TRCLR disabled; TRSET disabled; FFEVT disabled; CLEVT disabled; FLTEVT disabled; SEVT disabled; 
+    PG2TRIGD = 0x0UL;
+    PG2TRIGE = 0x0UL;
+    PG2TRIGF = 0x0UL;
+    PG2CAP = 0x0UL;
+    /* ---- PG3: phase C ---- */
+    PG3CON = 0x4001000CUL;        /* MODSEL center-aligned, CLKSEL master clock, MPERSEL (master period), start of cycle from the PG1 trigger output, ON = 0 */
     PG3STAT = 0x0UL;
-    // TRIGA NaN; CAHALF disabled; 
+    PG3IOCON1 = 0xCUL;         /* PENH, PENL, complementary, active-high */
+    PG3IOCON2 = 0x800UL;       /* OSYNC: overrides as specified by UPDMOD; override / fault data 0 */
+    PG3EVT1 = 0x3080000UL;     /* PGTRGSEL EOC, UPDTRG duty cycle, IEVTSEL none, ADC triggers off (HAL_PWM_SetADCTrigger) */
+    PG3EVT2 = 0x0UL;
+    PG3F1PCI1 = 0x3000000UL;   /* fault PCI: ACP latched, manual terminate (HAL_PWM_FaultClearBegin), not inverted */
+    PG3F1PCI2 = 0x40000000UL;  /* fault PCI source: comparator 3 output (overcurrent window, cmp3.c) */
+    PG3F2PCI1 = 0x0UL;
+    PG3F2PCI2 = 0x0UL;
+    PG3CLPCI1 = 0x0UL;
+    PG3CLPCI2 = 0x0UL;
+    PG3FFPCI1 = 0x0UL;
+    PG3FFPCI2 = 0x0UL;
+    PG3SPCI1 = 0x0UL;
+    PG3SPCI2 = 0x0UL;
+    PG3LEB = 0x0UL;
+    PG3PHASE = 0x0UL;
+    PG3DC = 0x0UL;
+    PG3DCA = 0x0UL;
+    PG3PER = 0x0UL;
+    PG3DT = 0xA000AUL;
     PG3TRIGA = 0x0UL;
-    // TRIGB 0x0; CAHALF disabled; 
     PG3TRIGB = 0x0UL;
-    // TRIGC 0x0; CAHALF disabled; 
     PG3TRIGC = 0x0UL;
-    // CTA1EN disabled; CTA2EN disabled; CTA3EN disabled; CTA4EN disabled; CTA5EN disabled; CTA6EN disabled; CTA7EN disabled; CTA8EN disabled; CTB1EN disabled; CTB2EN disabled; CTB3EN disabled; CTB4EN disabled; CTB5EN disabled; CTB6EN disabled; CTB7EN disabled; CTB8EN disabled; 
+    PG3TRIGD = 0x0UL;
+    PG3TRIGE = 0x0UL;
+    PG3TRIGF = 0x0UL;
+    PG3CAP = 0x0UL;
     CMBTRIG = 0x0UL;
-    // FSCL 0x0; 
     FSCL = 0x0UL;
-    // FSMINPER 0x0; 
     FSMINPER = 0x0UL;
-    // LFSR 0x0; 
     LFSR = 0x0UL;
-    // PWMLFAD disabled; PWMLFA OR; S2APOL Positive Logic; S1APOL Positive Logic; PWMS2A PWM1H; PWMS1A PWM1H; 
     LOGCONA = 0x0UL;
-    // PWMLFBD disabled; PWMLFB OR; S2BPOL Positive Logic; S1BPOL Positive Logic; PWMS2B PWM1H; PWMS1B PWM1H; 
     LOGCONB = 0x0UL;
-    // PWMLFCD disabled; PWMLFC OR; S2CPOL Positive Logic; S1CPOL Positive Logic; PWMS2C PWM1H; PWMS1C PWM1H; 
     LOGCONC = 0x0UL;
-    // PWMLFDD disabled; PWMLFD OR; S2DPOL Positive Logic; S1DPOL Positive Logic; PWMS2D PWM1H; PWMS1D PWM1H; 
     LOGCOND = 0x0UL;
-    // PWMLFED disabled; PWMLFE OR; S2EPOL Positive Logic; S1EPOL Positive Logic; PWMS2E PWM1H; PWMS1E PWM1H; 
     LOGCONE = 0x0UL;
-    // PWMLFFD disabled; PWMLFF OR; S2FPOL Positive Logic; S1FPOL Positive Logic; PWMS2F PWM1H; PWMS1F PWM1H; 
     LOGCONF = 0x0UL;
-    // MDC 0x0; 
     MDC = 0x0UL;
-    // MPER 79984; 
-    MPER = 0x13870UL;
-    // MPHASE 0x0; 
+    MPER = 0x13870UL;            /* 79984 = 4999 counts << 4 (20 kHz center-aligned at 200 MHz / 2) */
     MPHASE = 0x0UL;
-    // MCLKSEL Clock Generator 5; DIVSEL 1:2; LOCK disabled; 
-    PCLKCON = 0x1UL;
-    // EVTAPGS PG1; EVTASEL PGTRGSEL bits; EVTASYNC disabled; EVTASTRD disabled; EVTAPOL disabled; EVTAOEN disabled; 
+    PCLKCON = 0x1UL;             /* MCLKSEL clock generator 5 (200 MHz), DIVSEL 1:2 */
     PWMEVTA = 0x0UL;
-    // EVTBPGS PG1; EVTBSEL PGTRGSEL bits; EVTBSYNC disabled; EVTBSTRD disabled; EVTBPOL disabled; EVTBOEN disabled; 
     PWMEVTB = 0x0UL;
-    // EVTCPGS PG1; EVTCSEL PGTRGSEL bits; EVTCSYNC disabled; EVTCSTRD disabled; EVTCPOL disabled; EVTCOEN disabled; 
     PWMEVTC = 0x0UL;
-    // EVTDPGS PG1; EVTDSEL PGTRGSEL bits; EVTDSYNC disabled; EVTDSTRD disabled; EVTDPOL disabled; EVTDOEN disabled; 
     PWMEVTD = 0x0UL;
-    // EVTEPGS PG1; EVTESEL PGTRGSEL bits; EVTESYNC disabled; EVTESTRD disabled; EVTEPOL disabled; EVTEOEN disabled; 
     PWMEVTE = 0x0UL;
-    // EVTFPGS PG1; EVTFSEL PGTRGSEL bits; EVTFSYNC disabled; EVTFSTRD disabled; EVTFPOL disabled; EVTFOEN disabled; 
     PWMEVTF = 0x0UL;
-    
-    PWM_GeneratorEOCEventCallbackRegister(&PWM_GeneratorEOCEventCallback);
-    
-    PWM_CommonEventCallbackRegister(&PWM_CommonEventCallback);
-    
 
+    PWM_GeneratorEOCEventCallbackRegister(&PWM_GeneratorEOCEventCallback);
+    PWM_CommonEventCallbackRegister(&PWM_CommonEventCallback);
 }
 
 void PWM_Deinitialize (void)
@@ -255,59 +249,92 @@ void PWM_Deinitialize (void)
     
     
     PG1CAP = 0x0UL;
-    PG1CLPCI = 0x0UL;
+    PG1CLPCI1 = 0x0UL;
+    PG1CLPCI2 = 0x0UL;
     PG1CON = 0x0UL;
     PG1DC = 0x0UL;
     PG1DCA = 0x0UL;
     PG1DT = 0x0UL;
-    PG1EVT = 0x0UL;
-    PG1FFPCI = 0x0UL;
-    PG1FPCI = 0x0UL;
-    PG1IOCON = 0x0UL;
+    PG1EVT1 = 0x0UL;
+    PG1EVT2 = 0x0UL;
+    PG1F1PCI1 = 0x0UL;
+    PG1F1PCI2 = 0x0UL;
+    PG1F2PCI1 = 0x0UL;
+    PG1F2PCI2 = 0x0UL;
+    PG1FFPCI1 = 0x0UL;
+    PG1FFPCI2 = 0x0UL;
+    PG1IOCON1 = 0x0UL;
+    PG1IOCON2 = 0x0UL;
     PG1LEB = 0x0UL;
     PG1PER = 0x0UL;
     PG1PHASE = 0x0UL;
-    PG1SPCI = 0x0UL;
+    PG1SPCI1 = 0x0UL;
+    PG1SPCI2 = 0x0UL;
     PG1STAT = 0x0UL;
     PG1TRIGA = 0x0UL;
     PG1TRIGB = 0x0UL;
     PG1TRIGC = 0x0UL;
+    PG1TRIGD = 0x0UL;
+    PG1TRIGE = 0x0UL;
+    PG1TRIGF = 0xFFFF0UL;
     PG2CAP = 0x0UL;
-    PG2CLPCI = 0x0UL;
+    PG2CLPCI1 = 0x0UL;
+    PG2CLPCI2 = 0x0UL;
     PG2CON = 0x0UL;
     PG2DC = 0x0UL;
     PG2DCA = 0x0UL;
     PG2DT = 0x0UL;
-    PG2EVT = 0x0UL;
-    PG2FFPCI = 0x0UL;
-    PG2FPCI = 0x0UL;
-    PG2IOCON = 0x0UL;
+    PG2EVT1 = 0x0UL;
+    PG2EVT2 = 0x0UL;
+    PG2F1PCI1 = 0x0UL;
+    PG2F1PCI2 = 0x0UL;
+    PG2F2PCI1 = 0x0UL;
+    PG2F2PCI2 = 0x0UL;
+    PG2FFPCI1 = 0x0UL;
+    PG2FFPCI2 = 0x0UL;
+    PG2IOCON1 = 0x0UL;
+    PG2IOCON2 = 0x0UL;
     PG2LEB = 0x0UL;
     PG2PER = 0x0UL;
     PG2PHASE = 0x0UL;
-    PG2SPCI = 0x0UL;
+    PG2SPCI1 = 0x0UL;
+    PG2SPCI2 = 0x0UL;
     PG2STAT = 0x0UL;
     PG2TRIGA = 0x0UL;
     PG2TRIGB = 0x0UL;
     PG2TRIGC = 0x0UL;
+    PG2TRIGD = 0x0UL;
+    PG2TRIGE = 0x0UL;
+    PG2TRIGF = 0xFFFF0UL;
     PG3CAP = 0x0UL;
-    PG3CLPCI = 0x0UL;
+    PG3CLPCI1 = 0x0UL;
+    PG3CLPCI2 = 0x0UL;
     PG3CON = 0x0UL;
     PG3DC = 0x0UL;
     PG3DCA = 0x0UL;
     PG3DT = 0x0UL;
-    PG3EVT = 0x0UL;
-    PG3FFPCI = 0x0UL;
-    PG3FPCI = 0x0UL;
-    PG3IOCON = 0x0UL;
+    PG3EVT1 = 0x0UL;
+    PG3EVT2 = 0x0UL;
+    PG3F1PCI1 = 0x0UL;
+    PG3F1PCI2 = 0x0UL;
+    PG3F2PCI1 = 0x0UL;
+    PG3F2PCI2 = 0x0UL;
+    PG3FFPCI1 = 0x0UL;
+    PG3FFPCI2 = 0x0UL;
+    PG3IOCON1 = 0x0UL;
+    PG3IOCON2 = 0x0UL;
     PG3LEB = 0x0UL;
     PG3PER = 0x0UL;
     PG3PHASE = 0x0UL;
-    PG3SPCI = 0x0UL;
+    PG3SPCI1 = 0x0UL;
+    PG3SPCI2 = 0x0UL;
     PG3STAT = 0x0UL;
     PG3TRIGA = 0x0UL;
     PG3TRIGB = 0x0UL;
     PG3TRIGC = 0x0UL;
+    PG3TRIGD = 0x0UL;
+    PG3TRIGE = 0x0UL;
+    PG3TRIGF = 0xFFFF0UL;
     CMBTRIG = 0x0UL;
     FSCL = 0x0UL;
     FSMINPER = 0x0UL;

@@ -70,15 +70,15 @@ try:
         print(f"    {win.m_table.item(r, 0).text():<52} {win.m_table.item(r, 1).text():>10} {win.m_table.item(r, 2).text()}")
 
     # closed-loop checks with the tuned values, each through the GUI buttons
-    win.tabs.setCurrentIndex(2)
+    win.tabs.setCurrentWidget(win.tune_tabs); win.tune_tabs.setCurrentIndex(1)
     for idx, ax in ((0, "d"), (1, "q")):
         win.axis_combo.setCurrentIndex(idx); n0 = len(win.log_view.toPlainText()); win.cap_btn.click(); wait()
         txt = plain(win.metrics_label.text()); print(f"I{ax} capture:", " ".join(txt.split())[:260])
         win.grab().save(os.path.join(OUT, f"gui_hw_tk_i{ax}.png")); ok &= not errors_since(n0)
-    win.tabs.setCurrentIndex(3); n0 = len(win.log_view.toPlainText()); win.scap_btn.click(); wait()
+    win.tune_tabs.setCurrentIndex(2); n0 = len(win.log_view.toPlainText()); win.scap_btn.click(); wait()
     print("speed capture:", " ".join(plain(win.s_metrics_label.text()).split())[:300])
     win.grab().save(os.path.join(OUT, "gui_hw_tk_speed.png")); ok &= not errors_since(n0)
-    win.tabs.setCurrentIndex(4)
+    win.tabs.setCurrentWidget(win.rotor_tabs)
     for rpm in (None, 0.6 * win.n_rated.value()):            # auto test speed, then a high speed (manual field)
         win.e_base_auto.setChecked(rpm is None)
         if rpm is not None:

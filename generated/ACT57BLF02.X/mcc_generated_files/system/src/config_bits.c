@@ -7,13 +7,13 @@
  *            
  * @brief     Device Configuration Bits using dsPIC MCUs
  *
- * @version   PLIB Version 1.1.3
+ * @version   PLIB Version 1.1.0
  *
  * @skipline  Device : dsPIC33AK128MC106
 */
 
 /*
-© [2026] Microchip Technology Inc. and its subsidiaries.
+© [2025] Microchip Technology Inc. and its subsidiaries.
 
     Subject to your compliance with these terms, you may use Microchip 
     software and any derivatives exclusively with Microchip products. 
@@ -58,30 +58,69 @@
 #pragma config FWDT_WDTEN = SW    //Watchdog Timer Enable bit->WDT is controlled by software, use WDTCON.ON bit
 #pragma config FWDT_WDTRSTEN = ON    //Watchdog Timer Reset Enable bit->WDT event generates a reset
 
+/* -----------------------------------------------------------------------------
+ * Flash Protection Region 0
+ * -----------------------------------------------------------------------------
+ * PARTITION: boot
+ * ADDRESS RANGE: 0x800000-0x805FFF
+ * TYPE: IRT
+ * PERMISSIONS ON RESET: 
+ *     Execution: Enabled
+ *     Read: Enabled
+ *     Write: Disabled
+ * 
+ * The boot partition needs to be immutable as it is the foundation for the 
+ * security of the device.  This requires the boot partition to be write
+ * protected.  Read and execution permissions are required for code execution.
+ */
 // FPR0CTRL
-#pragma config FPR0CTRL_RDIS = ON    //Region protection disable bit->Protection is disabled
+#pragma config FPR0CTRL_RDIS = OFF    //Region protection disable bit->Protection is enabled
 #pragma config FPR0CTRL_EX = ON    //Execute permission bit->Code execution is enabled
 #pragma config FPR0CTRL_RD = ON    //Read permission bit->Read operation is enabled
-#pragma config FPR0CTRL_WR = ON    //Write permission bit->Write and erase operation is enabled
+#pragma config FPR0CTRL_WR = OFF    //Write permission bit->Write and erase operation is disabled
 #pragma config FPR0CTRL_CRC = ON    //CRC enable bit->NVM controller CRC calculation is enabled
-#pragma config FPR0CTRL_RTYPE = FIRMWARE    //Region type selection bits->Firmware configurable region
+#pragma config FPR0CTRL_RTYPE = IRT    //Region type selection bits->Immutable root of trust (IRT) region
 
 // FPR0ST
-#pragma config FPR0ST_START = 0x7ff    //Region start address bits
+#pragma config FPR0ST_START = 0x000    //Region start address bits
 
 // FPR0END
-#pragma config FPR0END_END = 0x7ff    //Region end address bits
+#pragma config FPR0END_END = 0x005    //Region end address bits
 
+/* -----------------------------------------------------------------------------
+ * Flash Protection Region 1
+ * -----------------------------------------------------------------------------
+ * PARTITION: executable
+ * ADDRESS RANGE: 0x806000-0x87FFFF
+ * TYPE: Firmware
+ * PERMISSIONS ON RESET: 
+ *     Execution: Disabled
+ *     Read: Enabled
+ *     Write: Disabled
+ * 
+ * This partition is for the executable application code.  
+ * 
+ * This flash region is configured for execution disabled on reset.  The code 
+ * inside the executable partition needs to be authenticated before it is 
+ * allowed to be run which is why this flash region has execution disabled by 
+ * default.
+ * 
+ * This partition is write disabled on reset as we don't want any accidental
+ * or malicious code modifications to this section.
+ * 
+ * This partition should be locked until next reset before handing code control
+ * over to the executable partition.
+ */
 // FPR1CTRL
-#pragma config FPR1CTRL_RDIS = ON    //Region protection disable bit->Protection is disabled
-#pragma config FPR1CTRL_EX = ON    //Execute permission bit->Code execution is enabled
+#pragma config FPR1CTRL_RDIS = OFF    //Region protection disable bit->Protection is enabled
+#pragma config FPR1CTRL_EX = OFF    //Execute permission bit->Code execution is disabled
 #pragma config FPR1CTRL_RD = ON    //Read permission bit->Read operation is enabled
-#pragma config FPR1CTRL_WR = ON    //Write permission bit->Write and erase operation is enabled
+#pragma config FPR1CTRL_WR = OFF    //Write permission bit->Write and erase operation is disabled
 #pragma config FPR1CTRL_CRC = ON    //CRC enable bit->NVM controller CRC calculation is enabled
 #pragma config FPR1CTRL_RTYPE = FIRMWARE    //Region type selection bits->Firmware configurable region
 
 // FPR1ST
-#pragma config FPR1ST_START = 0x7ff    //Region start address bits
+#pragma config FPR1ST_START = 0x006    //Region start address bits
 
 // FPR1END
 #pragma config FPR1END_END = 0x7ff    //Region end address bits
@@ -170,6 +209,20 @@
 // FPR7END
 #pragma config FPR7END_END = 0x7ff    //Region end address bits
 
+/* -----------------------------------------------------------------------------
+ * FIRT - Immutable Root of Trust Enable bit 
+ * -----------------------------------------------------------------------------
+ * When enabled, the FIRT bit protects IRT regions from being accessed by 
+ * firmware outside of the IRT partition. Any attempt to access an IRT region 
+ * from non-IRT space will result in a bus error trap.
+ * 
+ * For development and debugging purposes, this bit is left disabled. However, 
+ * it should be enabled in production. Additionally, this bit must be enabled to 
+ * demonstrate the IRT protection functionality shown in the flash protection 
+ * examples provided with this demo. 
+ * 
+ */
+#warning "The FIRT bit prevents non-IRT code from accessing IRT code and should be enabled once development is complete and before to releasing to production. It is currently disabled to allow for debugging."
 // FIRT
 #pragma config FIRT_IRT = OFF    //Immutable Root of Trust enable bit->Immutable root of trust (IRT) regions are disabled
 
@@ -185,7 +238,7 @@
 // FWPUCB
 #pragma config FWPUCB_WPUCB = 0xffffffff    //UCB write protection bits
 
-#pragma message("This generated MCC Melody content with device json version 5.16.1 is most compatible with dsPIC33AK-MC_DFP v1.5.263.")
+#pragma message("This generated MCC Melody content with device json version 5.12.5 is most compatible with dsPIC33AK-MC_DFP v1.2.125.")
 
 /**
  End of File

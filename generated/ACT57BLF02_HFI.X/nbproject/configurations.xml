@@ -100,6 +100,13 @@
         <itemPath>mcf/mcf_app_config.h</itemPath>
         <itemPath>mcf/mcf_config_m1.h</itemPath>
       </logicalFolder>
+      <logicalFolder name="mdfu" displayName="mdfu" projectFiles="true">
+        <itemPath>mdfu/mdfu_boot_entry.h</itemPath>
+        <itemPath>mdfu/mdfu_config.h</itemPath>
+        <itemPath>mdfu/mdfu_partition.h</itemPath>
+        <itemPath>mdfu/mdfu_partition_header.h</itemPath>
+        <itemPath>mdfu/mdfu_reset.h</itemPath>
+      </logicalFolder>
     </logicalFolder>
     <logicalFolder name="ExternalFiles"
                    displayName="Important Files"
@@ -109,6 +116,7 @@
     <logicalFolder name="LinkerScript"
                    displayName="Linker Files"
                    projectFiles="true">
+      <itemPath>p33AK512MC510.gld</itemPath>
     </logicalFolder>
     <logicalFolder name="SourceFiles"
                    displayName="Source Files"
@@ -200,6 +208,14 @@
         <itemPath>mcf/mcf_cfg_m1.c</itemPath>
         <itemPath>mcf/mcf_traps.c</itemPath>
       </logicalFolder>
+      <logicalFolder name="mdfu" displayName="mdfu" projectFiles="true">
+        <logicalFolder name="f1" displayName="src" projectFiles="true">
+          <itemPath>mdfu/src/application_crc.c</itemPath>
+          <itemPath>mdfu/src/application_header.c</itemPath>
+          <itemPath>mdfu/src/mdfu_boot_entry.c</itemPath>
+          <itemPath>mdfu/src/mdfu_reset.c</itemPath>
+        </logicalFolder>
+      </logicalFolder>
       <itemPath>main.c</itemPath>
     </logicalFolder>
   </logicalFolder>
@@ -208,7 +224,7 @@
     <conf name="default" type="2">
       <toolsSet>
         <developmentServer>localhost</developmentServer>
-        <targetDevice>dsPIC33AK128MC106</targetDevice>
+        <targetDevice>dsPIC33AK512MC510</targetDevice>
         <targetHeader></targetHeader>
         <targetPluginBoard></targetPluginBoard>
         <platformTool>pkob4hybrid</platformTool>
@@ -242,8 +258,8 @@
         <makeCustomizationPreStepEnabled>false</makeCustomizationPreStepEnabled>
         <makeUseCleanTarget>false</makeUseCleanTarget>
         <makeCustomizationPreStep></makeCustomizationPreStep>
-        <makeCustomizationPostStepEnabled>false</makeCustomizationPostStepEnabled>
-        <makeCustomizationPostStep></makeCustomizationPostStep>
+        <makeCustomizationPostStepEnabled>true</makeCustomizationPostStepEnabled>
+        <makeCustomizationPostStep>cd mdfu &amp;&amp; .${_/_}postBuild$(ShExtension) $(MP_CC_DIR) ${ProjectDir} ${ImageDir} ${ImageName} ${IsDebug} &amp;&amp; cd ${ProjectDir} &amp;&amp; cd ${ImageDir}</makeCustomizationPostStep>
         <makeCustomizationPutChecksumInUserID>false</makeCustomizationPutChecksumInUserID>
         <makeCustomizationEnableLongLines>false</makeCustomizationEnableLongLines>
         <makeCustomizationNormalizeHexFile>false</makeCustomizationNormalizeHexFile>
@@ -265,7 +281,7 @@
         <property key="enable-symbols" value="true"/>
         <property key="enable-unroll-loops" value="false"/>
         <property key="expand-pragma-config" value="false"/>
-        <property key="extra-include-directories" value=""/>
+        <property key="extra-include-directories" value="mdfu"/>
         <property key="isolate-each-function" value="false"/>
         <property key="keep-inline" value="true"/>
         <property key="oXC16gcc-cnsts-mauxflash" value="false"/>
@@ -281,7 +297,7 @@
         <property key="oXC16gcc-sfr-warn" value="false"/>
         <property key="oXC16gcc-smar-io-lvl" value="1"/>
         <property key="oXC16gcc-smart-io-fmt" value=""/>
-        <property key="optimization-level" value="2"/>
+        <property key="optimization-level" value="s"/>
         <property key="post-instruction-scheduling" value="default"/>
         <property key="pre-instruction-scheduling" value="default"/>
         <property key="preprocessor-macros" value=""/>
@@ -374,6 +390,7 @@
         <property key="vtable-type-2" value="--ivt="/>
         <property key="vtable-type-3" value="--ivt="/>
         <property key="warn-section-align" value="false"/>
+        <appendMe value="--ivt=0x806080"/>
       </C30-LD>
       <C30Global>
         <property key="combine-sourcefiles" value="false"/>

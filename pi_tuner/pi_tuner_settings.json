@@ -7,12 +7,16 @@
  "bw": 1000.0,
  "os": 8.0,
  "delay": 75.0,
- "port": "COM3",
- "elf": "C:/_data/github/mb_float/mb_float.X/dist/default/production/mb_float.X.production.elf",
- "xdir": "C:\\_data\\github\\mb_float\\generated",
- "xname": "ACT57BLF02",
+ "port": "COM22",
+ "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\dist\\default\\production\\mb_float.X.production.elf",
+ "xdir": "C:\\Users\\M91110\\AppData\\Local\\Temp\\oneclick__hkcc5uk",
+ "xname": "bl_oneclick",
  "xopt": "s",
  "xoc": 21.2,
- "hfi_en": false,
- "hfi_pct": 15.0
+ "hfi_en": true,
+ "hfi_pct": 15.0,
+ "boot_image": "C:\\_data\\github\\mb_float\\mb_float.X\\dist\\default\\production\\mb_float.X.production.bin",
+ "boot_baud": 460800,
+ "hw_board": "C:\\_data\\github\\mb_float\\hardware\\boards\\mclv-48v-300w_dspic33ak512mc510.yaml",
+ "hw_custom": []
 }

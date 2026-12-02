@@ -19,7 +19,7 @@ def wait(timeout=900):
     while not idle() and time.time() - t0 < timeout: drain(0.05)
     drain(0.8)
 ok = True
-assert win.tabs.tabText(0).startswith("Turnkey") and win.tabs.tabText(1) == "Motor identification"
+assert win.tabs.tabText(0).startswith("Turnkey") and win.tabs.tabText(1) == "Identification and Tuning" and win.tune_tabs.tabText(0) == "Motor identification"
 win.connect_btn.click(); t0 = time.time()
 while not win.connected and time.time() - t0 < 20: drain(0.05)
 wait()

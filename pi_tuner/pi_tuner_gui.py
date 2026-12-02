@@ -11,12 +11,15 @@ See README.md for the method and the safety limits.
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import math
 import os
 import queue
 import re
+import shutil
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -29,6 +32,10 @@ import pyqtgraph as pg                    # after PyQt5, else pyqtgraph may bind
 import pi_tuner_core as core
 import fw_source
 import fw_export
+import hardware
+import boot_compat
+import boot_image
+import boot_update
 import motor_xml
 from boot_tab import BootTabMixin
 from hall_tuner import HallParams, HallResult
@@ -76,6 +83,7 @@ class Bridge(QtCore.QObject):
     partial = QtCore.pyqtSignal(object)
     stage = QtCore.pyqtSignal(str, str, float, str)      # turnkey: key, status, seconds, text
     boot_progress = QtCore.pyqtSignal(float)             # firmware update: 0 ... 1
+    export_step = QtCore.pyqtSignal(str)                 # export tab, generate + build + program: current step
 
 
 def spin(minimum, maximum, value, decimals=3, step=None, suffix="", width=92):
@@ -114,6 +122,9 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         self.bridge = Bridge()
         self.bridge.log.connect(self.append_log)
         self.bridge.boot_progress.connect(lambda f: self.b_progress.setValue(int(f * 1000)))
+        self.bridge.boot_progress.connect(lambda f: self.x_progress.setValue(int(f * 1000)))
+        self.bridge.export_step.connect(lambda s: self.x_status.setText(s))
+        self._running_elf = ""                 # ELF of the firmware this GUI loaded last with the boot loader
         self.bridge.capture.connect(self.on_capture)
         self.bridge.partial.connect(self._show_measurement)
         self.meas = MotorMeasurement()
@@ -126,6 +137,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
 
         self._build_ui()
         self._load_settings()
+        self._hw_fill(self._hw_saved)
         self._update_derived()
         self._set_connected(False)
         self._fit_window()
@@ -180,9 +192,12 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         outer.addLayout(top)
         self.tabs = QtWidgets.QTabWidget()
         outer.addWidget(self.tabs, 1)
+        # motor identification, current loop and speed loop are sub tabs of one main tab
+        self.tune_tabs = QtWidgets.QTabWidget()
+        self.tabs.addTab(self.tune_tabs, "Identification and Tuning")
         page_i = QtWidgets.QWidget()
         root = QtWidgets.QHBoxLayout(page_i)
-        self.tabs.addTab(page_i, "Current loop (Id / Iq)")
+        self.tune_tabs.addTab(page_i, "Current loop (Id / Iq)")
 
         # ---------------- left column ----------------
         colA, colB = self._two_columns(root)
@@ -225,9 +240,12 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         f.addWidget(self.status_label, 3, 0, 1, 4)
         top.addWidget(g)
 
-        # motor data
-        g = QtWidgets.QGroupBox("Motor data (nameplate)")
+        # motor data and hardware: two small tabs next to the connection
+        self.top_tabs = QtWidgets.QTabWidget()
+        self.top_tabs.setStyleSheet("QTabBar::tab{padding:3px 10px;}")
+        g = QtWidgets.QWidget()
         f = QtWidgets.QGridLayout(g)
+        f.setContentsMargins(6, 4, 6, 4)
         self.v_rated = spin(1, 100, 24.0, 1, 1, " V")
         self.i_rated = spin(0.1, 50, 9.01, 2, 0.5, " A")
         self.n_rated = spin(100, 30000, 4000, 0, 100, " rpm")
@@ -257,7 +275,9 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         for w in (self.v_rated, self.i_rated, self.n_rated):
             w.valueChanged.connect(self._update_derived)
         self.pp.valueChanged.connect(self._update_derived)
-        top.addWidget(g)
+        self.top_tabs.addTab(g, "Motor data (nameplate)")
+        self.top_tabs.addTab(self._build_hardware_tab(), "Hardware")
+        top.addWidget(self.top_tabs)
 
         # test settings
         g = QtWidgets.QGroupBox("Perturbation / test settings")
@@ -394,7 +414,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         self.metrics_label.setTextFormat(QtCore.Qt.RichText)
         right.addWidget(self.metrics_label)
         # the firmware source of the self-commissioning project is never written by this GUI; the path is only read
-        # (template for the generated project) and shown in the last tab
+        # (template for the generated project); not shown in the GUI, kept as a widget so scripts / tests can override it
         self.src_edit = QtWidgets.QLineEdit(fw_source.DEFAULT_CONFIG)
         self.src_edit.setReadOnly(True)
         self.src_edit.setToolTip("mcf_config.h of the self-commissioning project: read only, used as the template of the generated project")
@@ -417,6 +437,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         self._build_ident_page()
         self._build_turnkey_page()
         self.tabs.setCurrentIndex(0)
+        self.tune_tabs.setCurrentIndex(0)
 
     def _fill_ports(self):
         current = self.port_combo.currentText()
@@ -443,7 +464,8 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
                     port=self.port_combo.currentText(), elf=self.elf_edit.text(),
                     xdir=self.x_dir.text(), xname=self.x_name.text(), xopt=self.x_opt.currentData(), xoc=self.x_oc.value(),
                     hfi_en=self.h_enable.isChecked(), hfi_pct=self.h_pct.value(),
-                    boot_image=self.b_image.text(), boot_baud=self.b_baud.value())
+                    boot_image=self.b_image.text(), boot_baud=self.b_baud.value(),
+                    hw_board=(self.hw_board.path if self.hw_board else ""), hw_custom=list(self.hw_custom))
 
     def _load_settings(self):
         try:
@@ -475,6 +497,10 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
             self.b_baud.setValue(s["boot_baud"])
         if "elf" in s and os.path.exists(s["elf"]) and not self.args.elf:
             self.elf_edit.setText(s["elf"])
+        if isinstance(s.get("hw_custom"), list):
+            self.hw_custom = [p for p in s["hw_custom"] if isinstance(p, str) and os.path.exists(p)]
+        if isinstance(s.get("hw_board"), str) and os.path.exists(s["hw_board"]):
+            self._hw_saved = s["hw_board"]
 
     def _save_settings(self):
         try:
@@ -676,6 +702,12 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
                 done(res)
             else:
                 self.append_log(f"connect failed: {msg}")
+                try:                                       # release the port (e.g. the ELF check failed after X2Cscope opened it)
+                    be.disconnect()
+                except Exception:                          # noqa: BLE001
+                    pass
+                self.backend = None
+                self.tuner = None
                 self._set_connected(False)
                 self.backend = None
         job.done.connect(finished)
@@ -688,8 +720,8 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         mode = be.read(FW.OP_MODE)
         avg = be.read("mcf.test.avg.sampleCount")
         if int(mode) != core.OM_NORMAL or int(avg) != 256:
-            raise TunerAbort("the firmware on the chip does not match this ELF (test harness missing). "
-                             "Flash dist/default/production/mb_float.X.production.hex first.")
+            raise TunerAbort("the firmware on the chip does not match this ELF (test harness missing - e.g. a generated project "
+                             "runs). Load mb_float.X with the boot loader first: tab Boot loader -> Harness build -> Update firmware.")
 
     def disconnect_target(self):
         self.status_timer.stop()
@@ -897,10 +929,237 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         self.live_cmds.put(("gains", ax, self.kp[ax].value(), self.ki[ax].value()))
 
 
+    # ================================================================ hardware tab (board file, small tab next to the motor data)
+    def _build_hardware_tab(self):
+        """motorBench custom board files (../hardware/boards + files added here): the board the firmware projects are built
+        for.  Applying rewrites mb_float.X and bootloader.X for the board's device and values (hardware.py)."""
+        self.hw_custom: list = []
+        self.hw_board: Optional[hardware.Board] = None
+        self._hw_saved: Optional[str] = None
+        page = QtWidgets.QWidget()
+        gl = QtWidgets.QGridLayout(page)
+        gl.setContentsMargins(6, 4, 6, 4)
+        gl.setVerticalSpacing(3)
+        self.hw_combo = QtWidgets.QComboBox()
+        self.hw_combo.setToolTip("Hardware file (motorBench custom board format, *.yaml): the board and the DIM the firmware "
+                                 "projects are built for. Supported: MCLV-48V-300W with the dsPIC33AK128MC106 or the "
+                                 "dsPIC33AK512MC510 DIM; a custom file may change the scaling and the limits only")
+        self.hw_combo.setMinimumWidth(260)
+        self.hw_add_btn = QtWidgets.QPushButton("Add...")
+        self.hw_add_btn.setToolTip("Add a custom board file exported from motorBench (*.yaml)")
+        self.hw_remove_btn = QtWidgets.QPushButton("Remove")
+        self.hw_remove_btn.setToolTip("Remove the selected custom board file from the list (the file stays on disk)")
+        self.hw_info = QtWidgets.QLabel("")
+        self.hw_info.setWordWrap(True)
+        self.hw_info.setTextFormat(QtCore.Qt.RichText)
+        self.hw_info.setStyleSheet("font-size:11px")
+        self.hw_status = QtWidgets.QLabel("")
+        self.hw_status.setWordWrap(True)
+        self.hw_status.setTextFormat(QtCore.Qt.RichText)
+        self.hw_status.setStyleSheet("font-size:11px")
+        self.hw_apply_btn = QtWidgets.QPushButton("Apply to firmware")
+        self.hw_apply_btn.setToolTip("Rewrites the self-commissioning project mb_float.X and the boot loader bootloader.X for "
+                                     "this board (device files, linker script, current / voltage scaling, dead time) and "
+                                     "builds them. The generated projects take the device files from mb_float.X.")
+        gl.addWidget(QtWidgets.QLabel("Board"), 0, 0)
+        gl.addWidget(self.hw_combo, 0, 1)
+        gl.addWidget(self.hw_add_btn, 0, 2)
+        gl.addWidget(self.hw_remove_btn, 0, 3)
+        gl.addWidget(self.hw_info, 1, 0, 1, 4)
+        gl.addWidget(self.hw_status, 2, 0, 1, 3)
+        gl.addWidget(self.hw_apply_btn, 2, 3)
+        gl.setColumnStretch(1, 1)
+        gl.setRowStretch(3, 1)
+        self.hw_combo.currentIndexChanged.connect(self._hw_changed)
+        self.hw_add_btn.clicked.connect(lambda: self.do_hw_add())
+        self.hw_remove_btn.clicked.connect(self.do_hw_remove)
+        self.hw_apply_btn.clicked.connect(lambda: self.do_hw_apply())
+        return page
+
+    def _hw_fill(self, select: Optional[str] = None):
+        """board list: the supported boards, then the custom files; select a path (default: the board mb_float.X is
+        built for, else the file of its device)"""
+        if select is None:
+            mk = hardware.project_board(hardware.MB_FLOAT)
+            select = mk.get("board_file") if mk.get("board_file") and os.path.exists(mk.get("board_file")) else None
+        if select is None:
+            dev = (hardware.project_device(hardware.MB_FLOAT) or "").lower()
+            for p in hardware.builtin_board_paths():
+                if dev and dev in os.path.basename(p).lower():
+                    select = p
+                    break
+        self.hw_combo.blockSignals(True)
+        self.hw_combo.clear()
+        for p in hardware.builtin_board_paths() + [c for c in self.hw_custom if os.path.exists(c)]:
+            try:
+                b = hardware.load_board(p)
+                self.hw_combo.addItem(b.label, p)
+            except hardware.BoardError as exc:
+                self.hw_combo.addItem(f"{os.path.basename(p)} (unreadable)", p)
+                self.hw_combo.setItemData(self.hw_combo.count() - 1, str(exc), QtCore.Qt.ToolTipRole)
+        idx = 0
+        for i in range(self.hw_combo.count()):
+            if select and os.path.normcase(os.path.abspath(self.hw_combo.itemData(i))) == os.path.normcase(os.path.abspath(select)):
+                idx = i
+        self.hw_combo.setCurrentIndex(idx)
+        self.hw_combo.blockSignals(False)
+        self._hw_changed()
+
+    def _hw_changed(self, *_):
+        path = self.hw_combo.currentData()
+        self.hw_board = None
+        if not path:
+            return
+        try:
+            b = hardware.load_board(path)
+        except hardware.BoardError as exc:
+            self.hw_info.setText(f"<span style='color:#e77'>{exc}</span>")
+            self.hw_apply_btn.setEnabled(False)
+            self.hw_remove_btn.setEnabled(path in self.hw_custom)
+            return
+        self.hw_board = b
+        errors, warnings = hardware.check_board(b)
+        fmt = lambda v, d=1: "-" if not math.isfinite(v) else f"{v:.{d}f}"      # noqa: E731
+        info = (f"<b>{b.device}</b> &nbsp; DC link {fmt(b.vdc_min, 0)}-{fmt(b.vdc_max, 0)} V, current full scale "
+                f"{fmt(b.i_fullscale, 2)} A, voltage full scale {fmt(b.v_fullscale)} V, rating {fmt(b.i_continuous)} A "
+                f"continuous / {fmt(b.i_peak)} A peak, dead time {fmt(b.dead_time[2] * 1e9, 0)} ns")
+        info += "".join(f"<br><span style='color:#e77'>{e}</span>" for e in errors)
+        info += "".join(f"<br><span style='color:#e9a'>{w}</span>" for w in warnings)
+        self.hw_info.setText(info)
+        self.hw_info.setToolTip(b.description + "\n" + b.path)
+        self.hw_apply_btn.setEnabled(not errors)
+        self.hw_remove_btn.setEnabled(path in self.hw_custom)
+        # limits of the GUI from the board
+        if math.isfinite(b.i_fullscale) and hasattr(self, "x_oc"):
+            self.x_oc.setMaximum(round(b.i_fullscale, 1))
+            self.x_oc.setToolTip(f"Phase peak current trip: software fault and hardware window comparator (CMP3). "
+                                 f"{b.i_fullscale:.2f} A = full scale of the current sensing of {b.name}")
+        if math.isfinite(b.i_fullscale):
+            self.i_rated.setMaximum(round(b.i_fullscale, 2))
+            self.i_rated.setToolTip(f"rated (peak) phase current of the motor; at most the board's current full scale "
+                                    f"{b.i_fullscale:.2f} A")
+        if math.isfinite(b.vdc_max):
+            self.v_rated.setMaximum(b.vdc_max)
+            self.v_rated.setToolTip(f"DC supply voltage of the test; {b.name}: {fmt(b.vdc_min, 0)} ... {fmt(b.vdc_max, 0)} V")
+        try:
+            hall = hardware.device_info(b.device)["hall"]
+            if hasattr(self, "hl_group"):
+                self.hl_group.setTitle(f"Hall inputs (PORT {hall['port']} bit numbers; {hall['note']})")
+                for w, v in zip((self.hl_pa, self.hl_pb, self.hl_pc), hall["pins"]):
+                    w.setValue(int(v))
+        except (hardware.BoardError, KeyError):
+            pass
+        self._hw_update_status()
+
+    def _hw_update_status(self):
+        b = self.hw_board
+        if b is None:
+            self.hw_status.setText("")
+            return
+        ok, why = hardware.firmware_matches(b)
+        if ok:
+            self.hw_status.setText("<span style='color:#7d7'>mb_float.X and bootloader.X are built for this board</span>")
+        else:
+            self.hw_status.setText(f"<span style='color:#e9a'>{why} - Apply to firmware rewrites them for this board</span>")
+
+    def do_hw_add(self, path: Optional[str] = None):
+        if path is None:
+            start = os.path.dirname(self.hw_custom[-1]) if self.hw_custom else os.path.expanduser("~")
+            path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Add motorBench board file", start,
+                                                            "motorBench board file (*.yaml *.yml)")
+            if not path:
+                return
+        try:
+            b = hardware.load_board(path)
+        except hardware.BoardError as exc:
+            QtWidgets.QMessageBox.warning(self, "Board file", str(exc))
+            return
+        path = os.path.abspath(path)
+        if path not in self.hw_custom and not b.builtin:
+            self.hw_custom.append(path)
+        self._hw_fill(path)
+        errors, _w = hardware.check_board(b)
+        self.append_log(f"board file {os.path.basename(path)}: {b.name} ({b.device})"
+                        + (f" - not usable: {'; '.join(errors)}" if errors else ""))
+        self._save_settings()
+
+    def do_hw_remove(self):
+        path = self.hw_combo.currentData()
+        if path in self.hw_custom:
+            self.hw_custom.remove(path)
+            self._hw_fill()
+            self._save_settings()
+
+    def do_hw_apply(self, build: Optional[bool] = None, ask: bool = True):
+        """rewrite mb_float.X and bootloader.X for the selected board, then (optionally) build both"""
+        b = self.hw_board
+        if b is None:
+            return
+        errors, _w = hardware.check_board(b)
+        if errors:
+            QtWidgets.QMessageBox.warning(self, "Hardware", "\n".join(errors))
+            return
+        old_dev = hardware.project_device(hardware.MB_FLOAT)
+        if ask:
+            msg = (f"Rewrite mb_float.X and bootloader.X for\n{b.name} ({b.device})?\n\n"
+                   "Device files (MCC drivers, pins, clock, configuration bits), linker script, current / voltage scaling "
+                   "and dead time are replaced; the makefiles are regenerated.")
+            if old_dev and old_dev.lower() != b.device.lower():
+                msg += (f"\n\nThe device changes ({old_dev} -> {b.device}): put the {b.device} DIM on the board and program "
+                        "the boot loader + harness once with the programmer (Boot loader tab -> Program boot loader + "
+                        "application). The connection is closed.")
+            box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Question, "Hardware", msg, parent=self)
+            b_build = box.addButton("Apply and build", QtWidgets.QMessageBox.AcceptRole)
+            b_only = box.addButton("Apply only", QtWidgets.QMessageBox.AcceptRole)
+            box.addButton(QtWidgets.QMessageBox.Cancel)
+            box.exec_()
+            if box.clickedButton() not in (b_build, b_only):
+                return
+            build = box.clickedButton() is b_build
+        if old_dev and old_dev.lower() != b.device.lower() and self.connected:
+            self.toggle_connect()                                       # the firmware on the chip no longer matches
+        log = self.bridge.log.emit
+        self.hw_apply_btn.setEnabled(False)
+        self.hw_status.setText("applying ...")
+
+        def work():
+            res = hardware.apply_to_firmware(b, log)
+            built = {}
+            if build:
+                log("building mb_float.X ...")
+                built["mb_float.X"] = fw_export.build_project(hardware.MB_FLOAT)
+                log("building bootloader.X ...")
+                built["bootloader.X"] = boot_update.build_bootloader(log)
+            return res, built
+        job = Job(work, self)
+        self._hw_job = job
+
+        def finished(ok, msg, res):
+            self.hw_apply_btn.setEnabled(True)
+            if not ok:
+                self.append_log(f"hardware: apply FAILED: {msg}")
+                self._hw_update_status()
+                return
+            changed, built = res
+            for proj, ch in changed.items():
+                self.append_log(f"{proj}: " + (", ".join(ch) if ch else "already built for this board"))
+            for proj, (good, out) in built.items():
+                mem = [ln.strip() for ln in out.splitlines() if "Total" in ln and "memory used" in ln]
+                errs = [ln for ln in out.splitlines() if "error" in ln.lower()][:4] or [out.strip()[-300:]]
+                self.append_log(f"{proj} build " + ("OK: " + "; ".join(mem) if good else "FAILED: " + " | ".join(errs)))
+            if "mb_float.X" in built and built["mb_float.X"][0]:
+                elf = os.path.join(hardware.MB_FLOAT, "dist", "default", "production", "mb_float.X.production.elf")
+                if os.path.exists(elf):
+                    self.elf_edit.setText(elf)
+            self._hw_update_status()
+            self._save_settings()
+        job.done.connect(finished)
+        job.start()
+
     # ================================================================ speed loop tab
     def _build_speed_page(self):
         page = QtWidgets.QWidget()
-        self.tabs.addTab(page, "Speed loop")
+        self.tune_tabs.addTab(page, "Speed loop")
         root = QtWidgets.QHBoxLayout(page)
         colA, colB = self._two_columns(root)
 
@@ -1206,7 +1465,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
     # ================================================================ motor identification tab
     def _build_ident_page(self):
         page = QtWidgets.QWidget()
-        self.tabs.insertTab(0, page, "Motor identification")
+        self.tune_tabs.insertTab(0, page, "Motor identification")
         root = QtWidgets.QHBoxLayout(page)
         col = self._one_column(root)
 
@@ -1625,61 +1884,21 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
             mx.mfr_info = f"measured with the PI tuner (MCLV-48V-300W) on {datetime.date.today():%Y-%m-%d}"
         return mx
 
-    def do_save_motor_xml(self, path: Optional[str] = None, handle: Optional[str] = None):
-        m = self.meas
-        if not any(math.isfinite(v) for v in (m.r_phase, m.ld, m.lq, m.flux_e)):
-            QtWidgets.QMessageBox.information(self, "motorBench motor file", "no motor parameters yet: measure the motor or load a file")
-            return
-        src = getattr(self, "motor_xml", None)
-        if handle is None:
-            handle, ok = QtWidgets.QInputDialog.getText(self, "motorBench motor file", "Motor name (handle in motorBench):",
-                                                        text=src.handle if src else "measured motor")
-            if not ok or not handle.strip():
-                return
-        handle = handle.strip()
-        if path is None:
-            start = getattr(self, "motor_xml_dir", None) or os.path.join(HERE, "hw_out")
-            os.makedirs(start, exist_ok=True)
-            safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", handle)
-            path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save motorBench motor file", os.path.join(start, safe + ".xml"),
-                                                            "motorBench motor (*.xml)")
-            if not path:
-                return
-        mx = self.motor_xml_from_measurement(handle)
-        try:
-            motor_xml.save_motor_xml(path, mx)
-        except Exception as exc:                                       # noqa: BLE001
-            QtWidgets.QMessageBox.warning(self, "motorBench motor file", f"{path}:\n{exc}")
-            return
-        self.motor_xml_dir = os.path.dirname(path)
-        missing = [n for n, v in (("Rs", mx.rs), ("Ld", mx.ld), ("Lq", mx.lq), ("Ke", mx.ke), ("J", mx.j), ("B", mx.b), ("Tf", mx.tf))
-                   if not math.isfinite(v)]
-        self.append_log(f"motorBench motor file written: {path}" + (f" (not measured, left out: {', '.join(missing)})" if missing else ""))
-        if m.friction is not None and getattr(m.friction, "c2", 0.0) > 0:
-            self.append_log("   note: the fan / propeller load term has no field in the motorBench format; only Tf and B are written")
+    # motorBench motor file written into every generated project (motor 1)
+    EXPORT_MOTOR_XML = "motor_m1.xml"
 
-    def do_save_report(self):
-        import datetime
-        import json
-        default = os.path.join(HERE, "hw_out", f"motor_report_{datetime.datetime.now():%Y%m%d_%H%M%S}.csv")
-        os.makedirs(os.path.dirname(default), exist_ok=True)
-        fn, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save motor report", default, "CSV (*.csv)")
-        if not fn:
-            return
-        m = self.meas
-        with open(fn, "w", encoding="utf-8") as fh:
-            fh.write("parameter;value;unit;note\n")
-            for name, val, unit, note in m.rows():
-                fh.write(f"{name};{val};{unit};{note}\n")
-        raw = dict(pole_pairs=m.pole_pairs, r_phase_ohm=m.r_phase, ld_h=m.ld, lq_h=m.lq, flux_vs_per_rad_el=m.flux_e,
-                   inertia_kgm2=m.inertia, coulomb_friction_nm=m.tf, damping_nms_per_rad=m.b)
-        if m.cogging is not None and m.cogging.coef is not None:
-            raw["cogging_table_a_b_pairs_amps"] = m.cogging.table()
-            raw["cogging_pp_nm"] = m.cogging.pp_nm
-            raw["cogging_speed_rpm"] = m.cogging.speed_rpm
-        with open(os.path.splitext(fn)[0] + ".json", "w", encoding="utf-8") as fh:
-            json.dump(raw, fh, indent=1)
-        self.append_log(f"report saved: {fn}")
+    def motor_xml_for_export(self, macros: dict, handle: str) -> "motor_xml.MotorXml":
+        """motorBench motor data of motor 1 of the generated project: Rs, Ld, Lq, Ke, pole pairs and rated current as written
+        into the firmware (including values edited in the table); J, B, Tf from the results; the rest from a loaded file"""
+        mx = self.motor_xml_from_measurement(handle)
+        for attr, macro in (("rs", "MCF_RS"), ("ld", "MCF_LD"), ("lq", "MCF_LQ"), ("ke", "MCF_KE_MECH"),
+                            ("pole_pairs", "MCF_POLE_PAIRS"), ("i_rated_cont", "MCF_I_RATED")):
+            v = macros.get(macro)
+            if v is not None and math.isfinite(v):
+                setattr(mx, attr, float(v))
+        if not (math.isfinite(mx.i_rated_peak) and mx.i_rated_peak >= mx.i_rated_cont):
+            mx.i_rated_peak = mx.i_rated_cont
+        return mx
 
     # ================================================================ turnkey tab (first tab)
     TK_EXPECTED_S = dict(measure=180.0, model=3.0, current=40.0, speed=60.0, estimator=70.0)   # rough, for the progress bar
@@ -1702,7 +1921,8 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
             "current controller (Id + Iq), speed controller, sensorless estimator (flux + PLL filters). "
             "The motor is held with current and then spins up to the highest identification speed (shaft free, no load). "
             "If a stage fails or STOP is pressed, the motor stops and all controller / estimator values return to the "
-            "state before the run. Speeds / repeats: Motor identification tab; test speeds: Speed loop tab.")
+            "state before the run. Speeds / repeats: Identification and Tuning > Motor identification; "
+            "test speeds: Identification and Tuning > Speed loop.")
         info.setWordWrap(True)
         info.setStyleSheet("color:#9ab")
         col.addWidget(info)
@@ -2476,7 +2696,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         info.setStyleSheet("color:#9ab")
         colA.addWidget(info)
 
-        g = QtWidgets.QGroupBox("Hall inputs (PORT C bit numbers)")
+        self.hl_group = g = QtWidgets.QGroupBox("Hall inputs (PORT C bit numbers)")
         gl = QtWidgets.QGridLayout(g)
         self.hl_pa = QtWidgets.QSpinBox(); self.hl_pb = QtWidgets.QSpinBox(); self.hl_pc = QtWidgets.QSpinBox()
         for w, v in ((self.hl_pa, 6), (self.hl_pb, 7), (self.hl_pc, 8)):
@@ -3238,28 +3458,17 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
 
         g = QtWidgets.QGroupBox("Files (the only place where this GUI reads or writes files)")
         gl = QtWidgets.QGridLayout(g)
-        self.msave_btn = QtWidgets.QPushButton("Save motor report...")
-        self.msave_btn.setToolTip("CSV table and JSON of the identification results (saved where you choose)")
-        self.mxml_load_btn = QtWidgets.QPushButton("Load motorBench XML...")
-        self.mxml_load_btn.setToolTip("Reads a motorBench motor file (*.xml): Rs, Ld, Lq, Ke, J, B, Tf into the results and the "
-                                      "nameplate (rated current, voltage, speed, pole pairs) into the motor data")
-        self.mxml_save_btn = QtWidgets.QPushButton("Save motorBench XML...")
-        self.mxml_save_btn.setToolTip("Writes the results and the motor data as a motorBench motor file (*.xml) that motorBench "
-                                      "Development Suite can import")
-        self.msave_btn.clicked.connect(self.do_save_report)
+        self.mxml_load_btn = QtWidgets.QPushButton("Load motor...")
+        self.mxml_load_btn.setToolTip("Reads a motorBench motor file (*.xml, also the motor_m1.xml of a generated project): Rs, Ld, "
+                                      "Lq, Ke, J, B, Tf into the results and the nameplate (rated current, voltage, speed, pole "
+                                      "pairs) into the motor data. Each generated project gets its motor as motorBench XML "
+                                      "(motor_m1.xml) and its parameters as parameters.json automatically.")
         self.mxml_load_btn.clicked.connect(lambda: self.do_load_motor_xml())
-        self.mxml_save_btn.clicked.connect(lambda: self.do_save_motor_xml())
         gl.setColumnStretch(0, 1)
         gl.addWidget(QtWidgets.QLabel("Self-commissioning firmware ELF (read only)"), 0, 0, 1, 2)
         gl.addWidget(self.elf_edit, 1, 0, 1, 2)
         gl.addWidget(self.elf_browse, 1, 2)
-        _cfg = QtWidgets.QLabel("Self-commissioning project configuration (read only, template of the generated project)")
-        _cfg.setWordWrap(True)
-        gl.addWidget(_cfg, 2, 0, 1, 3)
-        gl.addWidget(self.src_edit, 3, 0, 1, 3)
-        gl.addWidget(self.mxml_load_btn, 4, 0)
-        gl.addWidget(self.mxml_save_btn, 4, 1, 1, 2)
-        gl.addWidget(self.msave_btn, 5, 0, 1, 3)
+        gl.addWidget(self.mxml_load_btn, 2, 0, 1, 3)
         col.addWidget(g)
 
         g = QtWidgets.QGroupBox("Generated project")
@@ -3298,7 +3507,7 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         self.x_nmot.setToolTip("Motor instances in the generated project. Motor 1 runs on the MCLV-48V-300W; motors 2-4 get their "
                                "own configuration and a hardware-binding skeleton (mcf/mcf_hw_mK.c) to be ported to their inverter")
         self.x_m1name = QtWidgets.QLineEdit("motor 1")
-        self.x_m1name.setToolTip("Name of motor 1 (comments, README, saved parameter set)")
+        self.x_m1name.setToolTip("Name of motor 1 (comments, README, parameters.json, handle in motor_m1.xml)")
         gl.addWidget(QtWidgets.QLabel("Number"), 0, 0)
         gl.addWidget(self.x_nmot, 0, 1)
         gl.addWidget(self.x_m1name, 0, 2, 1, 2)
@@ -3308,8 +3517,8 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
             lbl = QtWidgets.QLabel("same as motor 1")
             lbl.setStyleSheet("color:#9ab")
             ld = QtWidgets.QPushButton("Load...")
-            ld.setToolTip(f"Parameter set of motor {k}: a file saved with 'Save parameter set...' (or a generated "
-                          f"project's parameters.json)")
+            ld.setToolTip(f"Parameter set of motor {k}: the parameters.json of a generated project (its motor 1; "
+                          f"also older saved parameter set files)")
             cl = QtWidgets.QPushButton("x")
             cl.setFixedWidth(40)
             cl.setToolTip(f"Motor {k}: same values as motor 1")
@@ -3320,37 +3529,38 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
             gl.addWidget(ld, k - 1, 3)
             gl.addWidget(cl, k - 1, 4)
             self.x_slot_lbl[k], self.x_slot_load[k], self.x_slot_clear[k] = lbl, ld, cl
-        self.x_saveset_btn = QtWidgets.QPushButton("Save parameter set...")
-        self.x_saveset_btn.setToolTip("Saves the values of this tab (motor 1) as a parameter set: measure several motors one after "
-                                      "the other, save each, then load them as motors 2-4")
         self.x_nmot.valueChanged.connect(self._export_slots)
-        self.x_saveset_btn.clicked.connect(self._export_save_set)
         col.addWidget(g)
         self._export_slots()
 
         g = QtWidgets.QGroupBox("Actions")
         gl = QtWidgets.QGridLayout(g)
         self.x_refresh_btn = QtWidgets.QPushButton("Refresh values")
-        self.x_gen_btn = QtWidgets.QPushButton("Generate MPLAB X project")
-        self.x_gen_btn.setStyleSheet("font-weight:bold")
-        self.x_build_btn = QtWidgets.QPushButton("Build generated project")
         self.x_open_btn = QtWidgets.QPushButton("Open folder")
-        self.x_csv_btn = QtWidgets.QPushButton("Save table (CSV)...")
         self.x_reset_edit_btn = QtWidgets.QPushButton("Reset edited values")
         self.x_reset_edit_btn.setToolTip("Back to the identified / tuned values for every value changed by hand in the table")
         self.x_reset_edit_btn.clicked.connect(self._export_reset_edits)
-        # main actions big on top (generate -> build), helper actions in rows below
-        self.x_gen_btn.setStyleSheet("background:#2a7a3a;color:white;font-weight:bold;font-size:13px;padding:8px")
-        self.x_build_btn.setStyleSheet("background:#2a5a9a;color:white;font-weight:bold;font-size:13px;padding:8px")
-        self.x_gen_btn.setText("1. Generate MPLAB X project")
-        self.x_build_btn.setText("2. Build generated project")
-        gl.addWidget(self.x_gen_btn, 0, 0)
-        gl.addWidget(self.x_build_btn, 0, 1)
-        gl.addWidget(self.x_open_btn, 1, 0, 1, 2)
-        gl.addWidget(self.x_refresh_btn, 2, 0)
-        gl.addWidget(self.x_reset_edit_btn, 2, 1)
-        gl.addWidget(self.x_csv_btn, 3, 0)
-        gl.addWidget(self.x_saveset_btn, 3, 1)
+        # main action big on top, helper actions in rows below
+        # (do_export / do_build_export remain as methods for scripts and tests; they have no buttons)
+        # one click: generate as configured above -> build -> boot loader compatibility check -> program over the UART (boot loader)
+        self.x_flash_btn = QtWidgets.QPushButton("Generate + build + program (boot loader)")
+        self.x_flash_btn.setStyleSheet("background:#9a5a2a;color:white;font-weight:bold;font-size:13px;padding:8px")
+        self.x_flash_btn.setToolTip("Generates the project as configured, builds it, checks that it fits the boot loader and loads it "
+                                    "into the board over the serial port (port of the connection, MDFU at the baud rate of the Boot "
+                                    "loader tab). The firmware that runs is asked to enter the boot loader (it is identified by its "
+                                    "code CRC); a board that already waits in the boot loader is programmed directly. The motor must "
+                                    "be stopped. Afterwards the generated firmware runs: it has no test harness, the tuning tabs "
+                                    "need mb_float.X again (Boot loader tab -> Harness build -> Update firmware).")
+        self.x_progress = QtWidgets.QProgressBar()
+        self.x_progress.setRange(0, 1000)
+        self.x_progress.setValue(0)
+        self.x_progress.setTextVisible(False)
+        self.x_progress.setFixedHeight(10)
+        gl.addWidget(self.x_flash_btn, 0, 0, 1, 2)
+        gl.addWidget(self.x_progress, 1, 0, 1, 2)
+        gl.addWidget(self.x_open_btn, 2, 0, 1, 2)
+        gl.addWidget(self.x_refresh_btn, 3, 0)
+        gl.addWidget(self.x_reset_edit_btn, 3, 1)
         gl.setHorizontalSpacing(8)
         gl.setVerticalSpacing(8)
         col.addWidget(g)
@@ -3385,15 +3595,13 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         for k in self.x_slot_clear:
             self.x_slot_clear[k].setFixedWidth(44)
         for b in page.findChildren(QtWidgets.QPushButton):
-            b.setMinimumHeight(34 if b in (self.x_gen_btn, self.x_build_btn) else 28)
+            b.setMinimumHeight(34 if b is self.x_flash_btn else 28)
             b.setMinimumWidth(max(b.minimumWidth(), b.fontMetrics().horizontalAdvance(b.text()) + 28))
 
         self.x_browse.clicked.connect(self._export_browse)
         self.x_refresh_btn.clicked.connect(self._export_refresh)
-        self.x_gen_btn.clicked.connect(self.do_export)
-        self.x_build_btn.clicked.connect(self.do_build_export)
+        self.x_flash_btn.clicked.connect(self.do_export_build_program)
         self.x_open_btn.clicked.connect(self._export_open)
-        self.x_csv_btn.clicked.connect(self._export_csv)
         self.tabs.currentChanged.connect(lambda i: self._export_refresh() if self.tabs.widget(i) is page else None)
         self._export_refresh()
 
@@ -3587,21 +3795,10 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         table = [(n, v, u, macro) for (n, v, u, _s, macro, num) in rows if num is not None]
         return macros, table
 
-    def _export_save_set(self):
-        name = self.x_m1name.text().strip() or "motor"
-        default = os.path.join(HERE, "hw_out", f"parameter_set_{re.sub(r'[^A-Za-z0-9_]+', '_', name)}.json")
-        os.makedirs(os.path.dirname(default), exist_ok=True)
-        fn, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save parameter set", default, "Parameter set (*.json)")
-        if not fn:
-            return
-        macros, table = self._export_macros()
-        fw_export.save_parameter_set(fn, name, macros, table)
-        self.append_log(f"parameter set '{name}' saved: {fn} ({len(macros)} macros)")
-
     def _export_load_set(self, k: int, path: Optional[str] = None):
         if path is None:
-            path, _ = QtWidgets.QFileDialog.getOpenFileName(self, f"Parameter set of motor {k}", os.path.join(HERE, "hw_out"),
-                                                            "Parameter set (*.json)")
+            path, _ = QtWidgets.QFileDialog.getOpenFileName(self, f"Parameter set of motor {k}", self.x_dir.text().strip(),
+                                                            "Parameter set (parameters.json *.json)")
             if not path:
                 return
         try:
@@ -3728,25 +3925,22 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         else:
             QtWidgets.QMessageBox.information(self, "Open folder", f"{d} does not exist yet")
 
-    def _export_csv(self):
-        fn, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save parameter table", os.path.join(HERE, "hw_out", "parameters.csv"), "CSV (*.csv)")
-        if not fn:
-            return
-        os.makedirs(os.path.dirname(fn), exist_ok=True)
-        with open(fn, "w", encoding="utf-8") as fh:
-            fh.write("parameter;value;unit;source;macro\n")
-            for name, val, unit, source, macro, _n in self.export_rows():
-                fh.write(f"{name};{val};{unit};{source};{macro}\n")
-        self.append_log(f"parameter table saved: {fn}")
-
-    def do_export(self):
+    def _export_prepare(self) -> Optional[dict]:
+        """the export as configured on this tab (asks before overwriting); None when cancelled / invalid"""
         out, name = self.x_dir.text().strip(), self.x_name.text().strip()
         if not out:
             QtWidgets.QMessageBox.warning(self, "Firmware export", "Choose an output directory")
-            return
+            return None
         if not fw_export.valid_name(name):
             QtWidgets.QMessageBox.warning(self, "Firmware export", "Project name: letters, digits and _ only, starting with a letter")
-            return
+            return None
+        if self.hw_board is not None:                  # the generated project takes device and board values from mb_float.X
+            match, why = hardware.firmware_matches(self.hw_board)
+            if not match:
+                QtWidgets.QMessageBox.warning(self, "Firmware export",
+                                              f"The selected hardware is {self.hw_board.name}, but {why}.\n\n"
+                                              "Apply it first (Hardware tab -> Apply to firmware).")
+                return None
         updates, table = self._export_macros()
         more = self._export_more_motors(updates, table)
         m1name = self.x_m1name.text().strip() or "motor 1"
@@ -3760,35 +3954,142 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
                 self, "Firmware export", f"{proj}\nalready contains files. Overwrite the generated files "
                 "(other files in the folder are left alone)?", QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No)
             if ans != QtWidgets.QMessageBox.Yes:
-                return
+                return None
             overwrite = True
         src_project = os.path.normpath(os.path.join(os.path.dirname(self.src_edit.text()), ".."))
-        opt = self.x_opt.currentData()
-        oc = self.x_oc.value()
-        self.x_gen_btn.setEnabled(False)
-        self.x_status.setText("generating ...")
+        return dict(out=out, name=name, updates=updates, table=table, more=more, m1name=m1name, pre_warn=pre_warn, proj=proj,
+                    overwrite=overwrite, src_project=src_project, opt=self.x_opt.currentData(), oc=self.x_oc.value(),
+                    mx=self.motor_xml_for_export(updates, m1name))
 
-        def work():
-            return fw_export.export_project(out, name, updates, src_project=src_project, opt_level=opt, overwrite=overwrite, oc_peak_a=oc,
-                                            rows=table, log=self.bridge.log.emit, more_motors=more, motor1_name=m1name)
-        job = Job(work, self)
+    def _export_run(self, p: dict):
+        """worker side of the export (no widgets): the project (with parameters.json) + the motorBench motor file of motor 1"""
+        res = fw_export.export_project(p["out"], p["name"], p["updates"], src_project=p["src_project"], opt_level=p["opt"],
+                                       overwrite=p["overwrite"], oc_peak_a=p["oc"], rows=p["table"], log=self.bridge.log.emit,
+                                       more_motors=p["more"], motor1_name=p["m1name"])
+        mx = p["mx"]
+        path = os.path.join(res.project_dir, self.EXPORT_MOTOR_XML)
+        motor_xml.save_motor_xml(path, mx)
+        missing = [n for n, v in (("J", mx.j), ("B", mx.b), ("Tf", mx.tf)) if not math.isfinite(v)]
+        self.bridge.log.emit(f"motorBench motor file written: {path}"
+                             + (f" (not measured, left out: {', '.join(missing)})" if missing else ""))
+        self.bridge.log.emit(f"parameter set (load it as motor 2-4 of another project): {os.path.join(res.project_dir, 'parameters.json')}")
+        return res
+
+    def _export_buttons(self, on: bool):
+        self.x_flash_btn.setEnabled(on)
+
+    def do_export(self):
+        p = self._export_prepare()
+        if p is None:
+            return
+        self._export_buttons(False)
+        self.x_status.setText("generating ...")
+        job = Job(lambda: self._export_run(p), self)
         self._export_job = job
 
         def finished(ok, msg, res):
-            self.x_gen_btn.setEnabled(True)
+            self._export_buttons(True)
             if not ok:
                 self.x_status.setText(f"<span style='color:#e77'>failed: {msg}</span>")
                 self.append_log(f"firmware export failed: {msg}")
                 return
             lines = [f"<span style='color:#7d7'>project written:</span> {res.project_dir}",
-                     f"{res.files} files, {res.pruned} unused sources left out, -O{opt}; "
+                     f"{res.files} files, {res.pruned} unused sources left out, -O{p['opt']}; "
                      + (f"{res.motors} motors: motor 1 bound to the board, motors 2-{res.motors} with hardware-binding skeletons"
                         if res.motors > 1 else "1 motor (bound to the board)"),
                      "makefiles generated, ready to build" if res.makefiles_generated
                      else "open the project in MPLAB X (it creates the makefiles)"]
-            lines += [f"<span style='color:#e9a'>{n}</span>" for n in list(pre_warn) + list(res.notes)]
+            lines += [f"<span style='color:#e9a'>{n}</span>" for n in list(p["pre_warn"]) + list(res.notes)]
             self.x_status.setText("<br>".join(lines))
             self.append_log(f"firmware project exported: {res.project_dir}")
+        job.done.connect(finished)
+        job.start()
+
+    def do_export_build_program(self):
+        """one click: generate as configured -> build -> boot loader compatibility check -> program over the UART -> verify"""
+        if self.sim_check.isChecked():
+            QtWidgets.QMessageBox.information(self, "Firmware export", "Programming is not available in the simulation.")
+            return
+        p = self._export_prepare()
+        if p is None:
+            return
+        port, baud, xbaud = self.port_combo.currentText(), self.b_baud.value(), self.baud_spin.value()
+        if QtWidgets.QMessageBox.question(
+                self, "Generate + build + program",
+                f"Generate {p['name']}.X, build it and program it into the board on {port} with the boot loader?\n\n"
+                "The motor must be stopped (the boot request is ignored while it runs). The connection to the board is closed. "
+                "Afterwards the generated firmware runs (no test harness): to tune again, load mb_float.X with the Boot loader "
+                "tab.") != QtWidgets.QMessageBox.Yes:
+            return
+        be = self.backend if (self.connected and isinstance(self.backend, core.HardwareBackend)) else None
+        tuner = self.tuner if be is not None else None
+        # ELFs the running firmware may belong to; the previous build of this project is overwritten by the build: keep a copy
+        prev = []
+        prod = os.path.join(p["proj"], "dist", "default", "production")
+        keep = os.path.join(tempfile.gettempdir(), "pi_tuner_prev_build")
+        for f in glob.glob(os.path.join(prod, "*.production.*")):
+            if f.endswith((".elf", ".hex", ".bin")):
+                os.makedirs(keep, exist_ok=True)
+                shutil.copy2(f, os.path.join(keep, os.path.basename(f)))
+                if f.endswith(".elf"):
+                    prev.append(os.path.join(keep, os.path.basename(f)))
+        candidates = [self.elf_edit.text(), getattr(self, "_running_elf", "")] + prev
+        self.status_timer.stop()
+        if self.poll_job is not None and self.poll_job.isRunning():
+            self.poll_job.wait(3000)
+        log, prog = self.bridge.log.emit, self.bridge.boot_progress.emit
+        self._export_buttons(False)
+        self.connect_btn.setEnabled(False)
+        self.x_progress.setValue(0)
+        self.x_status.setText("1/4 generating ...")
+        step = self.bridge.export_step.emit
+
+        def work():
+            if be is not None:                                                 # nobody else may use the serial line
+                if tuner is not None:
+                    tuner.safe_state()
+                be.disconnect()
+            res = self._export_run(p)
+            step("2/4 building ...")
+            ok, out = fw_export.build_project(res.project_dir)
+            if not ok:
+                errs = [l for l in out.splitlines() if "error" in l.lower()][:6]
+                raise RuntimeError("build FAILED: " + (" | ".join(errs) or out.strip()[-400:]))
+            step("3/4 boot loader compatibility check ...")
+            errs, notes = boot_compat.check_project(res.project_dir, p["src_project"])
+            if errs:
+                raise RuntimeError("not compatible with the boot loader: " + "; ".join(errs))
+            img, info = boot_image.load_image(res.hex_path)
+            log(f"image {os.path.basename(res.hex_path)}: {info}")
+            step(f"4/4 programming over {port} (boot loader) ...")
+            verified = boot_update.program_application(port, img, candidates, request=True, baud=baud, xbaud=xbaud,
+                                                       progress=prog, log=log)
+            return res, info, verified
+
+        job = Job(work, self)
+        self._export_job = job
+
+        def finished(ok, msg, res):
+            self._export_buttons(True)
+            self.connect_btn.setEnabled(True)
+            self.backend = None
+            self.tuner = None
+            self._set_connected(False)
+            if not ok:
+                self.x_status.setText(f"<span style='color:#e77'>failed: {msg}</span>")
+                self.append_log(f"generate + build + program FAILED: {msg}")
+                return
+            r, info, verified = res
+            self.x_progress.setValue(1000)
+            elf = r.hex_path[:-3] + "elf"
+            self._running_elf = elf
+            head = ("<span style='color:#7d7'>programmed and running</span>" if verified else
+                    "<span style='color:#e9a'>programmed, but the new firmware did not answer yet</span>")
+            self.x_status.setText(
+                f"{head}: {r.project_dir}<br>{info}<br>"
+                "the generated firmware has no test harness - to tune again: Boot loader tab -> Harness build -> Update firmware")
+            self.append_log(f"generated firmware {os.path.basename(r.project_dir)} programmed with the boot loader"
+                            + (" and verified" if verified else ""))
         job.done.connect(finished)
         job.start()
 
@@ -3797,25 +4098,32 @@ class MainWindow(BootTabMixin, QtWidgets.QMainWindow):
         if not os.path.exists(os.path.join(proj, "nbproject", "configurations.xml")):
             QtWidgets.QMessageBox.warning(self, "Build", f"{proj} has not been generated yet")
             return
-        self.x_build_btn.setEnabled(False)
+        self._export_buttons(False)
         self.x_status.setText("building ...")
+        src_project = os.path.normpath(os.path.join(os.path.dirname(self.src_edit.text()), ".."))
 
         def work():
-            return fw_export.build_project(proj)
+            good, out = fw_export.build_project(proj)
+            compat = boot_compat.check_project(proj, src_project) if good else ([], [])
+            return good, out, compat
         job = Job(work, self)
         self._export_build_job = job
 
         def finished(ok, msg, res):
-            self.x_build_btn.setEnabled(True)
+            self._export_buttons(True)
             if not ok:
                 self.x_status.setText(f"<span style='color:#e77'>build did not run: {msg}</span>")
                 return
-            good, out = res
+            good, out, (cerr, cnotes) = res
             errs = [l for l in out.splitlines() if "error" in l.lower()][:4]
             mem = [l.strip() for l in out.splitlines() if "Total" in l and "memory used" in l]
             if good:
-                self.x_status.setText("<span style='color:#7d7'>build OK</span><br>" + "<br>".join(mem))
-                self.append_log("generated project built: " + "; ".join(mem))
+                boot = ("<span style='color:#7d7'>boot loader: compatible</span> - "
+                        + "; ".join(n for n in cnotes if n.startswith("image"))) if not cerr else \
+                    ("<span style='color:#e77'>boot loader: NOT compatible</span><br>" + "<br>".join(cerr))
+                self.x_status.setText("<span style='color:#7d7'>build OK</span><br>" + "<br>".join(mem) + "<br>" + boot)
+                self.append_log("generated project built: " + "; ".join(mem)
+                                + (" | boot loader compatible" if not cerr else " | NOT boot loader compatible: " + "; ".join(cerr)))
             else:
                 self.x_status.setText("<span style='color:#e77'>build FAILED</span><br>" + "<br>".join(errs))
                 self.append_log("generated project build FAILED: " + " | ".join(errs))

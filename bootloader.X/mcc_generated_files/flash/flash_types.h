@@ -10,9 +10,9 @@
  *
  * @skipline @version   Firmware Driver Version 1.0.0
  *
- * @skipline @version   PLIB Version 1.0.2
+ * @skipline @version   PLIB Version 1.0.8
  *
- * @skipline    Device : dsPIC33AK128MC106
+ * @skipline    Device : dsPIC33AK512MPS512
 */
 
 /*disclaimer*/
@@ -44,6 +44,11 @@
  @brief    Defines FLASH word write opcode
 */
 #define  FLASH_ROW_WRITE_OPCODE  0x4002
+/**
+ @ingroup  flashdriver
+ @brief    Defines FLASH inactive partition erase opcode
+*/
+#define  FLASH_INACTIVE_PARTITION_ERASE_OPCODE  0x4004
 /**
  @ingroup  flashdriver
  @brief    Defines FLASH flash page size

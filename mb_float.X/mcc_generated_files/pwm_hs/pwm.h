@@ -1,3 +1,34 @@
+/*******************************************************************************
+* SOFTWARE LICENSE AGREEMENT
+* 
+* (c) [2024] Microchip Technology Inc. and its subsidiaries
+* 
+* Subject to your compliance with these terms, you may use this Microchip 
+* software and any derivatives exclusively with Microchip products. 
+* You are responsible for complying with third party license terms applicable to
+* your use of third party software (including open source software) that may 
+* accompany this Microchip software.
+* 
+* Redistribution of this Microchip software in source or binary form is allowed 
+* and must include the above terms of use and the following disclaimer with the
+* distribution and accompanying materials.
+* 
+* SOFTWARE IS "AS IS." NO WARRANTIES, WHETHER EXPRESS, IMPLIED OR STATUTORY,
+* APPLY TO THIS SOFTWARE, INCLUDING ANY IMPLIED WARRANTIES OF NON-INFRINGEMENT,
+* MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT WILL 
+* MICROCHIP BE LIABLE FOR ANY INDIRECT, SPECIAL, PUNITIVE, INCIDENTAL OR 
+* CONSEQUENTIAL LOSS, DAMAGE, COST OR EXPENSE OF ANY KIND WHATSOEVER RELATED TO
+* THE SOFTWARE, HOWEVER CAUSED, EVEN IF MICROCHIP HAS BEEN ADVISED OF THE 
+* POSSIBILITY OR THE DAMAGES ARE FORESEEABLE. TO THE FULLEST EXTENT ALLOWED BY
+* LAW, MICROCHIP'S TOTAL LIABILITY ON ALL CLAIMS RELATED TO THE SOFTWARE WILL
+* NOT EXCEED AMOUNT OF FEES, IF ANY, YOU PAID DIRECTLY TO MICROCHIP FOR THIS
+* SOFTWARE
+*
+* You agree that you are solely responsible for testing the code and
+* determining its suitability.  Microchip has no obligation to modify, test,
+* certify, or support the code.
+*
+*******************************************************************************/
 /**
  * PWM Generated Driver Header File 
  * 
@@ -7,7 +38,7 @@
  * 
  * @brief     This is the generated driver header file for the PWM driver
  *
- * @skipline @version   PLIB Version 1.3.2
+ * @skipline @version   PLIB Version 1.3.1
  *
  * @skipline  Device : 
 */
@@ -16,11 +47,6 @@
 
 #ifndef PWM_H
 #define PWM_H
-
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 // Section: Included Files
 
@@ -38,7 +64,7 @@ extern "C" {
  @ingroup  pwmhsdriver
  @brief    Structure object of type PWM_HS_INTERFACE with the 
            custom name given by the user in the Melody Driver User interface. 
-           The default name e.g. PWM_HS can be changed by the 
+           The default name e.g. MCC_PWM can be changed by the 
            user in the PWM user interface. 
            This allows defining a structure with application specific name 
            using the 'Custom Name' field. Application specific name allows the 
@@ -58,19 +84,19 @@ extern const struct PWM_HS_INTERFACE MCC_PWM;
   @brief    This macro is used to read the input clock frequency (in Hz) for 
             PWM Generator 1.
 */
-#define MOTOR1_PHASE_A_CLOCK_FREQUENCY_IN_HZ        20,000UL
+#define PWM_GENERATOR_1_CLOCK_FREQUENCY_IN_HZ        200000000UL
 /** 
   @ingroup  pwmdriver
   @brief    This macro is used to read the input clock frequency (in Hz) for 
             PWM Generator 2.
 */
-#define MOTOR1_PHASE_B_CLOCK_FREQUENCY_IN_HZ        20,000UL
+#define PWM_GENERATOR_2_CLOCK_FREQUENCY_IN_HZ        200000000UL
 /** 
   @ingroup  pwmdriver
   @brief    This macro is used to read the input clock frequency (in Hz) for 
             PWM Generator 3.
 */
-#define MOTOR1_PHASE_C_CLOCK_FREQUENCY_IN_HZ        20,000UL
+#define PWM_GENERATOR_3_CLOCK_FREQUENCY_IN_HZ        200000000UL
 
 /**
  * @ingroup  pwmdriver
@@ -244,6 +270,21 @@ extern const struct PWM_HS_INTERFACE MCC_PWM;
 #define MCC_PWM_TriggerCCompareValueSet PWM_TriggerCCompareValueSet
 /**
  * @ingroup  pwmdriver
+ * @brief    This macro defines the Custom Name for \ref PWM_TriggerDCompareValueSet API
+ */
+#define MCC_PWM_TriggerDCompareValueSet PWM_TriggerDCompareValueSet
+/**
+ * @ingroup  pwmdriver
+ * @brief    This macro defines the Custom Name for \ref PWM_TriggerECompareValueSet API
+ */
+#define MCC_PWM_TriggerECompareValueSet PWM_TriggerECompareValueSet
+/**
+ * @ingroup  pwmdriver
+ * @brief    This macro defines the Custom Name for \ref PWM_TriggerFCompareValueSet API
+ */
+#define MCC_PWM_TriggerFCompareValueSet PWM_TriggerFCompareValueSet
+/**
+ * @ingroup  pwmdriver
  * @brief    This macro defines the Custom Name for \ref PWM_SoftwareUpdateRequest API
  */
 #define MCC_PWM_SoftwareUpdateRequest PWM_SoftwareUpdateRequest
@@ -277,6 +318,16 @@ extern const struct PWM_HS_INTERFACE MCC_PWM;
  * @brief    This macro defines the Custom Name for \ref PWM_Trigger2Disable API
  */
 #define MCC_PWM_Trigger2Disable PWM_Trigger2Disable
+/**
+ * @ingroup  pwmdriver
+ * @brief    This macro defines the Custom Name for \ref PWM_DACTriggerEnable API
+ */
+#define PWM_HS_DACTriggerEnable PWM_DACTriggerEnable
+/**
+ * @ingroup  pwmdriver
+ * @brief    This macro defines the Custom Name for \ref PWM_DACTriggerDisable API
+ */
+#define PWM_HS_DACTriggerDisable PWM_DACTriggerDisable
 /**
  * @ingroup  pwmdriver
  * @brief    This macro defines the Custom Name for \ref PWM_GeneratorEOCEventCallbackRegister API
@@ -402,13 +453,13 @@ inline static void PWM_OutputModeSet(enum PWM_GENERATOR genNum, enum PWM_HS_OUTP
 {
     switch(genNum) { 
         case MOTOR1_PHASE_A:
-                PG1IOCONbits.PMOD = outputMode;
+                PG1IOCON1bits.PMOD = outputMode;
                 break;
         case MOTOR1_PHASE_B:
-                PG2IOCONbits.PMOD = outputMode;
+                PG2IOCON1bits.PMOD = outputMode;
                 break;
         case MOTOR1_PHASE_C:
-                PG3IOCONbits.PMOD = outputMode;
+                PG3IOCON1bits.PMOD = outputMode;
                 break;
         default:break;
     }
@@ -583,13 +634,13 @@ inline static void PWM_OverrideDataSet(enum PWM_GENERATOR genNum,uint16_t overri
 {
     switch(genNum) { 
         case MOTOR1_PHASE_A:
-                PG1IOCONbits.OVRDAT = overrideData;              
+                PG1IOCON2bits.OVRDAT = overrideData;              
                 break;       
         case MOTOR1_PHASE_B:
-                PG2IOCONbits.OVRDAT = overrideData;              
+                PG2IOCON2bits.OVRDAT = overrideData;              
                 break;       
         case MOTOR1_PHASE_C:
-                PG3IOCONbits.OVRDAT = overrideData;              
+                PG3IOCON2bits.OVRDAT = overrideData;              
                 break;       
         default:break;    
     }
@@ -607,13 +658,13 @@ inline static void PWM_OverrideDataHighSet(enum PWM_GENERATOR genNum,bool overri
 {
     switch(genNum) { 
         case MOTOR1_PHASE_A:
-                PG1IOCONbits.OVRDAT = (PG1IOCONbits.OVRDAT & 0x1) | ((uint8_t)overrideDataHigh << 0x1);
+                PG1IOCON2bits.OVRDAT = (PG1IOCON2bits.OVRDAT & 0x1) | ((uint8_t)overrideDataHigh << 0x1);
                 break;
         case MOTOR1_PHASE_B:
-                PG2IOCONbits.OVRDAT = (PG2IOCONbits.OVRDAT & 0x1) | ((uint8_t)overrideDataHigh << 0x1);
+                PG2IOCON2bits.OVRDAT = (PG2IOCON2bits.OVRDAT & 0x1) | ((uint8_t)overrideDataHigh << 0x1);
                 break;
         case MOTOR1_PHASE_C:
-                PG3IOCONbits.OVRDAT = (PG3IOCONbits.OVRDAT & 0x1) | ((uint8_t)overrideDataHigh << 0x1);
+                PG3IOCON2bits.OVRDAT = (PG3IOCON2bits.OVRDAT & 0x1) | ((uint8_t)overrideDataHigh << 0x1);
                 break;
         default:break;    
     }
@@ -631,13 +682,13 @@ inline static void PWM_OverrideDataLowSet(enum PWM_GENERATOR genNum,bool overrid
 {
     switch(genNum) { 
         case MOTOR1_PHASE_A:
-                PG1IOCONbits.OVRDAT = (PG1IOCONbits.OVRDAT & 0x2) | overrideDataLow;
+                PG1IOCON2bits.OVRDAT = (PG1IOCON2bits.OVRDAT & 0x2) | overrideDataLow;
                 break;  
         case MOTOR1_PHASE_B:
-                PG2IOCONbits.OVRDAT = (PG2IOCONbits.OVRDAT & 0x2) | overrideDataLow;
+                PG2IOCON2bits.OVRDAT = (PG2IOCON2bits.OVRDAT & 0x2) | overrideDataLow;
                 break;  
         case MOTOR1_PHASE_C:
-                PG3IOCONbits.OVRDAT = (PG3IOCONbits.OVRDAT & 0x2) | overrideDataLow;
+                PG3IOCON2bits.OVRDAT = (PG3IOCON2bits.OVRDAT & 0x2) | overrideDataLow;
                 break;  
         default:break;    
     }
@@ -656,13 +707,13 @@ inline static uint16_t PWM_OverrideDataGet(enum PWM_GENERATOR genNum)
     uint16_t overrideData = 0x0U;
     switch(genNum) { 
         case MOTOR1_PHASE_A:
-                overrideData = PG1IOCONbits.OVRDAT;             
+                overrideData = PG1IOCON2bits.OVRDAT;             
                 break;
         case MOTOR1_PHASE_B:
-                overrideData = PG2IOCONbits.OVRDAT;             
+                overrideData = PG2IOCON2bits.OVRDAT;             
                 break;
         case MOTOR1_PHASE_C:
-                overrideData = PG3IOCONbits.OVRDAT;             
+                overrideData = PG3IOCON2bits.OVRDAT;             
                 break;
         default:break;    
     }
@@ -680,13 +731,13 @@ inline static void PWM_OverrideHighEnable(enum PWM_GENERATOR genNum)
 {
     switch(genNum) { 
         case MOTOR1_PHASE_A:
-                PG1IOCONbits.OVRENH = 1;    
+                PG1IOCON2bits.OVRENH = 1;    
                 break;
         case MOTOR1_PHASE_B:
-                PG2IOCONbits.OVRENH = 1;    
+                PG2IOCON2bits.OVRENH = 1;    
                 break;
         case MOTOR1_PHASE_C:
-                PG3IOCONbits.OVRENH = 1;    
+                PG3IOCON2bits.OVRENH = 1;    
                 break;
         default:break;    
     }
@@ -703,13 +754,13 @@ inline static void PWM_OverrideLowEnable(enum PWM_GENERATOR genNum)
 {
     switch(genNum) { 
         case MOTOR1_PHASE_A:
-                PG1IOCONbits.OVRENL = 1;              
+                PG1IOCON2bits.OVRENL = 1;              
                 break; 
         case MOTOR1_PHASE_B:
-                PG2IOCONbits.OVRENL = 1;              
+                PG2IOCON2bits.OVRENL = 1;              
                 break; 
         case MOTOR1_PHASE_C:
-                PG3IOCONbits.OVRENL = 1;              
+                PG3IOCON2bits.OVRENL = 1;              
                 break; 
         default:break;    
     }
@@ -726,13 +777,13 @@ inline static void PWM_OverrideHighDisable(enum PWM_GENERATOR genNum)
 {
     switch(genNum) { 
         case MOTOR1_PHASE_A:
-                PG1IOCONbits.OVRENH = 0;              
+                PG1IOCON2bits.OVRENH = 0;              
                 break;
         case MOTOR1_PHASE_B:
-                PG2IOCONbits.OVRENH = 0;              
+                PG2IOCON2bits.OVRENH = 0;              
                 break;
         case MOTOR1_PHASE_C:
-                PG3IOCONbits.OVRENH = 0;              
+                PG3IOCON2bits.OVRENH = 0;              
                 break;
         default:break;    
     }
@@ -749,13 +800,13 @@ inline static void PWM_OverrideLowDisable(enum PWM_GENERATOR genNum)
 {
     switch(genNum) { 
         case MOTOR1_PHASE_A:
-                PG1IOCONbits.OVRENL = 0;              
+                PG1IOCON2bits.OVRENL = 0;              
                 break;   
         case MOTOR1_PHASE_B:
-                PG2IOCONbits.OVRENL = 0;              
+                PG2IOCON2bits.OVRENL = 0;              
                 break;   
         case MOTOR1_PHASE_C:
-                PG3IOCONbits.OVRENL = 0;              
+                PG3IOCON2bits.OVRENL = 0;              
                 break;   
         default:break;    
     }
@@ -872,16 +923,16 @@ inline static void PWM_GeneratorInterruptEnable(enum PWM_GENERATOR genNum, enum 
         case MOTOR1_PHASE_A:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        PG1EVTbits.FLTIEN = 1;
+                                        PG1EVT1bits.FLT1IEN = 1;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
-                                        PG1EVTbits.CLIEN = 1;
+                                        PG1EVT1bits.CLIEN = 1;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_FEED_FORWARD:
-                                        PG1EVTbits.FFIEN = 1;
+                                        PG1EVT1bits.FFIEN = 1;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_SYNC:
-                                        PG1EVTbits.SIEN = 1;
+                                        PG1EVT1bits.SIEN = 1;
                                         break;                                                        
                         default:break;  
                 }
@@ -889,16 +940,16 @@ inline static void PWM_GeneratorInterruptEnable(enum PWM_GENERATOR genNum, enum 
         case MOTOR1_PHASE_B:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        PG2EVTbits.FLTIEN = 1;
+                                        PG2EVT1bits.FLT1IEN = 1;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
-                                        PG2EVTbits.CLIEN = 1;
+                                        PG2EVT1bits.CLIEN = 1;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_FEED_FORWARD:
-                                        PG2EVTbits.FFIEN = 1;
+                                        PG2EVT1bits.FFIEN = 1;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_SYNC:
-                                        PG2EVTbits.SIEN = 1;
+                                        PG2EVT1bits.SIEN = 1;
                                         break;                                                        
                         default:break;  
                 }
@@ -906,16 +957,16 @@ inline static void PWM_GeneratorInterruptEnable(enum PWM_GENERATOR genNum, enum 
         case MOTOR1_PHASE_C:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        PG3EVTbits.FLTIEN = 1;
+                                        PG3EVT1bits.FLT1IEN = 1;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
-                                        PG3EVTbits.CLIEN = 1;
+                                        PG3EVT1bits.CLIEN = 1;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_FEED_FORWARD:
-                                        PG3EVTbits.FFIEN = 1;
+                                        PG3EVT1bits.FFIEN = 1;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_SYNC:
-                                        PG3EVTbits.SIEN = 1;
+                                        PG3EVT1bits.SIEN = 1;
                                         break;                                                        
                         default:break;  
                 }
@@ -938,16 +989,16 @@ inline static void PWM_GeneratorInterruptDisable(enum PWM_GENERATOR genNum, enum
         case MOTOR1_PHASE_A:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        PG1EVTbits.FLTIEN = 0;
+                                        PG1EVT1bits.FLT1IEN = 0;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
-                                        PG1EVTbits.CLIEN = 0;
+                                        PG1EVT1bits.CLIEN = 0;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_FEED_FORWARD:
-                                        PG1EVTbits.FFIEN = 0;
+                                        PG1EVT1bits.FFIEN = 0;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_SYNC:
-                                        PG1EVTbits.SIEN = 0;
+                                        PG1EVT1bits.SIEN = 0;
                                         break;                                                        
                         default:break;  
                 }
@@ -955,16 +1006,16 @@ inline static void PWM_GeneratorInterruptDisable(enum PWM_GENERATOR genNum, enum
         case MOTOR1_PHASE_B:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        PG2EVTbits.FLTIEN = 0;
+                                        PG2EVT1bits.FLT1IEN = 0;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
-                                        PG2EVTbits.CLIEN = 0;
+                                        PG2EVT1bits.CLIEN = 0;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_FEED_FORWARD:
-                                        PG2EVTbits.FFIEN = 0;
+                                        PG2EVT1bits.FFIEN = 0;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_SYNC:
-                                        PG2EVTbits.SIEN = 0;
+                                        PG2EVT1bits.SIEN = 0;
                                         break;                                                        
                         default:break;  
                 }
@@ -972,16 +1023,16 @@ inline static void PWM_GeneratorInterruptDisable(enum PWM_GENERATOR genNum, enum
         case MOTOR1_PHASE_C:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        PG3EVTbits.FLTIEN = 0;
+                                        PG3EVT1bits.FLT1IEN = 0;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
-                                        PG3EVTbits.CLIEN = 0;
+                                        PG3EVT1bits.CLIEN = 0;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_FEED_FORWARD:
-                                        PG3EVTbits.FFIEN = 0;
+                                        PG3EVT1bits.FFIEN = 0;
                                         break;
                         case PWM_GENERATOR_INTERRUPT_SYNC:
-                                        PG3EVTbits.SIEN = 0;
+                                        PG3EVT1bits.SIEN = 0;
                                         break;                                                        
                         default:break;  
                 }
@@ -1004,7 +1055,7 @@ inline static void PWM_GeneratorEventStatusClear(enum PWM_GENERATOR genNum, enum
         case MOTOR1_PHASE_A:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        PG1STATbits.FLTEVT = 0;
+                                        PG1STATbits.FLT1EVT = 0;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
                                         PG1STATbits.CLEVT = 0;
@@ -1021,7 +1072,7 @@ inline static void PWM_GeneratorEventStatusClear(enum PWM_GENERATOR genNum, enum
         case MOTOR1_PHASE_B:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        PG2STATbits.FLTEVT = 0;
+                                        PG2STATbits.FLT1EVT = 0;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
                                         PG2STATbits.CLEVT = 0;
@@ -1038,7 +1089,7 @@ inline static void PWM_GeneratorEventStatusClear(enum PWM_GENERATOR genNum, enum
         case MOTOR1_PHASE_C:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        PG3STATbits.FLTEVT = 0;
+                                        PG3STATbits.FLT1EVT = 0;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
                                         PG3STATbits.CLEVT = 0;
@@ -1072,7 +1123,7 @@ inline static bool PWM_GeneratorEventStatusGet(enum PWM_GENERATOR genNum, enum P
         case MOTOR1_PHASE_A:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        status = PG1STATbits.FLTEVT;
+                                        status = PG1STATbits.FLT1EVT;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
                                         status = PG1STATbits.CLEVT;
@@ -1089,7 +1140,7 @@ inline static bool PWM_GeneratorEventStatusGet(enum PWM_GENERATOR genNum, enum P
         case MOTOR1_PHASE_B:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        status = PG2STATbits.FLTEVT;
+                                        status = PG2STATbits.FLT1EVT;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
                                         status = PG2STATbits.CLEVT;
@@ -1106,7 +1157,7 @@ inline static bool PWM_GeneratorEventStatusGet(enum PWM_GENERATOR genNum, enum P
         case MOTOR1_PHASE_C:
                 switch(interrupt) { 
                         case PWM_GENERATOR_INTERRUPT_FAULT:
-                                        status = PG3STATbits.FLTEVT;
+                                        status = PG3STATbits.FLT1EVT;
                                         break;       
                         case PWM_GENERATOR_INTERRUPT_CURRENT_LIMIT:
                                         status = PG3STATbits.CLEVT;
@@ -1250,6 +1301,80 @@ inline static void PWM_TriggerCCompareValueSet(enum PWM_GENERATOR genNum,uint32_
     }
 }
 
+/**
+ * @ingroup    pwmhsdriver
+ * @brief      This inline function sets the Trigger D compare value in count for a specific PWM generator 
+ *             selected by the argument \ref PWM_GENERATOR.
+ * @param[in]  genNum - PWM generator number
+ * @param[in]  trigD  - Trigger D compare value in count
+ * @return     none  
+ * @Note       Refer datasheet for valid size of data bits
+ */
+inline static void PWM_TriggerDCompareValueSet(enum PWM_GENERATOR genNum,uint32_t trigD)
+{
+    switch(genNum) { 
+        case MOTOR1_PHASE_A:
+                PG1TRIGD = trigD & 0x800FFFF0UL;
+                break;
+        case MOTOR1_PHASE_B:
+                PG2TRIGD = trigD & 0x800FFFF0UL;
+                break;
+        case MOTOR1_PHASE_C:
+                PG3TRIGD = trigD & 0x800FFFF0UL;
+                break;
+        default:break;    
+    }
+}
+
+/**
+ * @ingroup    pwmhsdriver
+ * @brief      This inline function sets the Trigger E compare value in count for a specific PWM generator 
+ *             selected by the argument \ref PWM_GENERATOR.
+ * @param[in]  genNum - PWM generator number
+ * @param[in]  trigE  - Trigger E compare value in count
+ * @return     none  
+ * @Note       Refer datasheet for valid size of data bits
+ */
+inline static void PWM_TriggerECompareValueSet(enum PWM_GENERATOR genNum,uint32_t trigE)
+{
+    switch(genNum) { 
+        case MOTOR1_PHASE_A:
+                PG1TRIGE = trigE & 0x800FFFF0UL;
+                break;
+        case MOTOR1_PHASE_B:
+                PG2TRIGE = trigE & 0x800FFFF0UL;
+                break;
+        case MOTOR1_PHASE_C:
+                PG3TRIGE = trigE & 0x800FFFF0UL;
+                break;
+        default:break;    
+    }
+}
+
+/**
+ * @ingroup    pwmhsdriver
+ * @brief      This inline function sets the Trigger F compare value in count for a specific PWM generator 
+ *             selected by the argument \ref PWM_GENERATOR.
+ * @param[in]  genNum - PWM generator number
+ * @param[in]  trigF  - Trigger F compare value in count
+ * @return     none  
+ * @Note       Refer datasheet for valid size of data bits
+ */
+inline static void PWM_TriggerFCompareValueSet(enum PWM_GENERATOR genNum,uint32_t trigF)
+{
+    switch(genNum) { 
+        case MOTOR1_PHASE_A:
+                PG1TRIGF = trigF & 0x800FFFF0UL;
+                break;
+        case MOTOR1_PHASE_B:
+                PG2TRIGF = trigF & 0x800FFFF0UL;
+                break;
+        case MOTOR1_PHASE_C:
+                PG3TRIGF = trigF & 0x800FFFF0UL;
+                break;
+        default:break;    
+    }
+}
 
 /**
  * @ingroup    pwmhsdriver
@@ -1268,13 +1393,13 @@ inline static void PWM_Trigger1Enable(enum PWM_GENERATOR genNum, enum PWM_TRIGGE
         case MOTOR1_PHASE_A:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG1EVTbits.ADTR1EN1 = 1;
+                                        PG1EVT1bits.ADTR1EN1 = 1;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG1EVTbits.ADTR1EN2 = 1;
+                                        PG1EVT1bits.ADTR1EN2 = 1;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG1EVTbits.ADTR1EN3 = 1;
+                                        PG1EVT1bits.ADTR1EN3 = 1;
                                         break;                           
                         default:break;  
                 }              
@@ -1282,13 +1407,13 @@ inline static void PWM_Trigger1Enable(enum PWM_GENERATOR genNum, enum PWM_TRIGGE
         case MOTOR1_PHASE_B:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG2EVTbits.ADTR1EN1 = 1;
+                                        PG2EVT1bits.ADTR1EN1 = 1;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG2EVTbits.ADTR1EN2 = 1;
+                                        PG2EVT1bits.ADTR1EN2 = 1;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG2EVTbits.ADTR1EN3 = 1;
+                                        PG2EVT1bits.ADTR1EN3 = 1;
                                         break;                           
                         default:break;  
                 }              
@@ -1296,13 +1421,13 @@ inline static void PWM_Trigger1Enable(enum PWM_GENERATOR genNum, enum PWM_TRIGGE
         case MOTOR1_PHASE_C:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG3EVTbits.ADTR1EN1 = 1;
+                                        PG3EVT1bits.ADTR1EN1 = 1;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG3EVTbits.ADTR1EN2 = 1;
+                                        PG3EVT1bits.ADTR1EN2 = 1;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG3EVTbits.ADTR1EN3 = 1;
+                                        PG3EVT1bits.ADTR1EN3 = 1;
                                         break;                           
                         default:break;  
                 }              
@@ -1326,13 +1451,13 @@ inline static void PWM_Trigger1Disable(enum PWM_GENERATOR genNum, enum PWM_TRIGG
         case MOTOR1_PHASE_A:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG1EVTbits.ADTR1EN1 = 0;
+                                        PG1EVT1bits.ADTR1EN1 = 0;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG1EVTbits.ADTR1EN2 = 0;
+                                        PG1EVT1bits.ADTR1EN2 = 0;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG1EVTbits.ADTR1EN3 = 0;
+                                        PG1EVT1bits.ADTR1EN3 = 0;
                                         break;                           
                         default:break;  
                 }              
@@ -1340,13 +1465,13 @@ inline static void PWM_Trigger1Disable(enum PWM_GENERATOR genNum, enum PWM_TRIGG
         case MOTOR1_PHASE_B:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG2EVTbits.ADTR1EN1 = 0;
+                                        PG2EVT1bits.ADTR1EN1 = 0;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG2EVTbits.ADTR1EN2 = 0;
+                                        PG2EVT1bits.ADTR1EN2 = 0;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG2EVTbits.ADTR1EN3 = 0;
+                                        PG2EVT1bits.ADTR1EN3 = 0;
                                         break;                           
                         default:break;  
                 }              
@@ -1354,13 +1479,13 @@ inline static void PWM_Trigger1Disable(enum PWM_GENERATOR genNum, enum PWM_TRIGG
         case MOTOR1_PHASE_C:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG3EVTbits.ADTR1EN1 = 0;
+                                        PG3EVT1bits.ADTR1EN1 = 0;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG3EVTbits.ADTR1EN2 = 0;
+                                        PG3EVT1bits.ADTR1EN2 = 0;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG3EVTbits.ADTR1EN3 = 0;
+                                        PG3EVT1bits.ADTR1EN3 = 0;
                                         break;                           
                         default:break;  
                 }              
@@ -1387,13 +1512,13 @@ inline static void PWM_Trigger2Enable(enum PWM_GENERATOR genNum, enum PWM_TRIGGE
         case MOTOR1_PHASE_A:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG1EVTbits.ADTR2EN1 = 1;
+                                        PG1EVT2bits.ADTR2EN1 = 1;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG1EVTbits.ADTR2EN2 = 1;
+                                        PG1EVT2bits.ADTR2EN2 = 1;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG1EVTbits.ADTR2EN3 = 1;
+                                        PG1EVT2bits.ADTR2EN3 = 1;
                                         break;                           
                         default:break;  
                 }              
@@ -1401,13 +1526,13 @@ inline static void PWM_Trigger2Enable(enum PWM_GENERATOR genNum, enum PWM_TRIGGE
         case MOTOR1_PHASE_B:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG2EVTbits.ADTR2EN1 = 1;
+                                        PG2EVT2bits.ADTR2EN1 = 1;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG2EVTbits.ADTR2EN2 = 1;
+                                        PG2EVT2bits.ADTR2EN2 = 1;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG2EVTbits.ADTR2EN3 = 1;
+                                        PG2EVT2bits.ADTR2EN3 = 1;
                                         break;                           
                         default:break;  
                 }              
@@ -1415,13 +1540,13 @@ inline static void PWM_Trigger2Enable(enum PWM_GENERATOR genNum, enum PWM_TRIGGE
         case MOTOR1_PHASE_C:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG3EVTbits.ADTR2EN1 = 1;
+                                        PG3EVT2bits.ADTR2EN1 = 1;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG3EVTbits.ADTR2EN2 = 1;
+                                        PG3EVT2bits.ADTR2EN2 = 1;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG3EVTbits.ADTR2EN3 = 1;
+                                        PG3EVT2bits.ADTR2EN3 = 1;
                                         break;                           
                         default:break;  
                 }              
@@ -1445,13 +1570,13 @@ inline static void PWM_Trigger2Disable(enum PWM_GENERATOR genNum, enum PWM_TRIGG
         case MOTOR1_PHASE_A:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG1EVTbits.ADTR2EN1 = 0;
+                                        PG1EVT2bits.ADTR2EN1 = 0;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG1EVTbits.ADTR2EN2 = 0;
+                                        PG1EVT2bits.ADTR2EN2 = 0;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG1EVTbits.ADTR2EN3 = 0;
+                                        PG1EVT2bits.ADTR2EN3 = 0;
                                         break;                           
                         default:break;  
                 }              
@@ -1459,13 +1584,13 @@ inline static void PWM_Trigger2Disable(enum PWM_GENERATOR genNum, enum PWM_TRIGG
         case MOTOR1_PHASE_B:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG2EVTbits.ADTR2EN1 = 0;
+                                        PG2EVT2bits.ADTR2EN1 = 0;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG2EVTbits.ADTR2EN2 = 0;
+                                        PG2EVT2bits.ADTR2EN2 = 0;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG2EVTbits.ADTR2EN3 = 0;
+                                        PG2EVT2bits.ADTR2EN3 = 0;
                                         break;                           
                         default:break;  
                 }              
@@ -1473,13 +1598,13 @@ inline static void PWM_Trigger2Disable(enum PWM_GENERATOR genNum, enum PWM_TRIGG
         case MOTOR1_PHASE_C:
                 switch(compareRegister) { 
                         case PWM_TRIGGER_COMPARE_A:
-                                        PG3EVTbits.ADTR2EN1 = 0;
+                                        PG3EVT2bits.ADTR2EN1 = 0;
                                         break;       
                         case PWM_TRIGGER_COMPARE_B:
-                                        PG3EVTbits.ADTR2EN2 = 0;
+                                        PG3EVT2bits.ADTR2EN2 = 0;
                                         break;
                         case PWM_TRIGGER_COMPARE_C:
-                                        PG3EVTbits.ADTR2EN3 = 0;
+                                        PG3EVT2bits.ADTR2EN3 = 0;
                                         break;                           
                         default:break;  
                 }              
@@ -1489,6 +1614,103 @@ inline static void PWM_Trigger2Disable(enum PWM_GENERATOR genNum, enum PWM_TRIGG
 
 }
 
+/**
+ * @ingroup    pwmhsdriver
+ * @brief      This inline function enables DAC trigger for the specific compare register 
+ *             selected by the argument \ref PWM_GENERATOR.
+ * @pre        Trigger value has to be set using \ref PWM_TriggerDCompareValueSet or 
+ *             \ref PWM_TriggerECompareValueSet before calling this function.
+ * @param[in]  genNum - PWM generator number
+ * @param[in]  compareRegister - PWM generator number
+ * @return     none  
+ */
+inline static void PWM_DACTriggerEnable(enum PWM_GENERATOR genNum, enum PWM_DAC_TRIGGER_COMPARE compareRegister)
+{
+    switch(genNum) { 
+        case MOTOR1_PHASE_A:
+                switch(compareRegister) { 
+                        case PWM_TRIGGER_COMPARE_D:
+                                        PG1EVT1bits.DACTREN1 = 1;
+                                        break;       
+                        case PWM_TRIGGER_COMPARE_E:
+                                        PG1EVT1bits.DACTREN2 = 1;
+                                        break;
+                        default:break;  
+                }              
+                break;       
+        case MOTOR1_PHASE_B:
+                switch(compareRegister) { 
+                        case PWM_TRIGGER_COMPARE_D:
+                                        PG2EVT1bits.DACTREN1 = 1;
+                                        break;       
+                        case PWM_TRIGGER_COMPARE_E:
+                                        PG2EVT1bits.DACTREN2 = 1;
+                                        break;
+                        default:break;  
+                }              
+                break;       
+        case MOTOR1_PHASE_C:
+                switch(compareRegister) { 
+                        case PWM_TRIGGER_COMPARE_D:
+                                        PG3EVT1bits.DACTREN1 = 1;
+                                        break;       
+                        case PWM_TRIGGER_COMPARE_E:
+                                        PG3EVT1bits.DACTREN2 = 1;
+                                        break;
+                        default:break;  
+                }              
+                break;       
+        default:break;    
+    }
+}
+
+/**
+ * @ingroup    pwmhsdriver
+ * @brief      This inline function disables DAC trigger for the specific compare register 
+ *             selected by the argument \ref PWM_GENERATOR.
+ * @param[in]  genNum - PWM generator number
+ * @param[in]  compareRegister - PWM generator number
+ * @return     none  
+ */
+inline static void PWM_DACTriggerDisable(enum PWM_GENERATOR genNum, enum PWM_DAC_TRIGGER_COMPARE compareRegister)
+{
+    switch(genNum) { 
+        case MOTOR1_PHASE_A:
+                switch(compareRegister) { 
+                        case PWM_TRIGGER_COMPARE_D:
+                                        PG1EVT1bits.DACTREN1 = 0;
+                                        break;       
+                        case PWM_TRIGGER_COMPARE_E:
+                                        PG1EVT1bits.DACTREN2 = 0;
+                                        break;
+                        default:break;  
+                }              
+                break;       
+        case MOTOR1_PHASE_B:
+                switch(compareRegister) { 
+                        case PWM_TRIGGER_COMPARE_D:
+                                        PG2EVT1bits.DACTREN1 = 0;
+                                        break;       
+                        case PWM_TRIGGER_COMPARE_E:
+                                        PG2EVT1bits.DACTREN2 = 0;
+                                        break;
+                        default:break;  
+                }              
+                break;       
+        case MOTOR1_PHASE_C:
+                switch(compareRegister) { 
+                        case PWM_TRIGGER_COMPARE_D:
+                                        PG3EVT1bits.DACTREN1 = 0;
+                                        break;       
+                        case PWM_TRIGGER_COMPARE_E:
+                                        PG3EVT1bits.DACTREN2 = 0;
+                                        break;
+                        default:break;  
+                }              
+                break;       
+        default:break;    
+    }
+}
 
 /**
  * @ingroup    pwmhsdriver
@@ -1501,13 +1723,13 @@ inline static void PWM_FaultModeLatchClear(enum PWM_GENERATOR genNum)
 {
     switch(genNum) { 
         case MOTOR1_PHASE_A: 
-                PG1FPCIbits.SWTERM = 1;
+                PG1F1PCI1bits.SWTERM = 1;
                 break;   
         case MOTOR1_PHASE_B: 
-                PG2FPCIbits.SWTERM = 1;
+                PG2F1PCI1bits.SWTERM = 1;
                 break;   
         case MOTOR1_PHASE_C: 
-                PG3FPCIbits.SWTERM = 1;
+                PG3F1PCI1bits.SWTERM = 1;
                 break;   
         default:break;   
     }   
@@ -1570,10 +1792,6 @@ void PWM_CommonEventCallback(enum PWM_COMMON_EVENT event);
  * @return     none
  */
 void PWM_CommonEventTasks(enum PWM_COMMON_EVENT event);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif //PWM_H
 

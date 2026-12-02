@@ -56,258 +56,258 @@
 // Section: Device Pin Macros
 /**
  * @ingroup  pinsdriver
- * @brief    Sets the RA1 GPIO Pin which has a custom name of MCAF_TESTPOINT1 to High
- * @pre      The RA1 must be set as Output Pin             
+ * @brief    Sets the RC0 GPIO Pin which has a custom name of MCAF_TESTPOINT1 to High
+ * @pre      The RC0 must be set as Output Pin             
  * @param    none
  * @return   none  
  */
-#define MCAF_TESTPOINT1_SetHigh()          (_LATA1 = 1)
+#define MCAF_TESTPOINT1_SetHigh()          (_LATC0 = 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Sets the RA1 GPIO Pin which has a custom name of MCAF_TESTPOINT1 to Low
- * @pre      The RA1 must be set as Output Pin
+ * @brief    Sets the RC0 GPIO Pin which has a custom name of MCAF_TESTPOINT1 to Low
+ * @pre      The RC0 must be set as Output Pin
  * @param    none
  * @return   none  
  */
-#define MCAF_TESTPOINT1_SetLow()           (_LATA1 = 0)
+#define MCAF_TESTPOINT1_SetLow()           (_LATC0 = 0)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Toggles the RA1 GPIO Pin which has a custom name of MCAF_TESTPOINT1
- * @pre      The RA1 must be set as Output Pin
+ * @brief    Toggles the RC0 GPIO Pin which has a custom name of MCAF_TESTPOINT1
+ * @pre      The RC0 must be set as Output Pin
  * @param    none
  * @return   none  
  */
-#define MCAF_TESTPOINT1_Toggle()           (_LATA1 ^= 1)
+#define MCAF_TESTPOINT1_Toggle()           (_LATC0 ^= 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Reads the value of the RA1 GPIO Pin which has a custom name of MCAF_TESTPOINT1
+ * @brief    Reads the value of the RC0 GPIO Pin which has a custom name of MCAF_TESTPOINT1
  * @param    none
  * @return   none  
  */
-#define MCAF_TESTPOINT1_GetValue()         _RA1
+#define MCAF_TESTPOINT1_GetValue()         _RC0
 
 /**
  * @ingroup  pinsdriver
- * @brief    Configures the RA1 GPIO Pin which has a custom name of MCAF_TESTPOINT1 as Input
+ * @brief    Configures the RC0 GPIO Pin which has a custom name of MCAF_TESTPOINT1 as Input
  * @param    none
  * @return   none  
  */
-#define MCAF_TESTPOINT1_SetDigitalInput()  (_TRISA1 = 1)
+#define MCAF_TESTPOINT1_SetDigitalInput()  (_TRISC0 = 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Configures the RA1 GPIO Pin which has a custom name of MCAF_TESTPOINT1 as Output
+ * @brief    Configures the RC0 GPIO Pin which has a custom name of MCAF_TESTPOINT1 as Output
  * @param    none
  * @return   none  
  */
-#define MCAF_TESTPOINT1_SetDigitalOutput() (_TRISA1 = 0)
+#define MCAF_TESTPOINT1_SetDigitalOutput() (_TRISC0 = 0)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Sets the RC9 GPIO Pin which has a custom name of MCAF_LED2 to High
- * @pre      The RC9 must be set as Output Pin             
+ * @brief    Sets the RE3 GPIO Pin which has a custom name of MCAF_LED2 to High
+ * @pre      The RE3 must be set as Output Pin             
  * @param    none
  * @return   none  
  */
-#define MCAF_LED2_SetHigh()          (_LATC9 = 1)
+#define MCAF_LED2_SetHigh()          (_LATE3 = 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Sets the RC9 GPIO Pin which has a custom name of MCAF_LED2 to Low
- * @pre      The RC9 must be set as Output Pin
+ * @brief    Sets the RE3 GPIO Pin which has a custom name of MCAF_LED2 to Low
+ * @pre      The RE3 must be set as Output Pin
  * @param    none
  * @return   none  
  */
-#define MCAF_LED2_SetLow()           (_LATC9 = 0)
+#define MCAF_LED2_SetLow()           (_LATE3 = 0)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Toggles the RC9 GPIO Pin which has a custom name of MCAF_LED2
- * @pre      The RC9 must be set as Output Pin
+ * @brief    Toggles the RE3 GPIO Pin which has a custom name of MCAF_LED2
+ * @pre      The RE3 must be set as Output Pin
  * @param    none
  * @return   none  
  */
-#define MCAF_LED2_Toggle()           (_LATC9 ^= 1)
+#define MCAF_LED2_Toggle()           (_LATE3 ^= 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Reads the value of the RC9 GPIO Pin which has a custom name of MCAF_LED2
+ * @brief    Reads the value of the RE3 GPIO Pin which has a custom name of MCAF_LED2
  * @param    none
  * @return   none  
  */
-#define MCAF_LED2_GetValue()         _RC9
+#define MCAF_LED2_GetValue()         _RE3
 
 /**
  * @ingroup  pinsdriver
- * @brief    Configures the RC9 GPIO Pin which has a custom name of MCAF_LED2 as Input
+ * @brief    Configures the RE3 GPIO Pin which has a custom name of MCAF_LED2 as Input
  * @param    none
  * @return   none  
  */
-#define MCAF_LED2_SetDigitalInput()  (_TRISC9 = 1)
+#define MCAF_LED2_SetDigitalInput()  (_TRISE3 = 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Configures the RC9 GPIO Pin which has a custom name of MCAF_LED2 as Output
+ * @brief    Configures the RE3 GPIO Pin which has a custom name of MCAF_LED2 as Output
  * @param    none
  * @return   none  
  */
-#define MCAF_LED2_SetDigitalOutput() (_TRISC9 = 0)
+#define MCAF_LED2_SetDigitalOutput() (_TRISE3 = 0)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Sets the RD5 GPIO Pin which has a custom name of MCAF_LED1 to High
- * @pre      The RD5 must be set as Output Pin             
+ * @brief    Sets the RE2 GPIO Pin which has a custom name of MCAF_LED1 to High
+ * @pre      The RE2 must be set as Output Pin             
  * @param    none
  * @return   none  
  */
-#define MCAF_LED1_SetHigh()          (_LATD5 = 1)
+#define MCAF_LED1_SetHigh()          (_LATE2 = 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Sets the RD5 GPIO Pin which has a custom name of MCAF_LED1 to Low
- * @pre      The RD5 must be set as Output Pin
+ * @brief    Sets the RE2 GPIO Pin which has a custom name of MCAF_LED1 to Low
+ * @pre      The RE2 must be set as Output Pin
  * @param    none
  * @return   none  
  */
-#define MCAF_LED1_SetLow()           (_LATD5 = 0)
+#define MCAF_LED1_SetLow()           (_LATE2 = 0)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Toggles the RD5 GPIO Pin which has a custom name of MCAF_LED1
- * @pre      The RD5 must be set as Output Pin
+ * @brief    Toggles the RE2 GPIO Pin which has a custom name of MCAF_LED1
+ * @pre      The RE2 must be set as Output Pin
  * @param    none
  * @return   none  
  */
-#define MCAF_LED1_Toggle()           (_LATD5 ^= 1)
+#define MCAF_LED1_Toggle()           (_LATE2 ^= 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Reads the value of the RD5 GPIO Pin which has a custom name of MCAF_LED1
+ * @brief    Reads the value of the RE2 GPIO Pin which has a custom name of MCAF_LED1
  * @param    none
  * @return   none  
  */
-#define MCAF_LED1_GetValue()         _RD5
+#define MCAF_LED1_GetValue()         _RE2
 
 /**
  * @ingroup  pinsdriver
- * @brief    Configures the RD5 GPIO Pin which has a custom name of MCAF_LED1 as Input
+ * @brief    Configures the RE2 GPIO Pin which has a custom name of MCAF_LED1 as Input
  * @param    none
  * @return   none  
  */
-#define MCAF_LED1_SetDigitalInput()  (_TRISD5 = 1)
+#define MCAF_LED1_SetDigitalInput()  (_TRISE2 = 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Configures the RD5 GPIO Pin which has a custom name of MCAF_LED1 as Output
+ * @brief    Configures the RE2 GPIO Pin which has a custom name of MCAF_LED1 as Output
  * @param    none
  * @return   none  
  */
-#define MCAF_LED1_SetDigitalOutput() (_TRISD5 = 0)
+#define MCAF_LED1_SetDigitalOutput() (_TRISE2 = 0)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Sets the RD9 GPIO Pin which has a custom name of MCAF_BUTTON1 to High
- * @pre      The RD9 must be set as Output Pin             
+ * @brief    Sets the RA12 GPIO Pin which has a custom name of MCAF_BUTTON1 to High
+ * @pre      The RA12 must be set as Output Pin             
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON1_SetHigh()          (_LATD9 = 1)
+#define MCAF_BUTTON1_SetHigh()          (_LATA12 = 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Sets the RD9 GPIO Pin which has a custom name of MCAF_BUTTON1 to Low
- * @pre      The RD9 must be set as Output Pin
+ * @brief    Sets the RA12 GPIO Pin which has a custom name of MCAF_BUTTON1 to Low
+ * @pre      The RA12 must be set as Output Pin
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON1_SetLow()           (_LATD9 = 0)
+#define MCAF_BUTTON1_SetLow()           (_LATA12 = 0)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Toggles the RD9 GPIO Pin which has a custom name of MCAF_BUTTON1
- * @pre      The RD9 must be set as Output Pin
+ * @brief    Toggles the RA12 GPIO Pin which has a custom name of MCAF_BUTTON1
+ * @pre      The RA12 must be set as Output Pin
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON1_Toggle()           (_LATD9 ^= 1)
+#define MCAF_BUTTON1_Toggle()           (_LATA12 ^= 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Reads the value of the RD9 GPIO Pin which has a custom name of MCAF_BUTTON1
+ * @brief    Reads the value of the RA12 GPIO Pin which has a custom name of MCAF_BUTTON1
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON1_GetValue()         _RD9
+#define MCAF_BUTTON1_GetValue()         _RA12
 
 /**
  * @ingroup  pinsdriver
- * @brief    Configures the RD9 GPIO Pin which has a custom name of MCAF_BUTTON1 as Input
+ * @brief    Configures the RA12 GPIO Pin which has a custom name of MCAF_BUTTON1 as Input
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON1_SetDigitalInput()  (_TRISD9 = 1)
+#define MCAF_BUTTON1_SetDigitalInput()  (_TRISA12 = 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Configures the RD9 GPIO Pin which has a custom name of MCAF_BUTTON1 as Output
+ * @brief    Configures the RA12 GPIO Pin which has a custom name of MCAF_BUTTON1 as Output
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON1_SetDigitalOutput() (_TRISD9 = 0)
+#define MCAF_BUTTON1_SetDigitalOutput() (_TRISA12 = 0)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Sets the RD10 GPIO Pin which has a custom name of MCAF_BUTTON2 to High
- * @pre      The RD10 must be set as Output Pin             
+ * @brief    Sets the RE1 GPIO Pin which has a custom name of MCAF_BUTTON2 to High
+ * @pre      The RE1 must be set as Output Pin             
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON2_SetHigh()          (_LATD10 = 1)
+#define MCAF_BUTTON2_SetHigh()          (_LATE1 = 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Sets the RD10 GPIO Pin which has a custom name of MCAF_BUTTON2 to Low
- * @pre      The RD10 must be set as Output Pin
+ * @brief    Sets the RE1 GPIO Pin which has a custom name of MCAF_BUTTON2 to Low
+ * @pre      The RE1 must be set as Output Pin
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON2_SetLow()           (_LATD10 = 0)
+#define MCAF_BUTTON2_SetLow()           (_LATE1 = 0)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Toggles the RD10 GPIO Pin which has a custom name of MCAF_BUTTON2
- * @pre      The RD10 must be set as Output Pin
+ * @brief    Toggles the RE1 GPIO Pin which has a custom name of MCAF_BUTTON2
+ * @pre      The RE1 must be set as Output Pin
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON2_Toggle()           (_LATD10 ^= 1)
+#define MCAF_BUTTON2_Toggle()           (_LATE1 ^= 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Reads the value of the RD10 GPIO Pin which has a custom name of MCAF_BUTTON2
+ * @brief    Reads the value of the RE1 GPIO Pin which has a custom name of MCAF_BUTTON2
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON2_GetValue()         _RD10
+#define MCAF_BUTTON2_GetValue()         _RE1
 
 /**
  * @ingroup  pinsdriver
- * @brief    Configures the RD10 GPIO Pin which has a custom name of MCAF_BUTTON2 as Input
+ * @brief    Configures the RE1 GPIO Pin which has a custom name of MCAF_BUTTON2 as Input
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON2_SetDigitalInput()  (_TRISD10 = 1)
+#define MCAF_BUTTON2_SetDigitalInput()  (_TRISE1 = 1)
 
 /**
  * @ingroup  pinsdriver
- * @brief    Configures the RD10 GPIO Pin which has a custom name of MCAF_BUTTON2 as Output
+ * @brief    Configures the RE1 GPIO Pin which has a custom name of MCAF_BUTTON2 as Output
  * @param    none
  * @return   none  
  */
-#define MCAF_BUTTON2_SetDigitalOutput() (_TRISD10 = 0)
+#define MCAF_BUTTON2_SetDigitalOutput() (_TRISE1 = 0)
 
 /**
  * @ingroup  pinsdriver
@@ -318,5 +318,11 @@
 void PINS_Initialize(void);
 
 
+
+/* Hall inputs read by mcf.c (dsPIC33AK512MC510 DIM: MCLV Hall connector J5 = M1_HALL_A/B/C on RD4/RD5/RD6) */
+#define MCF_HALL_PORT   PORTD
+#define MCF_HALL_PIN_A  4u
+#define MCF_HALL_PIN_B  5u
+#define MCF_HALL_PIN_C  6u
 
 #endif

@@ -10,9 +10,9 @@
  *
  * @skipline @version   Firmware Driver Version 1.1.0
  *
- * @skipline @version   PLIB Version 1.0.2
+ * @skipline @version   PLIB Version 1.0.8
  *
- * @skipline    Device : dsPIC33AK128MC106
+ * @skipline    Device : dsPIC33AK512MPS512
 */
 
 /*disclaimer*/
@@ -38,6 +38,8 @@ struct FLASH_INTERFACE
 {
     enum FLASH_RETURN_STATUS (*PageErase)(flash_adr_t address, flash_key_t unlockKey);
     ///< Pointer to FLASH_PageErase e.g. \ref FLASH_PageErase
+    enum FLASH_RETURN_STATUS (*BulkErase)(enum FLASH_PANEL panel, flash_key_t unlockKey);
+    ///< Pointer to FLASH_BulkErase e.g. \ref FLASH_BulkErase
 
     enum FLASH_RETURN_STATUS (*Write)(flash_adr_t address, flash_data_t* data, flash_key_t unlockKey);
     ///< Pointer to FLASH_WordWrite e.g. \ref FLASH_WordWrite

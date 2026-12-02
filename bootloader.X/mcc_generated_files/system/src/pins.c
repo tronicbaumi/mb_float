@@ -57,61 +57,58 @@
 // Section: Driver Interface Function Definitions
 void PINS_Initialize(void)
 {
-    /****************************************************************************
-     * Setting the Output Latch SFR(s)
-     ***************************************************************************/
+    /* dsPIC33AK512MC510 DIM (EV67N21A) on the MCLV-48V-300W: the pin state of the application while the boot loader
+       runs - PWM pins RD0-RD3, RC3/RC4 low outputs (gates off), LED1 RE2 on, UART1 U1TX RC15/RP48 (idle high),
+       U1RX RC14/RP47 (PKoB virtual COM port) */
     LATA = 0x0000UL;
     LATB = 0x0000UL;
-    LATC = 0x0400UL;          /* RC10 = U1TX idle high; power stage pins stay low outputs (gates off) as in the application */
-    LATD = 0x0020UL;          /* RD5 = LED1: on while the bootloader runs */
+    LATC = 0x8000UL;          /* RC15 = U1TX idle high */
+    LATD = 0x0000UL;
+    LATE = 0x0004UL;          /* RE2 = LED1: on while the boot loader runs */
+    LATF = 0x0000UL;
+    LATG = 0x0000UL;
 
-    /****************************************************************************
-     * Setting the GPIO Direction SFR(s)
-     ***************************************************************************/
-    TRISA = 0x0FFDUL;
-    TRISB = 0x0FFFUL;
-    TRISC = 0x09E7UL;
-    TRISD = 0x1FD0UL;
+    TRISA = 0xFFFFUL;
+    TRISB = 0xFFFFUL;
+    TRISC = 0x7FE6UL;
+    TRISD = 0xFFF0UL;
+    TRISE = 0x0013UL;
+    TRISF = 0x000FUL;
+    TRISG = 0x0007UL;
 
-
-    /****************************************************************************
-     * Setting the Weak Pull Up and Weak Pull Down SFR(s)
-     ***************************************************************************/
     CNPUA = 0x0000UL;
     CNPUB = 0x0000UL;
     CNPUC = 0x0000UL;
     CNPUD = 0x0000UL;
+    CNPUE = 0x0000UL;
+    CNPUF = 0x0000UL;
+    CNPUG = 0x0000UL;
     CNPDA = 0x0000UL;
     CNPDB = 0x0000UL;
     CNPDC = 0x0000UL;
     CNPDD = 0x0000UL;
+    CNPDE = 0x0000UL;
+    CNPDF = 0x0000UL;
+    CNPDG = 0x0000UL;
 
-
-    /****************************************************************************
-     * Setting the Open Drain SFR(s)
-     ***************************************************************************/
     ODCA = 0x0000UL;
     ODCB = 0x0000UL;
     ODCC = 0x0000UL;
     ODCD = 0x0000UL;
+    ODCE = 0x0000UL;
+    ODCF = 0x0000UL;
+    ODCG = 0x0000UL;
 
+    ANSELA = 0xEFFFUL;
+    ANSELB = 0xFFFFUL;
+    ANSELC = 0x3FE6UL;
+    ANSELD = 0x8F80UL;
+    ANSELE = 0x0001UL;
+    ANSELF = 0x0001UL;
 
-    /****************************************************************************
-     * Setting the Analog/Digital Configuration SFR(s)
-     ***************************************************************************/
-    ANSELA = 0x0FFDUL;
-    ANSELB = 0x03FFUL;
-
-    /****************************************************************************
-     * Set the PPS
-     ***************************************************************************/
-      PINS_PPSUnlock(); // unlock PPS
-
-        RPINR9bits.U1RXR = 0x002CUL; //RC11->UART1:U1RX;
-        RPOR10bits.RP43R = 0x0009UL;  //RC10->UART1:U1TX;
-
-      PINS_PPSLock(); // lock PPS
-
-
+    PINS_PPSUnlock();
+        RPINR13bits.U1RXR = 0x002FUL;     /* RC14 (RP47) -> U1RX */
+        RPOR11bits.RP48R = 0x0013UL;      /* RC15 (RP48) <- U1TX */
+    PINS_PPSLock();
 }
 

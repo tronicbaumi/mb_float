@@ -11,6 +11,7 @@
 #include "hal.h"
 #include "timing.h"
 #include "diagnostics.h"
+#include "mdfu_boot_entry.h"
 
 MCF_APP mcf;
 
@@ -142,4 +143,17 @@ void MCF_MainLoop(void)
     MCAF_DiagnosticsStepMain();           /* X2Cscope communication */
     HAL_WATCHDOG_Timer_Clear();
     mcf.sys.mainCount++;
+
+    if (mcf.sys.bootRequest != 0u)
+    {
+        bool idle = true;
+        for (uint16_t k = 0u; k < MCF_NUM_MOTORS; k++)
+        {
+            const MCF_STATE s = mcf.motor[k].sys.state;
+            idle &= (s == MCF_ST_INIT) || (s == MCF_ST_STOPPED) || (s == MCF_ST_FAULT);
+        }
+        if ((mcf.sys.bootRequest == MCF_BOOT_REQUEST_KEY) && idle)
+            MDFU_BootEntry();             /* sets the boot entry key and resets: does not return */
+        mcf.sys.bootRequest = 0u;         /* wrong key or a motor is not idle: request dropped */
+    }
 }

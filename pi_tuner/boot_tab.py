@@ -118,7 +118,7 @@ class BootTabMixin:
         g = QtWidgets.QGroupBox("How it works")
         gl = QtWidgets.QVBoxLayout(g)
         t = QtWidgets.QLabel(
-            "<b>Memory map</b> (dsPIC33AK128MC106): boot loader 0x800000-0x805FFF, application 0x806000-0x81FFFF (header, CRC-32Q, "
+            "<b>Memory map</b> (dsPIC33AK128MC106 and dsPIC33AK512MC510, device of bootloader.X: Hardware tab): boot loader 0x800000-0x805FFF, application 0x806000-0x81FFFF (header, CRC-32Q, "
             "interrupt vector table at 0x806080).<br><br>"
             "<b>Update</b>: the application is asked over X2Cscope (<code>mcf.sys.bootRequest = 0xB007</code>, only while no motor "
             "runs) to reset into the boot loader. The MDFU protocol then transfers the image over the same UART (460800 baud, "
@@ -207,10 +207,9 @@ class BootTabMixin:
             return
         be = self.backend if (self.connected and isinstance(self.backend, core.HardwareBackend)) else None
         tuner = self.tuner if be is not None else None
-        elf, xbaud, limits = self.elf_edit.text(), self.baud_spin.value(), self.limits
-        if request and be is None and not os.path.exists(elf):
-            QtWidgets.QMessageBox.warning(self, "Boot loader", "The firmware ELF (last tab) is needed to find the boot request variable.")
-            return
+        elf, xbaud = self.elf_edit.text(), self.baud_spin.value()
+        candidates = [elf, getattr(self, "_running_elf", "")]
+        image_path = self.b_image.text().strip()
         # leave the tuner connection: nobody else may use the serial line
         self.status_timer.stop()
         if self.poll_job is not None and self.poll_job.isRunning():
@@ -220,26 +219,24 @@ class BootTabMixin:
         self.b_status.setText("working ...")
 
         def work():
-            if request:
-                if be is not None:
-                    if tuner is not None:
-                        tuner.safe_state()
-                    b = be
-                else:
-                    b = core.HardwareBackend(port, elf, xbaud, limits)
-                    b.connect()
+            if request and be is not None:                                   # connected: the harness checked at connect
+                if tuner is not None:
+                    tuner.safe_state()
                 try:
-                    boot_update.request_boot(b, log)
+                    boot_update.request_boot(be, log)
                 finally:                                                     # the port must be free for MDFU / the next try
                     try:
-                        b.disconnect()
+                        be.disconnect()
                     except Exception:                                        # noqa: BLE001
                         pass
                 time.sleep(0.3)
-            elif be is not None:
-                be.disconnect()
+            else:
+                if be is not None:
+                    be.disconnect()
+                if request:                                                  # not connected: identify the running firmware first
+                    boot_update.request_boot_identified(port, boot_update.known_elfs(*candidates), xbaud, log)
             boot_update.mdfu_update(port, baud, img, prog, log)
-            return True
+            return boot_update.verify_running(port, img, xbaud)
 
         def finished(ok, msg, res):
             self.backend = None
@@ -247,8 +244,12 @@ class BootTabMixin:
             self._set_connected(False)
             if ok:
                 self.b_progress.setValue(1000)
-                self.b_status.setText("<span style='color:#7d7'>update finished - the new firmware runs; press Connect</span>")
-                self.append_log("firmware update finished")
+                stem = os.path.splitext(image_path)[0]
+                self._running_elf = stem + ".elf" if os.path.exists(stem + ".elf") else ""
+                self.b_status.setText("<span style='color:#7d7'>update finished - the new firmware runs (code CRC read back); press "
+                                      "Connect</span>" if res else
+                                      "<span style='color:#e9a'>update finished, but the new firmware did not answer X2Cscope yet</span>")
+                self.append_log("firmware update finished" + (", new firmware verified" if res else ""))
             else:
                 self.b_status.setText(f"<span style='color:#e77'>{msg}</span>")
                 self.append_log("firmware update FAILED: " + msg)

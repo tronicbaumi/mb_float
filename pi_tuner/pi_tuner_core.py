@@ -820,6 +820,20 @@ class HardwareBackend(Backend):
 
     def connect(self):
         from pyx2cscope.x2cscope import X2CScope
+        # handshake first on a link that is always closed again: pyx2cscope's X2CScope keeps the port open when its handshake fails
+        # (no answer), and every later attempt of this program (reconnect, boot loader update) then finds the port busy
+        from mchplnet.interfaces.uart import LNetSerial
+        from mchplnet.lnet import LNet
+        probe = LNetSerial(port=self.port, baud_rate=self.baud)
+        try:
+            LNet(probe)
+        except Exception as exc:                                               # noqa: BLE001
+            raise ConnectionError(f"no X2Cscope answer on {self.port} at {self.baud} baud ({type(exc).__name__}: {exc})") from exc
+        finally:
+            try:
+                probe.stop()
+            except Exception:                                                  # noqa: BLE001
+                pass
         self.x2c = X2CScope(port=self.port, baud_rate=self.baud, elf_file=self.elf)
         self._vars.clear()
 

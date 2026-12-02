@@ -59,7 +59,7 @@ const struct OPA_INTERFACE MCC_OPA_3 = {
     .Disable            	  = &OPA3_Disable,
     .UnityGainEnable          = &OPA3_UnityGainEnable,
     .HighPowerModeEnable      = &OPA3_HighPowerModeEnable,
-    .OutputMonitorEnable      = &OPA3_OutputMonitorEnable,
+    .OutputMonitorEnable      = NULL,
     .DifferentialInputModeSet = &OPA3_DifferentialInputModeSet,
     .OffsetCorrection         = &OPA3_OffsetCorrection,
 };
@@ -69,7 +69,7 @@ void OPA3_Initialize (void)
 {
     OPA3_HighPowerModeEnable(true);
     OPA3_DifferentialInputModeSet(OPA_DIFFERENTIAL_INPUT_NMOS_PMOS_PAIR);
-    OPA3_OutputMonitorEnable(true);
+    /* dsPIC33AK512MC510: no output monitor bit (OAxOUT is ADC input ADnAN0 directly) */
     OPA3_Enable();
 }
 

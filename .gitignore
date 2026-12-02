@@ -17,3 +17,16 @@ pi_tuner/backups/
 
 # installer output (a release artifact: build it with pi_tuner/installer/build_installer.py)
 pi_tuner/installer/output/
+
+.generated_files/
+build/
+dist/
+nbproject/
+Makefile*
+Package-*
+private/
+_build/
+!cmake/**/user.cmake
+cmake/**/.generated/*
+cmake/**/CMake*
+out/

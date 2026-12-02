@@ -94,7 +94,11 @@ extern "C" {
   Section: ISR helper macros
  */
 
+#ifdef MCAF_ADC_ISR_VECTOR                 /* device-specific ADC driver names the vector (dsPIC33AK512MC510: _AD3CH2Interrupt) */
+#define HAL_ADC_ISR                     MCAF_ADC_ISR_VECTOR
+#else
 #define HAL_ADC_ISR                     _AD1CH2Interrupt
+#endif
 #define MCAF_ADC_CHANNEL_USED_FOR_ISR   MCAF_ADC_DCLINK_VOLTAGE
 
 /** Interrupt priorities used in MCAF */

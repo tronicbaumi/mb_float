@@ -42,10 +42,12 @@
 
 // FICD
 #pragma config FICD_JTAGEN = OFF    //JTAG enable bit->JTAG is disabled
+#pragma config FICD_NOBTSWP = BTSWP_DISABLED    //BOOTSWP instruction disable bit->BOOTSWP instruction is disabled (dsPIC33AK512MC510)
 
 // FDEVOPT
 #pragma config FDEVOPT_ALTI2C1 = OFF    //Alternate I2C1 pins selection bit->Primary I2C1 pins are used
 #pragma config FDEVOPT_ALTI2C2 = OFF    //Alternate I2C2 pins selection bit->Primary I2C2 pins are used
+#pragma config FDEVOPT_ALTI2C3 = OFF    //Alternate I2C3 pins selection bit->Primary I2C3 pins are used (dsPIC33AK512MC510)
 #pragma config FDEVOPT_BISTDIS = OFF    //Hardware RAM test disable bit->RAM test after reset is enabled
 #pragma config FDEVOPT_SPI2PIN = OFF    //SPI2 peripheral pin selection disable bit->SPI2 pins are selected by peripheral pin selection feature
 
@@ -57,6 +59,7 @@
 #pragma config FWDT_WDTWIN = WIN25    //Watchdog Timer Window Size Select bits->WDT Window is 25% of WDT period
 #pragma config FWDT_WDTEN = SW    //Watchdog Timer Enable bit->WDT is controlled by software, use WDTCON.ON bit
 #pragma config FWDT_WDTRSTEN = ON    //Watchdog Timer Reset Enable bit->WDT event generates a reset
+#pragma config FWDT_WDTNVMSTL = ON    //WDT Stall During NVM Operation->Stall WDT During NVM Operation (dsPIC33AK512MC510)
 
 /* -----------------------------------------------------------------------------
  * Flash Protection Region 0
@@ -75,6 +78,8 @@
  */
 // FPR0CTRL
 #pragma config FPR0CTRL_RDIS = OFF    //Region protection disable bit->Protection is enabled
+#pragma config FPR0CTRL_ERAO = ON    //Error Report Address Only->ECC error reporting restricted to address only (dsPIC33AK512MC510)
+#pragma config FPR0CTRL_PSEL = BOTH    //Partition Select->Both Panels (dsPIC33AK512MC510)
 #pragma config FPR0CTRL_EX = ON    //Execute permission bit->Code execution is enabled
 #pragma config FPR0CTRL_RD = ON    //Read permission bit->Read operation is enabled
 #pragma config FPR0CTRL_WR = OFF    //Write permission bit->Write and erase operation is disabled
@@ -113,6 +118,8 @@
  */
 // FPR1CTRL
 #pragma config FPR1CTRL_RDIS = OFF    //Region protection disable bit->Protection is enabled
+#pragma config FPR1CTRL_ERAO = ON    //Error Report Address Only->ECC error reporting restricted to address only (dsPIC33AK512MC510)
+#pragma config FPR1CTRL_PSEL = BOTH    //Partition Select->Both Panels (dsPIC33AK512MC510)
 #pragma config FPR1CTRL_EX = OFF    //Execute permission bit->Code execution is disabled
 #pragma config FPR1CTRL_RD = ON    //Read permission bit->Read operation is enabled
 #pragma config FPR1CTRL_WR = OFF    //Write permission bit->Write and erase operation is disabled
@@ -127,6 +134,8 @@
 
 // FPR2CTRL
 #pragma config FPR2CTRL_RDIS = ON    //Region protection disable bit->Protection is disabled
+#pragma config FPR2CTRL_ERAO = ON    //Error Report Address Only->ECC error reporting restricted to address only (dsPIC33AK512MC510)
+#pragma config FPR2CTRL_PSEL = BOTH    //Partition Select->Both Panels (dsPIC33AK512MC510)
 #pragma config FPR2CTRL_EX = ON    //Execute permission bit->Code execution is enabled
 #pragma config FPR2CTRL_RD = ON    //Read permission bit->Read operation is enabled
 #pragma config FPR2CTRL_WR = ON    //Write permission bit->Write and erase operation is enabled
@@ -141,6 +150,8 @@
 
 // FPR3CTRL
 #pragma config FPR3CTRL_RDIS = ON    //Region protection disable bit->Protection is disabled
+#pragma config FPR3CTRL_ERAO = ON    //Error Report Address Only->ECC error reporting restricted to address only (dsPIC33AK512MC510)
+#pragma config FPR3CTRL_PSEL = BOTH    //Partition Select->Both Panels (dsPIC33AK512MC510)
 #pragma config FPR3CTRL_EX = ON    //Execute permission bit->Code execution is enabled
 #pragma config FPR3CTRL_RD = ON    //Read permission bit->Read operation is enabled
 #pragma config FPR3CTRL_WR = ON    //Write permission bit->Write and erase operation is enabled
@@ -155,6 +166,8 @@
 
 // FPR4CTRL
 #pragma config FPR4CTRL_RDIS = ON    //Region protection disable bit->Protection is disabled
+#pragma config FPR4CTRL_ERAO = ON    //Error Report Address Only->ECC error reporting restricted to address only (dsPIC33AK512MC510)
+#pragma config FPR4CTRL_PSEL = BOTH    //Partition Select->Both Panels (dsPIC33AK512MC510)
 #pragma config FPR4CTRL_EX = ON    //Execute permission bit->Code execution is enabled
 #pragma config FPR4CTRL_RD = ON    //Read permission bit->Read operation is enabled
 #pragma config FPR4CTRL_WR = ON    //Write permission bit->Write and erase operation is enabled
@@ -169,6 +182,8 @@
 
 // FPR5CTRL
 #pragma config FPR5CTRL_RDIS = ON    //Region protection disable bit->Protection is disabled
+#pragma config FPR5CTRL_ERAO = ON    //Error Report Address Only->ECC error reporting restricted to address only (dsPIC33AK512MC510)
+#pragma config FPR5CTRL_PSEL = BOTH    //Partition Select->Both Panels (dsPIC33AK512MC510)
 #pragma config FPR5CTRL_EX = ON    //Execute permission bit->Code execution is enabled
 #pragma config FPR5CTRL_RD = ON    //Read permission bit->Read operation is enabled
 #pragma config FPR5CTRL_WR = ON    //Write permission bit->Write and erase operation is enabled
@@ -183,6 +198,8 @@
 
 // FPR6CTRL
 #pragma config FPR6CTRL_RDIS = ON    //Region protection disable bit->Protection is disabled
+#pragma config FPR6CTRL_ERAO = ON    //Error Report Address Only->ECC error reporting restricted to address only (dsPIC33AK512MC510)
+#pragma config FPR6CTRL_PSEL = BOTH    //Partition Select->Both Panels (dsPIC33AK512MC510)
 #pragma config FPR6CTRL_EX = ON    //Execute permission bit->Code execution is enabled
 #pragma config FPR6CTRL_RD = ON    //Read permission bit->Read operation is enabled
 #pragma config FPR6CTRL_WR = ON    //Write permission bit->Write and erase operation is enabled
@@ -197,6 +214,8 @@
 
 // FPR7CTRL
 #pragma config FPR7CTRL_RDIS = ON    //Region protection disable bit->Protection is disabled
+#pragma config FPR7CTRL_ERAO = ON    //Error Report Address Only->ECC error reporting restricted to address only (dsPIC33AK512MC510)
+#pragma config FPR7CTRL_PSEL = BOTH    //Partition Select->Both Panels (dsPIC33AK512MC510)
 #pragma config FPR7CTRL_EX = ON    //Execute permission bit->Code execution is enabled
 #pragma config FPR7CTRL_RD = ON    //Read permission bit->Read operation is enabled
 #pragma config FPR7CTRL_WR = ON    //Write permission bit->Write and erase operation is enabled
@@ -243,3 +262,7 @@
 /**
  End of File
 */
+
+// FBOOT (dsPIC33AK512MC510)
+#pragma config FBOOT_BTMODE = SINGLE    //Device Boot Mode Configuration bits->Device is in Single Boot mode
+#pragma config FBOOT_PROG = OFF    //Boot mode configuration word programmed bit->Boot Mode Configuration Word Not Programmed

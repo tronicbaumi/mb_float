@@ -10,9 +10,9 @@
  *
  * @skipline @version   Firmware Driver Version 1.0.0
  *
- * @skipline @version   PLIB Version 1.0.2
+ * @skipline @version   PLIB Version 1.0.8
  *
- * @skipline     Device : dsPIC33AK128MC106
+ * @skipline     Device : dsPIC33AK512MPS512
 */
 
 /*disclaimer*/
@@ -41,6 +41,14 @@ extern const struct FLASH_INTERFACE flash;
  */
 enum FLASH_RETURN_STATUS FLASH_PageErase(flash_adr_t flashAddress, flash_key_t unlockKey);
 
+/**
+ * @ingroup flashdriver
+ * @brief This function erases a partition (most of the devices support only inactive panel erase).
+ * @param[in]  panel : Flash Panel ( 0 = active panel , 1 = inactive panel)
+ * @param[in]  unlockKey : Flash unlock key
+ * @return  FLASH_RETURN_STATUS: returns FLASH_NO_ERROR if operation is successful , else returns errors like FLASH_INVALID_ADDRESS, FLASH_WRITE_ERROR
+ */
+enum FLASH_RETURN_STATUS FLASH_BulkErase(enum FLASH_PANEL panel, flash_key_t unlockKey);
 
 /**
  * @ingroup flashdriver

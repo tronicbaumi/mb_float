@@ -75,7 +75,8 @@ void CMP3_Initialize(void)
     // Comparator Register settings
     DACCTRL1 = 0x3F7F0000UL; //FCLKDIV 1:1; DNLADJ 0x0; SIDL disabled; ON disabled; NEGINLADJ 127; POSINLADJ 63; RREN disabled; 
     DACCTRL2 = 0x0UL; //TMODTIME 0; SSTIME 0; 
-    DAC3CON = 0x8000UL; //HYSSEL None; HYSPOL Rising Edge; INSEL CMP3A; CMPPOL Non Inverted; FLTREN disabled; DACOEN disabled; CBE disabled; UPDTMDIS disabled; EXTUPD disabled; IRQM Interrupts are disabled; DACEN enabled; TMCB 0; 
+    DAC3CON = 0x800CUL; //DACEN enabled; UPDTRG any write to DACDAT/SLPDAT updates immediately; IRQM interrupts disabled; DACOEN disabled
+    DAC3CMP = 0x0UL;    //INPSEL CMP3A (OA3OUT, internally amplified IBUS); INNSEL DAC3; CMPPOL non inverted; no hysteresis; FLTREN, CBE disabled (dsPIC33AK512MC510 layout)
 
     //Slope Settings
     DAC3DAT = 0xFFB0004UL; //DACLOW 4; DACDAT 4091;  hardware overcurrent window +-22.0 A (set by the PI tuner export)

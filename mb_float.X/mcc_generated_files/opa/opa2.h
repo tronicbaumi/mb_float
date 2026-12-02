@@ -92,7 +92,6 @@ extern "C" {
  * @ingroup  opadriver
  * @brief    This macro defines the Custom Name for \ref OPA2_OutputMonitorEnable API
  */
-#define MCC_OPA_2_OutputMonitorEnable OPA2_OutputMonitorEnable
 /**
  * @ingroup  opadriver
  * @brief    This macro defines the Custom Name for \ref OPA2_DifferentialInputModeSet API
@@ -177,10 +176,6 @@ inline static void OPA2_HighPowerModeEnable( bool enable )
  * @param[in]  enable - false, disables output Monitor 
  * @return     none  
  */
-inline static void OPA2_OutputMonitorEnable( bool enable )
-{
-    AMP2CON1bits.OMONEN = enable;     
-}
 
 /**
  * @ingroup    opadriver

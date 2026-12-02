@@ -27,11 +27,14 @@ app.processEvents()
 ok &= win.pp.value() == 5 and abs(win.i_rated.value() - 1.16) < 1e-6 and abs(win.meas.r_phase - 2.8322) < 1e-6
 ok &= abs(win.n_rated.value() - 6000) < 1 and win.m_table.item(0, 1).text() == f"{2 * 2.8322:.4f}"
 win.meas.inertia = 7.7e-6                                                            # e.g. re-measured
-out = os.path.join(tempfile.mkdtemp(), "hurst_measured.xml")
-win.do_save_motor_xml(out, "Hurst075 measured")
+win.do_apply_measurement(); app.processEvents()                                     # results -> controller / estimator tabs
+# the motor file of a generated project: built from the firmware values of the export table
+macros, _table = win._export_macros()
+out = os.path.join(tempfile.mkdtemp(), win.EXPORT_MOTOR_XML)
+mx.save_motor_xml(out, win.motor_xml_for_export(macros, "Hurst075 measured"))
 back = mx.load_motor_xml(out)
-ok &= back.handle == "Hurst075 measured" and abs(back.j - 7.7e-6) < 1e-15 and abs(back.rs - 2.8322) < 1e-9
-ok &= back.mfr_company == "Nidec Hurst" and abs(back.flux_e - 0.0417238369547375914 / 5) < 1e-9 and back.pole_pairs == 5
+ok &= back.handle == "Hurst075 measured" and abs(back.j - 7.7e-6) < 1e-15 and abs(back.rs - 2.8322) < 1e-3
+ok &= back.mfr_company == "Nidec Hurst" and abs(back.flux_e - 0.0417238369547375914 / 5) < 1e-5 and back.pole_pairs == 5
 print("GUI load / save:", "OK" if ok else "problem")
 win.close()
 print("MOTOR XML TEST:", "PASS" if ok else "FAIL"); sys.exit(0 if ok else 1)

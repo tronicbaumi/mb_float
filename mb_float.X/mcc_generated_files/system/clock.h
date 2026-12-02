@@ -121,7 +121,7 @@ inline static uint32_t CLOCK_GeneratorFrequencyGet(enum CLOCK_GENERATOR generato
                 genFrequency = 200000000U;
                 break;
         case CLOCK_GENERATOR_6:
-                genFrequency = 320000000U;
+                genFrequency = 100000000U;
                 break;
         case CLOCK_GENERATOR_7:
                 genFrequency = 500000000U;

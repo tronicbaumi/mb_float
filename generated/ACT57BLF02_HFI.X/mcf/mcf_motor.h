@@ -14,6 +14,43 @@
 #include "mcf_types.h"
 #include "mcf_motor_cfg.h"
 #include "mcf_hw.h"
+#include "mcf_app_config.h"
+
+#if MCF_HFI_BUILD
+/* initial position detection + high-frequency injection of one motor (visible and tunable over X2Cscope) */
+typedef struct
+{
+    /* ---- parameters (start values from the configuration; writable while the motor is stopped) ---- */
+    uint16_t enable;          /* 1 = start with pulses + HFI (0: I-f startup)                    */
+    uint16_t injMode;         /* 0 = square wave at half the PWM frequency, 1 = sine             */
+    float    vh;              /* injected voltage amplitude [V]                                  */
+    float    fh;              /* sine frequency [Hz]                                             */
+    float    pllBw;           /* PLL natural frequency [rad/s]                                   */
+    /* ---- monitor ---- */
+    uint16_t state;           /* MCF_HFI_STATE                                                   */
+    uint16_t error;           /* MCF_HFI_ERR_*                                                   */
+    uint16_t active;          /* 1 while HFI controls the start                                  */
+    uint16_t fallbacks;       /* number of starts that fell back to the I-f startup              */
+    uint16_t returns;         /* number of times HFI took over again from the estimator when slowing down */
+    uint16_t pulseOn;
+    float    theta, omega, rpm;        /* HFI observer: angle [rad el], speed [rad/s el], speed [rpm mech] */
+    float    err, errF, iqHf;          /* PLL input [rad], its magnitude filtered, q-axis HF current        */
+    float    vInj, pulseVnow;          /* injected voltage / pulse voltage now [V]                          */
+    float    thetaDet, aniso, anisoExp, polMetric;      /* initial position result                        */
+    float    scanA[MCF_HFI_NDIR];      /* current rise along the 12 scan directions [A]                  */
+    float    polA[2];                  /* summed current rise along +d / -d [A]                          */
+    struct
+    {
+        float delta, wh, kHp, kLp, kInv, kp, ki, accelEl;
+        uint16_t k, c, hoCount, fault, hold;
+        uint32_t retCount;        /* ISRs the estimator speed has been below the return speed */
+        int16_t  sq;
+        MCF_AB   i0, i1;
+        MCF_SINCOS scOld;
+        float    peak, zr, zi, sumA, ph, iqLp, iqLp2, idLp, idLp2, num, den;
+    } x;
+} MCF_HFI_DATA;
+#endif
 
 typedef struct
 {
@@ -119,6 +156,11 @@ typedef struct
 
     /* ---------------- cogging compensation ---------------------------- */
     volatile MCF_COG cog;
+
+#if MCF_HFI_BUILD
+    /* ---------------- initial position detection + high-frequency injection - */
+    MCF_HFI_DATA hfi;
+#endif
 
     /* ---------------- internal ------------------------------------------ */
     struct

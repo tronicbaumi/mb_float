@@ -1,0 +1,146 @@
+# motorBench(R) custom board file (schema: motorBench 2.55 "Custom board configuration file definition")
+# MCLV-48V-300W inverter board (EV18H47A, DS50003297) with the dsPIC33AK128MC106 Motor Control DIM (EV68M17A, DS70005527)
+#
+# Used by the PI tuner GUI (Hardware tab) for mb_float.X, bootloader.X and the generated projects.  Values applied to the
+# firmware: current / voltage full scale, current polarity, dead time.  The GUI limits use the DC-link range, the current
+# ratings and the full scale.  Time constants and the sampling time are taken over for motorBench only (mb_float does not
+# use them).
+identification:
+  id: mclv-48v-300w-dspic33ak128mc106
+  displayName: "MCLV-48V-300W + dsPIC33AK128MC106 DIM"
+  description: "Motor Control Low-Voltage 48V-300W Inverter Board (EV18H47A) with the dsPIC33AK128MC106 Motor Control DIM (EV68M17A)"
+characteristics:
+  device: dsPIC33AK128MC106
+  voltage:
+    phase:
+      timeConstant: 4.7e-6          # estimate (not used by mb_float)
+      fullscale: 75.9               # V   33k + 33k over 3k: 3.3 V x 23
+    dcLink:
+      timeConstant: 4.7e-6          # estimate (not used by mb_float)
+      fullscale: 75.9               # V   R66 33k + R72 33k over R79 3k: 3.3 V x 23
+      minimum: 12.0                 # V   Table B-1
+      maximum: 48.0                 # V   Table B-1 (absolute maximum 55 V)
+      default: 24.0
+  current:
+    phase:
+      fullscale: 22.0441            # A   +-1.65 V around the 1.65 V bias: 3 mohm shunt x gain 4.99k / (100R + 100R) = 24.95 (Table C-3)
+      maximum:
+        continuous: 15.0            # A rms per phase without heat sink at +25 C (Table B-1, note 1)
+        peak: 22.0                  # A   limited by the current sensing
+      timeConstant: 200.0e-9        # s   differential-mode filter of the op-amp stage (796 kHz, DIM information sheet)
+    dcLink:
+      fullscale: 22.0441
+      timeConstant: 200.0e-9
+  pwm:
+    frequency:
+      minimum: 20000                # mb_float runs its current loop at 20 kHz (fixed in the firmware)
+      maximum: 20000
+      default: 20000
+    deadTime:
+      minimum: 250.0e-9
+      maximum: 2.0e-6
+      default: 590.0e-9             # HAL_PARAM_DEADTIME_COUNTS 118 x 5 ns
+    dutyCycle:
+      minimum: 0.0258               # HAL_PARAM_MIN_DUTY_COUNTS 129 / 5000
+      maximum: 0.9332               # HAL_PARAM_MAX_DUTY_COUNTS 4666 / 5000
+peripherals:
+  oscillator:
+    clockSource: "external clock 8 MHz (DIM MEMS oscillator on CLKI/RC1)"
+  adc:
+    current:
+      a:
+        channel: AD1AN0             # OA1OUT/RA2 (internal op-amp 1)
+        inverted: true
+        signed: false
+      b:
+        channel: AD2AN1             # OA2OUT/RB0 (internal op-amp 2)
+        inverted: true
+        signed: false
+      c:
+        channel: AD2AN9             # M1_IC_EXT/RA8 (MCLV amplifier U11A)
+        inverted: true
+        signed: false
+      dcLink:
+        channel: AD1AN3             # OA3OUT/RA5 (internal op-amp 3)
+        inverted: true
+        signed: false
+    voltage:
+      dcLink:
+        channel: AD1AN6             # M1_VBUS/RA7
+        signed: false
+      a:
+        channel: AD2AN10            # M1_VA/RB9
+        signed: false
+      b:
+        channel: AD1AN11            # M1_VB/RB8
+        signed: false
+      c:
+        channel: AD2AN7             # M1_VC/RA10
+        signed: false
+    other:
+      bridgeTemperature:
+        channel: AD1AN9             # M1_TEMP_FET/RA9
+        signed: false
+        offset: 0.5                 # MCP9700A-type sensor, as in the motorBench LVMC example (not used by mb_float)
+        gain: 0.50354
+      potentiometer:
+        channel: AD1AN10            # M1_POT1/RA11
+        signed: false
+    samplingTime:
+      default: 25.0e-9
+      minimum: 25.0e-9
+      maximum: 25.0e-9
+  pwm:
+    polarity:
+      upper: active-high
+      lower: active-high
+    generators:
+      a: 1                          # PWM1H/L RD2/RD3
+      b: 2                          # PWM2H/L RD0/RD1
+      c: 3                          # PWM3H/L RC3/RC4
+    fault:
+      polarity: active-high
+      source: "CMP3 (comparator 3 window on OA3OUT, latched)"
+  opamp:
+    enabled:
+      - 1
+      - 2
+      - 3
+  comparator:
+    source: CMP3A
+    inverted: false
+    threshold: 0.999                # DACDAT 4091 / 4095: +-22 A window (set by the export from the overcurrent trip)
+  gpio:
+    MCAF_LED1:
+      pin: RD5
+      direction: output
+      polarity: active-high
+    MCAF_LED2:
+      pin: RC9
+      direction: output
+      polarity: active-high
+    MCAF_BUTTON1:
+      pin: RD9
+      direction: input
+      polarity: active-low
+    MCAF_BUTTON2:
+      pin: RD10
+      direction: input
+      polarity: active-low
+    MCAF_TESTPOINT1:
+      pin: RA1
+      direction: output
+      polarity: active-high
+  qei:
+    instance: 1
+    pins:
+      A: RC6
+      B: RC7
+      Z: RC8
+  uart:
+    instance: 1
+    pins:
+      RX: RC11
+      TX: RC10
+  debugger:
+    channel: 1                      # PGEC1/PGED1 RB4/RB3

@@ -125,11 +125,7 @@ void ERROR_HANDLER _BusErrorTrap(void)
       TRAPS_halt_on_error(TRAPS_CPU_BUS_ERR);
     }
 
-    if(INTCON3bits.ICDBET == 1)
-    {
-      INTCON3bits.ICDBET = 0;  //Clear the trap flag
-      TRAPS_halt_on_error(TRAPS_ICD_BUS_ERR);
-    }
+    /* dsPIC33AK512MC510: no ICD bus error trap flag (INTCON3.ICDBET) */
 
     if(INTCON3bits.XRAMBET == 1)
     {

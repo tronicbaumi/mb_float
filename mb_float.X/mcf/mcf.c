@@ -858,12 +858,21 @@ static float    hallSwept;
 static uint16_t hallRingCode[6];  static float hallRingAng[6];  static uint16_t hallNF;
 static float    hallBAng[8];  static bool hallBSeen[8];
 
+/* Hall input port and default bits; the device pin header (mcc_generated_files/system/pins.h) may name others
+ * (dsPIC33AK512MC510 DIM: Hall connector J5 on RD4/RD5/RD6).  Default: PORT C, RC6/RC7/RC8 (QEI lines J7). */
+#ifndef MCF_HALL_PORT
+#define MCF_HALL_PORT   PORTC
+#define MCF_HALL_PIN_A  6u
+#define MCF_HALL_PIN_B  7u
+#define MCF_HALL_PIN_C  8u
+#endif
+
 static void HallInit(void)
 {
     volatile MCF_HALL *h = &mcf.hall;
     h->magic      = MCF_HALL_MAGIC;
     h->calibrate  = 1u;
-    h->pinA = 6u;  h->pinB = 7u;  h->pinC = 8u;
+    h->pinA = MCF_HALL_PIN_A;  h->pinB = MCF_HALL_PIN_B;  h->pinC = MCF_HALL_PIN_C;
     h->iSlew      = 2000.0f;
     h->maxRpm     = 1000.0f;
     h->calCurrent = 3.0f;
@@ -874,7 +883,7 @@ static void HallInit(void)
 static uint16_t HallRead(void)
 {
     volatile MCF_HALL *h = &mcf.hall;
-    const uint32_t p = PORTC;
+    const uint32_t p = MCF_HALL_PORT;
     h->portc = (uint16_t)(p & 0xFFFFu);
     uint16_t code = (uint16_t)(((p >> (h->pinA & 31u)) & 1u) | (((p >> (h->pinB & 31u)) & 1u) << 1) | (((p >> (h->pinC & 31u)) & 1u) << 2));
     code ^= (uint16_t)(h->invert & 7u);

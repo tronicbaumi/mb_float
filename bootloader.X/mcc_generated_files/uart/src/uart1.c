@@ -145,9 +145,9 @@ static void (*UART1_ParityErrorHandler)(void);
 
 void UART1_Initialize(void)
 {
-    IEC2bits.U1TXIE = 0;
-    IEC2bits.U1RXIE = 0;
-    IEC2bits.U1EVTIE = 0;
+    _U1TXIE = 0;
+    _U1RXIE = 0;
+    _U1EVTIE = 0;
 
     // MODE Asynchronous 8-bit UART; RXEN ; TXEN ; ABDEN ; BRGS ; SENDB ; BRKOVR ; RXBIMD ; WUE ; SIDL ; ON disabled; FLO ; TXPOL ; C0EN ; STP 1 Stop bit sent, 1 checked at RX; RXPOL ; RUNOVF ; HALFDPLX ; CLKSEL Standard Speed Peripheral Clock; CLKMOD enabled; ACTIVE ; SLPEN ; 
     U1CON = 0x8000000UL;
@@ -181,11 +181,11 @@ void UART1_Initialize(void)
     // UART Auto-Baud Overflow interrupt
     U1STATbits.ABDOVIE = 1;  
     // UART Receive Interrupt
-    IEC2bits.U1RXIE = 1;
+    _U1RXIE = 1;
     // UART Event interrupt
-    IEC2bits.U1EVTIE = 1;
+    _U1EVTIE = 1;
     // UART Error interrupt
-    IEC2bits.U1EIE    = 1;
+    _U1EIE    = 1;
     
     //Make sure to set LAT bit corresponding to TxPin as high before UART initialization
     U1CONbits.ON = 1;   // enabling UART ON bit
@@ -196,20 +196,20 @@ void UART1_Initialize(void)
 void UART1_Deinitialize(void)
 {
     // UART Transmit interrupt
-    IFS2bits.U1TXIF = 0;
-    IEC2bits.U1TXIE = 0;
+    _U1TXIF = 0;
+    _U1TXIE = 0;
     
     // UART Receive Interrupt
-    IFS2bits.U1RXIF = 0;
-    IEC2bits.U1RXIE = 0;
+    _U1RXIF = 0;
+    _U1RXIE = 0;
     
     // UART Event interrupt
-    IFS2bits.U1EVTIF = 0;
-    IEC2bits.U1EVTIE = 0;
+    _U1EVTIF = 0;
+    _U1EVTIE = 0;
     
     // UART Error interrupt
-    IFS2bits.U1EIF = 0;
-    IEC2bits.U1EIE    = 0;
+    _U1EIF = 0;
+    _U1EIE    = 0;
     
     U1CON = 0x0UL;
     U1STAT = 0x2E0080UL;
@@ -249,7 +249,7 @@ void UART1_Write(uint8_t byte)
         txTail = txQueue;
     }
 
-    IEC2bits.U1TXIE = 1;
+    _U1TXIE = 1;
     softwareBufferEmpty = false;
 }
 
@@ -466,7 +466,7 @@ void __attribute__ ( ( interrupt, no_auto_psv ) ) _U1TXInterrupt(void)
             {
                 (*UART1_TxCompleteHandler)();
             }
-                                                IEC2bits.U1TXIE = 0;
+                                                _U1TXIE = 0;
         softwareBufferEmpty = true;
     }
     else
@@ -496,7 +496,7 @@ void __attribute__ ( ( interrupt, no_auto_psv ) ) _U1RXInterrupt(void)
     size_t rxQueueSize;
     uint8_t *rxTailPtr = NULL;
     
-    IFS2bits.U1RXIF = 0;
+    _U1RXIF = 0;
     
     while(!(U1STATbits.RXBE == 1))
     {
@@ -577,12 +577,12 @@ void __attribute__ ( ( interrupt, no_auto_psv ) ) _U1EInterrupt(void)
         }
     }
         
-    IFS2bits.U1EIF = 0;
+    _U1EIF = 0;
 }
 
 /* ISR for UART Event Interrupt */
 void __attribute__ ( ( interrupt, no_auto_psv ) ) _U1EVTInterrupt(void)
 {
     U1UIRbits.ABDIF = false;
-    IFS2bits.U1EVTIF = false;
+    _U1EVTIF = false;
 }
