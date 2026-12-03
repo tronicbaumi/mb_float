@@ -5,7 +5,7 @@ usage: python make_adc512.py <mcc_generated_files/adc directory>
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "pi_tuner"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "MC_tuner"))
 import mchp_license                                     # noqa: E402  standard Microchip disclaimer
 
 # (enum name, ADC, channel, PINSEL (ADnANx), SAMC, signal)   -- pins: dsPIC33AK512MC510 DIM (EV67N21A) on MCLV-48V-300W

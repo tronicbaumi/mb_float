@@ -101,7 +101,7 @@ enum
 
 #define MCF_EST_PAR_MAGIC 0xE57Au
 
-/* Sensorless estimator parameters, adjustable at run time over X2Cscope (see pi_tuner).
+/* Sensorless estimator parameters, adjustable at run time over X2Cscope (see MC_tuner).
  * Initialised from mcf_config.h; located at the end of MCF_DATA so that the addresses of all
  * other members do not change when this struct is added. */
 typedef struct
@@ -134,7 +134,7 @@ typedef struct
 #define MCF_MOT_PAR_MAGIC 0x307Au
 
 /* Motor-dependent run-time parameters (pole pairs, speed range, I-f startup, estimator thresholds).
- * Initialised from mcf_config.h; the PI tuner writes them for the motor under test so that one firmware
+ * Initialised from mcf_config.h; the MC tuner writes them for the motor under test so that one firmware
  * can measure and run motors with very different parameters without a rebuild.  Electrical speeds are
  * [rad/s el], mechanical speeds [rpm]. */
 typedef struct

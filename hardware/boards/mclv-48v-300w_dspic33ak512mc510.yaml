@@ -1,7 +1,7 @@
 # motorBench(R) custom board file (schema: motorBench 2.55 "Custom board configuration file definition")
 # MCLV-48V-300W inverter board (EV18H47A, DS50003297) with the dsPIC33AK512MC510 Motor Control DIM (EV67N21A, DS70005553)
 #
-# Used by the PI tuner GUI (Hardware tab) for mb_float.X, bootloader.X and the generated projects.  Values applied to the
+# Used by the MC tuner GUI (Hardware tab) for mb_float.X, bootloader.X and the generated projects.  Values applied to the
 # firmware: current / voltage full scale, current polarity, dead time.  The GUI limits use the DC-link range, the current
 # ratings and the full scale.  Time constants and the sampling time are taken over for motorBench only (mb_float does not
 # use them).

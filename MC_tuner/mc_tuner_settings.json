@@ -63,9 +63,39 @@
  "x2c": {
   "watch": [
    {
-    "name": "mcf.motor.ctl.piD.ki[0]",
+    "name": "mcf.motor.est.omegaMr[0]",
     "sfr": false,
-    "live": false,
+    "live": true,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
+   },
+   {
+    "name": "mcf.motor.est.esdq.d[0]",
+    "sfr": false,
+    "live": true,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
+   },
+   {
+    "name": "mcf.motor.est.esdq.q[0]",
+    "sfr": false,
+    "live": true,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
+   },
+   {
+    "name": "mcf.motor.meas.pElec[0]",
+    "sfr": false,
+    "live": true,
     "scale": 1.0,
     "offset": 0.0,
     "unit": "",
@@ -75,7 +105,7 @@
   ],
   "scope": [
    {
-    "name": "mcf.motor.meas.ia[0]",
+    "name": "mcf.motor.est.omegaMr[0]",
     "sfr": false,
     "on": false,
     "gain": 1.0,
@@ -87,39 +117,15 @@
     ]
    },
    {
-    "name": "mcf.motor.ctl.omegaEst[0]",
+    "name": "mcf.motor.meas.pElec[0]",
     "sfr": false,
-    "on": false,
+    "on": true,
     "gain": 1.0,
     "offset": 0.0,
     "color": [
      255,
      120,
      70
-    ]
-   },
-   {
-    "name": "mcf.motor.meas.idq.d[0]",
-    "sfr": false,
-    "on": true,
-    "gain": 1.0,
-    "offset": 0.0,
-    "color": [
-     120,
-     220,
-     120
-    ]
-   },
-   {
-    "name": "mcf.motor.meas.idq.q[0]",
-    "sfr": false,
-    "on": true,
-    "gain": 1.0,
-    "offset": 0.0,
-    "color": [
-     240,
-     200,
-     80
     ]
    }
   ],

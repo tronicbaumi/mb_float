@@ -1,8 +1,8 @@
 # hardware/ - board files and device builds
 
-The firmware projects (`mb_float.X`, `bootloader.X` and the projects the PI tuner generates) are built for one board
+The firmware projects (`mb_float.X`, `bootloader.X` and the projects the MC tuner generates) are built for one board
 and one device at a time. This folder has everything needed to switch between them. In the GUI the switch is the
-**Hardware** tab, next to the motor data. On the command line it is `python pi_tuner/hardware.py`.
+**Hardware** tab, next to the motor data. On the command line it is `python MC_tuner/hardware.py`.
 
 | board file (`boards/`) | board | DIM | status |
 |---|---|---|---|
@@ -49,7 +49,7 @@ themselves, with the same paths as in the project. Applying a board does the fol
 
    The copied device files keep their old time stamps, so an incremental build would not recompile the shared sources. Objects compiled against the other device's header (interrupt-flag bit positions) would then be linked. That made the first dsPIC33AK512MC510 boot loader build (then still with MPLAB X's make) silent on the UART. The export does the same when it overwrites a project.
 
-Switching back restores every file (`pi_tuner/test_hardware.py --build`). The generated projects copy the device
+Switching back restores every file (`MC_tuner/test_hardware.py --build`). The generated projects copy the device
 files from mb_float.X, so they always follow the hardware of the self-commissioning project. The export tab refuses
 to generate a project while mb_float.X is built for a different board from the selected one.
 
@@ -58,7 +58,7 @@ Both devices use the same memory map:
 - boot loader: 0x800000-0x805FFF
 - application (MDFU executable region): 0x806000-0x81FFFF
 
-Because the map is the same, the boot loader protocol, the MDFU image, its CRC range and `pi_tuner/boot_*.py` are
+Because the map is the same, the boot loader protocol, the MDFU image, its CRC range and `MC_tuner/boot_*.py` are
 identical on both devices. The dsPIC33AK512MC510 has 512 KB of flash, of which the application uses at most
 104 KB (38 KB today).
 

@@ -43,7 +43,7 @@ The boot loader is programmed once with a programmer, together with an applicati
 
 * GUI: tab **Boot loader** -> *Build boot loader*, select the application, *Program boot loader + application* (MPLAB X IPE `ipecmd`, PKoB4;
   the chip is erased), or
-* `python pi_tuner/boot_update.py program mb_float.X/out/mb_float/mb_float.hex`
+* `python MC_tuner/boot_update.py program mb_float.X/out/mb_float/mb_float.hex`
 
 **Never program an application hex alone with a programmer**: it contains the application's reset vector for 0x800000 and would replace the
 boot loader's. The tools build the unified hex (boot loader + application image) for you.
@@ -57,11 +57,11 @@ and `pymdfu` use.
 
 ## Update
 
-1. Build the application in production mode (VS Code: production build; or `python pi_tuner/mplab_project.py <project.X>`): the post
-   build step `mdfu/postBuild.bat` (hexmate, CRC-32Q; in the headless build `pi_tuner/boot_image.py`) writes `out/<name>/<name>.bin`.
-   The GUI can also use the `.hex` (`pi_tuner/boot_image.py` computes the same image byte for byte).
+1. Build the application in production mode (VS Code: production build; or `python MC_tuner/mplab_project.py <project.X>`): the post
+   build step `mdfu/postBuild.bat` (hexmate, CRC-32Q; in the headless build `MC_tuner/boot_image.py`) writes `out/<name>/<name>.bin`.
+   The GUI can also use the `.hex` (`MC_tuner/boot_image.py` computes the same image byte for byte).
 2. GUI tab **Boot loader** -> *Update firmware*, or
-   `python pi_tuner/boot_update.py update <app.hex|.bin> --port COM3 --elf <app.elf>`, or
+   `python MC_tuner/boot_update.py update <app.hex|.bin> --port COM3 --elf <app.elf>`, or
    `pymdfu update --tool serial --image <app>.bin --port COM3 --baudrate 460800` (after the board is in the boot loader).
 
 The update takes about 4 s. After the transfer the boot loader checks the header and code CRC and starts the application. An application
@@ -71,11 +71,11 @@ A motor that runs ignores the request (`mcf.sys.bootRequest` is cleared again).
 ## Build
 
 MPLAB VS Code project `.vscode/bootloader.mplab.json` (XC-DSC v4.00, dsPIC33AK-MC_DFP 1.6.272): open the folder `bootloader.X` in
-VS Code, or `python pi_tuner/mplab_project.py bootloader.X` (headless production build, also the *Build boot loader* button).
+VS Code, or `python MC_tuner/mplab_project.py bootloader.X` (headless production build, also the *Build boot loader* button).
 The result is `out/bootloader/bootloader.hex` (about 11 kB of the 24 kB region).
 
 ## Changing the memory map
 
 The executable region (origin 0x806000, length 0x1A000) is defined in `mdfu/mdfu_config.h` (boot loader and application),
 the linker scripts (`p33AK128MC106.gld`, boot loader and application), `--ivt=` of the application, the hexmate arguments of
-`mb_float.X/mdfu/postBuild.*` and `pi_tuner/boot_image.py` (`EXEC_*`) - all of them have to agree.
+`mb_float.X/mdfu/postBuild.*` and `MC_tuner/boot_image.py` (`EXEC_*`) - all of them have to agree.

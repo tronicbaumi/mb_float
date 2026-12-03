@@ -5,7 +5,7 @@ rem   1. fills the executable region 0x806000-0x81FFFF with 0x00 and writes the 
 rem      space 0x806080-0x81FFFF into the header (0x806018)
 rem   2. writes the CRC-32Q of the header 0x806004-0x80607F to 0x806000
 rem   3. shifts the region to address 0 and converts it to a binary (the file the MDFU host transfers)
-rem The same image is built by pi_tuner/boot_image.py (used by the GUI and by pi_tuner/mplab_project.py), see bootloader.X/README.md.
+rem The same image is built by MC_tuner/boot_image.py (used by the GUI and by MC_tuner/mplab_project.py), see bootloader.X/README.md.
 rem MPLAB VS Code passes the image of the configuration (out\<name>\<name>.elf): the step works on the hex next to it.
 setlocal
 set compilerDir=%~1

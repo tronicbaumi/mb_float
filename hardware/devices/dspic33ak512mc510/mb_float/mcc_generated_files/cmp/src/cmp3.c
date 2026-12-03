@@ -79,7 +79,7 @@ void CMP3_Initialize(void)
     DAC3CMP = 0x0UL;    //INPSEL CMP3A (OA3OUT, internally amplified IBUS); INNSEL DAC3; CMPPOL non inverted; no hysteresis; FLTREN, CBE disabled (dsPIC33AK512MC510 layout)
 
     //Slope Settings
-    DAC3DAT = 0xFFB0004UL; //DACLOW 4; DACDAT 4091;  hardware overcurrent window +-22.0 A (set by the PI tuner export)
+    DAC3DAT = 0xFFB0004UL; //DACLOW 4; DACDAT 4091;  hardware overcurrent window +-22.0 A (set by the MC tuner export)
     DAC3SLPCON = 0x0UL; //SLPSTRT None; SLPSTOPB None; SLPSTOPA None; HCFSEL None; FFSEN disabled; PSE Negative; TWME disabled; HME disabled; SLOPEN disabled; 
     DAC3SLPDAT = 0x0UL; //DAC3SLPDAT 0; 
     

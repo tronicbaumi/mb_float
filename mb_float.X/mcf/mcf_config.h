@@ -37,7 +37,7 @@
  * name says "Mech"/"Rpm".
  *
  * Target : MCLV-48V-300W inverter board with a dsPIC33AK128MC106 or dsPIC33AK512MC510 DIM (24 V supply);
- *          the board values (MCF_BOARD_*) are written from the hardware file selected in the PI tuner
+ *          the board values (MCF_BOARD_*) are written from the hardware file selected in the MC tuner
  *          (Hardware tab, hardware/boards/<board>.yaml, motorBench custom board format)
  * Motor  : ACT57BLF02 (motors/low-voltage/zsmt/act57blf02.xml)
  *
@@ -46,7 +46,7 @@
  *
  * The motor-dependent values (pole pairs, speed range, I-f startup, estimator
  * thresholds and model, gains) are only start-up defaults: they are copied into
- * run-time variables (mcf.mot, mcf.estPar, mcf.ctl.pi*) that the PI tuner
+ * run-time variables (mcf.mot, mcf.estPar, mcf.ctl.pi*) that the MC tuner
  * overwrites for the motor under test, so one build can measure and run very
  * different motors.  "Update firmware source..." in the tuner writes a measured
  * setup back into the macros below.
@@ -89,7 +89,7 @@
 /*  DC bus: R66 33k + R72 33k over R79 3k  -> divider 69k/3k = 23      */
 /*       -> 3.3 V = 75.9 V                                             */
 /* ------------------------------------------------------------------ */
-/* Board: written by the PI tuner from the selected hardware file (pi_tuner/hardware.py) - keep plain numbers   */
+/* Board: written by the MC tuner from the selected hardware file (MC_tuner/hardware.py) - keep plain numbers   */
 #define MCF_BOARD_I_FULLSCALE   22.0441f       /* A  phase current at +-full scale (characteristics.current.phase.fullscale) */
 #define MCF_BOARD_V_FULLSCALE   75.9f          /* V  DC-link voltage at ADC full scale (characteristics.voltage.dcLink.fullscale) */
 #define MCF_BOARD_I_SIGN        -1.0f          /* -1: current channels inverted (peripherals.adc.current.a.inverted) */
@@ -147,7 +147,7 @@
 /* ------------------------------------------------------------------ */
 /* Controller gains (motorBench KIP/KII/KWP/KWI _ENG)                  */
 /* ------------------------------------------------------------------ */
-/* The values of the following macros are rewritten by the PI tuner GUI (pi_tuner/fw_source.py); keep them plain numbers. */
+/* The values of the following macros are rewritten by the MC tuner GUI (MC_tuner/fw_source.py); keep them plain numbers. */
 #define MCF_KP_ID               0.2534880872f  /* V/A            d-axis current PI */
 #define MCF_KI_ID               633.7202179f   /* V/A/s          d-axis current PI */
 #define MCF_KP_IQ               0.2534880872f  /* V/A            q-axis current PI */
@@ -189,7 +189,7 @@
 /* ------------------------------------------------------------------ */
 /* A torque-current feedforward  iq_ff = sum_h  a_h*cos(h*theta) + b_h*sin(h*theta)  (h = 1 ... 12, theta = electrical
  * angle) cancels the speed-synchronous torque ripple (cogging, current-offset ripple).  The table is identified by the
- * PI tuner (motor identification, step "Cogging") and can be pasted here:  {a1, b1, a2, b2, ... a12, b12} [A].
+ * MC tuner (motor identification, step "Cogging") and can be pasted here:  {a1, b1, a2, b2, ... a12, b12} [A].
  * Cogging is a low-speed effect: the compensation fades out between MCF_COG_RPM_FULL and MCF_COG_RPM_ZERO. */
 #define MCF_COG_GAIN            1.0f           /* 0 = off, 1 = full compensation                       */
 #define MCF_COG_RPM_MIN         120.0f         /* mech  no compensation below this speed (estimator)    */
@@ -200,7 +200,7 @@
 /* ------------------------------------------------------------------ */
 /* Initial position detection + high-frequency injection (HFI) start  */
 /* ------------------------------------------------------------------ */
-/* Used by the generated production firmware only (the PI tuner writes these values from its HFI tab).  With
+/* Used by the generated production firmware only (the MC tuner writes these values from its HFI tab).  With
  * MCF_HFI_ENABLE = 1 the motor starts from standstill with 12 + 16 voltage pulses (rotor axis and magnet polarity) and a
  * high-frequency voltage injection in the estimated d axis (square wave at half the PWM frequency, or a sine) up to
  * MCF_HFI_HANDOVER_RPM, where the back-EMF estimator takes over.  It needs a salient motor (|Ld - Lq| >= 10 %).
@@ -230,7 +230,7 @@
 /* ------------------------------------------------------------------ */
 /* Hall sensors (rotor position from the three Hall lines)             */
 /* ------------------------------------------------------------------ */
-/* Used by the generated production firmware only (the PI tuner writes these values from its Hall tab: sector table of
+/* Used by the generated production firmware only (the MC tuner writes these values from its Hall tab: sector table of
  * the calibration, Hall input bits, inversion mask, offset).  With MCF_HALL_ENABLE = 1 the motor runs in closed loop on
  * the Hall angle from standstill (no I-f startup): sector centre at standstill, sector boundary at each transition,
  * interpolated with the measured speed in between (MCF_HALL_INTERP = 1).  The harness firmware (mb_float.X) has its own
@@ -258,7 +258,7 @@
 /* ------------------------------------------------------------------ */
 /* Quadrature encoder (QEI)                                            */
 /* ------------------------------------------------------------------ */
-/* Used by the generated production firmware only (the PI tuner writes these values from its encoder tab: lines,
+/* Used by the generated production firmware only (the MC tuner writes these values from its encoder tab: lines,
  * counting direction of the calibration, A/B swap, offset, speed measurement).  With MCF_QEI_ENABLE = 1 the motor runs in
  * closed loop on the encoder angle from standstill (no I-f startup).  The first start after power-up finds the electrical
  * zero with MCF_QEI_ALIGN_I at 90 deg el and then 0 deg el (MCF_QEI_ALIGN_TIME each); the movement of the second step
@@ -277,7 +277,7 @@
 /* Dead-time / semiconductor voltage-drop compensation                 */
 /* ------------------------------------------------------------------ */
 /* Per phase the inverter loses  Vdt * clip(i_phase / knee, -1, 1)  (sign of the phase current; linear below the knee
- * because the PWM current ripple crosses zero).  This is the model the PI tuner fits in the DC resistance ramp
+ * because the PWM current ripple crosses zero).  This is the model the MC tuner fits in the DC resistance ramp
  * (dead_v, dead_knee).  The compensation adds the same term to the phase voltage command.  0 V = off (the value must be
  * measured first; the tuner's DC ramp / R-L tests need it off). */
 #define MCF_DTC_VOLT            0.0f           /* V  dead-time voltage drop per phase, 0 = compensation off */
