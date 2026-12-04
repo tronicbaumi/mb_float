@@ -56,10 +56,11 @@
   "filt": 0.4,
   "ical": 3.0
  },
- "boot_image": "C:\\_data\\github\\mb_float\\mb_float.X\\out\\mb_float\\mb_float.bin",
+ "boot_image": "",
  "boot_baud": 460800,
  "hw_board": "C:\\_data\\github\\mb_float\\hardware\\boards\\mclv-48v-300w_dspic33ak512mc510.yaml",
  "hw_custom": [],
+ "be_dir": "",
  "x2c": {
   "watch": [
    {

@@ -35,7 +35,8 @@ The tuned values are written to the controller RAM and can be transferred into t
    (+ [HFI tab (standstill)](#9b-hfi-tab-standstill))
 10. [Keeping the results: firmware source and build](#10-keeping-the-results-firmware-source-and-build)
     (+ [Boot loader tab: firmware update](#10b-boot-loader-tab-firmware-update),
-    [pyX2Cscope tab: watch and scope](#10c-pyx2cscope-tab-watch-and-scope))
+    [pyX2Cscope tab: watch and scope](#10c-pyx2cscope-tab-watch-and-scope),
+    [Board editor tab: custom board files](#10d-board-editor-tab-custom-board-files))
 11. [Safety](#11-safety)
 12. [Troubleshooting](#12-troubleshooting)
 12b. [Command line (CLI)](#12b-command-line-cli) - every GUI function as an action, scriptable
@@ -159,7 +160,7 @@ Settings (motor data, targets, port, ELF) are saved to `mc_tuner_settings.json` 
 | Element | Purpose |
 |---|---|
 | Top strip | Connection, motor data |
-| Tabs | **Turnkey (one click)**; **Identification and Tuning** with the sub-tabs *Motor identification*, *Current loop (Id / Iq)*, *Speed loop*; **Rotor position** with *Selection* (estimator / HFI / Hall sensors / encoder for the generated firmware), *Sensorless estimator*, *HFI (standstill)* (only usable when Ld and Lq differ by at least 10 %), *Hall sensors*, *Encoder (QEI)*; **Parameters / firmware export**; **Boot loader**; **pyX2Cscope** |
+| Tabs | **Turnkey (one click)**; **Identification and Tuning** with the sub-tabs *Motor identification*, *Current loop (Id / Iq)*, *Speed loop*; **Rotor position** with *Selection* (estimator / HFI / Hall sensors / encoder for the generated firmware), *Sensorless estimator*, *HFI (standstill)* (only usable when Ld and Lq differ by at least 10 %), *Hall sensors*, *Encoder (QEI)*; **Parameters / firmware export**; **Boot loader**; **pyX2Cscope**; **Board editor** |
 | Window title | *MC tuner* (the tool was called "PI tuner" before) |
 | Log (bottom) | Every step, measured value and decision with a time stamp - read it when something is unclear |
 
@@ -602,6 +603,44 @@ one user at a time: while a tuner operation runs (measurement, live mode, ...) t
 Tests: `python test_gui_x2c_sim.py` (simulator), `python test_gui_hw_x2c.py COM3` (board, read only, with the firmware that is on
 the chip - harness or generated project: identification, watch, scope free running / Normal trigger with pre-trigger / Auto).
 
+## 10d. Board editor tab: custom board files
+
+Creates and edits motorBench **custom board files** (`*.yaml`, schema of motorBench 2.55) for boards with **any dsPIC33A
+device**: all 60 parts of the dsPIC33AK-MC and dsPIC33AK-MP (MPS) device family packs.
+
+| Control | Meaning |
+|---|---|
+| **New** | A new board for the selected device: the required entries, PWM defaults and generators; the scaling of the power stage and the pins are still to be entered. |
+| **Load... / Save / Save as...** | Loads and saves YAML board files. The tab starts with a copy of the reference board of the firmware; the two reference files in `../hardware/boards` are always opened as copies and are not overwritten. Entries the editor has no field for are kept. Comments at the top of the file are kept, comments between the entries are **not**. |
+| **Use in Hardware tab** | Adds the saved file to the board list of the *Hardware* tab. |
+| **Device** | The target device. Package, number of I/O pins, ADCs, PWM generators, UARTs, QEIs, comparators and op-amps are shown below. |
+| Sub tabs | **Board** (identification, clock source, debugger channel), **Power stage** (DC link, phase / DC-link current sensing, gain correction, PWM frequency, dead time, duty cycle), **ADC** (current, voltage, potentiometer, temperature, reference channels, sampling time), **PWM / protection** (generator per phase, gate polarity, fault, comparator, op-amps), **Interfaces** (UART, QEI, smart gate driver), **GPIO / custom ADC** |
+| **Checks / YAML / Pin usage** | Errors and warnings, the file as it will be saved, and which signal uses which pin. |
+| **Clear impossible selections** | Removes pins, channels and instances the device does not have, e.g. after changing the device. |
+
+**Only possible configurations are offered.** A list contains what the package of the device has *and* what no other signal
+uses yet:
+
+- ADC: positive inputs bonded out in the package (the reference and custom channels also offer the internal inputs)
+- PWM: generators whose `PWMxH` and `PWMxL` are both on pins
+- UART and QEI: the instances of the device, on remappable (`RPn`) pins
+- comparator inputs, op-amps (output and both inputs on pins), programming pairs `PGCn` / `PGDn`
+- a pin is used once. Analog signals share a pin where the chip connects them (ADC channel and comparator input on an
+  op-amp output). An enabled op-amp takes its three pins, an external clock / crystal in the clock source takes OSCI (and OSCO).
+
+A value that is not possible (from a loaded file, or after a device change) is kept, marked red and listed under *Checks*.
+Numbers are checked too (required entries, `minimum <= default <= maximum`, duty cycle 0 ... 1) and, with motorBench
+installed, the file is checked against its schema. A file with errors can only be saved after confirming it.
+
+Limits: the checks cover pins, instances and ranges, not timing (for example whether a PWM frequency, dead time or sampling
+time suits the peripheral clocks). motorBench's own import has not been run against the files. A board file does not make
+the firmware of this repository run on a new board: the *Hardware* tab still applies only the two MCLV-48V-300W DIM pin
+mappings (section 4).
+
+The device data is in `../hardware/devices_db/dspic33a.json`. After installing a newer or additional dsPIC33A device
+family pack, recreate it with `python ../hardware/tools/make_devicedb.py`. Check a file without the GUI:
+`python board_model.py check <file.yaml>`.
+
 ## 11. Safety
 
 The tool enforces its own limits (`SafetyLimits` in `mc_tuner_core.py`), independent of the firmware protection:
@@ -777,6 +816,7 @@ running firmware, found by its code CRC (harness, the export project, `generated
 | `mc_tuner_core.py` | engine: backends (hardware / simulator), safety limits, identification, design, auto-tune, turnkey |
 | `fw_source.py` | reading and updating `mcf_config.h` (used by the export) |
 | `hardware.py` | board files (motorBench custom board YAML, `../hardware/boards`): load, schema check, check against the DIM mapping of the firmware; rewrites `mb_float.X` / `bootloader.X` for a board (device files, linker script, board values) - the only place where the GUI writes into these projects. Command line: `python hardware.py list | check <file> | apply <file> | status` |
+| `board_model.py`, `board_tab.py` | the *Board editor* tab: motorBench custom board files for all dsPIC33A devices (possible configurations, checks, load / save) |
 | `fw_export.py`, `fw_template/` | generated production project (export tab) |
 | `boot_image.py`, `boot_update.py`, `boot_compat.py`, `boot_tab.py` | boot loader support: update image (CRC-32Q) from the application hex, MDFU transfer / boot request (running firmware identified by its code CRC) / programmer, compatibility check of a project, the *Boot loader* tab |
 | `x2c_tab.py` | the *pyX2Cscope* tab: variable browser, watch (read / write / trend), scope (trigger, cursors, export) for any firmware variable |
@@ -795,6 +835,8 @@ running firmware, found by its code CRC (harness, the export project, `generated
 python test_core_sim.py                          # current-loop algorithm against the simulator
 python test_hardware.py [--build]               # board files, checks, device switch AK128 <-> AK512 of copies of mb_float.X / bootloader.X (with headless builds)
 python test_gui_hardware.py                      # Hardware tab: board list, custom files, apply to copies, export guard
+python test_board_model.py                       # board editor model: all dsPIC33A devices, conflicts, load / save
+python test_gui_board.py                         # Board editor tab (offscreen)
 python test_hall_export.py                       # Hall commutation in the generated firmware: table checks, export, build, X2Cscope variables
 python test_gui_hall_export_sim.py               # rotor position 'Hall sensors' -> export rows, refusal without calibration, settings
 python test_cli_sim.py                           # command line: a whole session in the simulator, refusals, exit codes

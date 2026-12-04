@@ -41,6 +41,7 @@ import boot_image
 import boot_update
 import motor_xml
 import mplab_project
+from board_tab import BoardEditorMixin
 from boot_tab import BootTabMixin
 from x2c_tab import X2cTabMixin
 from hall_tuner import HallParams, HallResult
@@ -113,7 +114,7 @@ def spin(minimum, maximum, value, decimals=3, step=None, suffix="", width=92):
 # ---------------------------------------------------------------------------
 # main window
 # ---------------------------------------------------------------------------
-class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
+class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
     def __init__(self, args):
         super().__init__()
         self.setWindowTitle("MC tuner - motor control commissioning (identification, current / speed loop, estimator, "
@@ -447,6 +448,7 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
         self._build_export_page()
         self._build_boot_page()
         self._build_x2c_page()
+        self._build_board_page()
         self._build_ident_page()
         self._build_turnkey_page()
         self.tabs.setCurrentIndex(0)
@@ -485,7 +487,7 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
                              swap=self.q_swap.isChecked(), offset_deg=self.q_off.value(), win=self.q_win.value(),
                              filt=self.q_filt.value(), ical=self.q_ical.value()),
                     boot_image=self.b_image.text(), boot_baud=self.b_baud.value(),
-                    hw_board=(self.hw_board.path if self.hw_board else ""), hw_custom=list(self.hw_custom),
+                    hw_board=(self.hw_board.path if self.hw_board else ""), hw_custom=list(self.hw_custom), be_dir=getattr(self, "be_dir", ""),
                     x2c=self._x2c_config())
 
     def _load_settings(self):
@@ -556,6 +558,8 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
             self.b_baud.setValue(s["boot_baud"])
         if "elf" in s and os.path.exists(s["elf"]) and not self.args.elf:
             self.elf_edit.setText(s["elf"])
+        if isinstance(s.get("be_dir"), str) and os.path.isdir(s["be_dir"]):
+            self.be_dir = s["be_dir"]
         if isinstance(s.get("hw_custom"), list):
             self.hw_custom = [p for p in s["hw_custom"] if isinstance(p, str) and os.path.exists(p)]
         if isinstance(s.get("hw_board"), str) and os.path.exists(s["hw_board"]):
@@ -4619,6 +4623,9 @@ class MainWindow(BootTabMixin, X2cTabMixin, QtWidgets.QMainWindow):
         self.run_job(work, lambda r: self.append_log("fault clear requested"))
 
     def closeEvent(self, ev):
+        if self.isVisible() and not self._be_confirm_discard():          # unsaved board file
+            ev.ignore()
+            return
         self._save_settings()
         if self.tuner:
             self.tuner.cancel = True

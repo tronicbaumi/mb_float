@@ -34,9 +34,9 @@ names = [win.tabs.tabText(i) for i in range(win.tabs.count())]
 i_exp = names.index("Parameters / firmware export")
 rnames = [win.rotor_tabs.tabText(i) for i in range(win.rotor_tabs.count())]
 # estimator and HFI are sub tabs of "Rotor position" (HFI after the estimator); the export tab comes before the boot loader tab,
-# the pyX2Cscope tab is the last one
+# then pyX2Cscope and the board editor
 ok = ("Sensorless estimator" in rnames and rnames.index("HFI (standstill)") == rnames.index("Sensorless estimator") + 1
-      and names[i_exp - 1] == "Rotor position" and names[-2:] == ["Boot loader", "pyX2Cscope"])
+      and names[i_exp - 1] == "Rotor position" and names[-3:] == ["Boot loader", "pyX2Cscope", "Board editor"])
 print("tabs:", names, rnames, "| layout:", ok)
 
 # parameters as if identified / tuned

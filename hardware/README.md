@@ -11,6 +11,9 @@ and one device at a time. This folder has everything needed to switch between th
 
 ## Board files
 
+New board files can be written with the **Board editor** tab of the MC tuner (any dsPIC33A device, see
+`../MC_tuner/README.md`, section 10d). Its device data is `devices_db/dspic33a.json`.
+
 The board files use the motorBench(R) **custom board** format (YAML, schema of motorBench 2.55: identification,
 characteristics, peripherals). Files exported from motorBench can be added in the Hardware tab. They are validated
 against the schema of the installed motorBench (`~/.mcc/libraries/motorbench-*`). Without motorBench, only the main
@@ -123,6 +126,7 @@ Not verified yet:
 
 | tool | purpose |
 |---|---|
+| `tools/make_devicedb.py` | pins and peripherals of all dsPIC33A devices from the device family packs -> `devices_db/dspic33a.json` |
 | `tools/make_adc512.py` | dsPIC33AK512MC510 ADC driver (channel table at the top) |
 | `tools/gld512.py` | dsPIC33AK512MC510 linker scripts (application / boot loader) |
 | `tools/ivt_gld.py` | interrupt vector table section of a boot loader linker script |
