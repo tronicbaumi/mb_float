@@ -1,8 +1,8 @@
 {
- "v": 12.0,
- "i": 20.5,
- "n": 15000.0,
- "pp": 7,
+ "v": 24.0,
+ "i": 4.53,
+ "n": 6000.0,
+ "pp": 5,
  "kv": 0.0,
  "bw": 1000.0,
  "os": 8.0,
@@ -10,12 +10,12 @@
  "port": "COM22",
  "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\out\\mb_float\\mb_float.elf",
  "xdir": "C:\\_data\\github\\mb_float\\generated",
- "xname": "drone3110_HFI",
+ "xname": "dyno_hurst300",
  "xopt": "2",
  "xoc": 21.2,
- "hfi_en": true,
+ "hfi_en": false,
  "hfi_pct": 15.0,
- "rotor": "",
+ "rotor": "qei",
  "hall": {
   "table": [
    [
@@ -56,7 +56,7 @@
   "filt": 0.4,
   "ical": 3.0
  },
- "boot_image": "",
+ "boot_image": "C:/_data/github/mb_float/bootloader.X/dist/default/production/bootloader.X.production.hex",
  "boot_baud": 460800,
  "hw_board": "C:\\_data\\github\\mb_float\\hardware\\boards\\mclv-48v-300w_dspic33ak512mc510.yaml",
  "hw_custom": [],
