@@ -32,8 +32,8 @@ The tuned values are written to the controller RAM and can be transferred into t
 7. [Current loop tab](#7-current-loop-tab-id--iq)
 8. [Speed loop tab](#8-speed-loop-tab)
 9. [Sensorless estimator tab](#9-sensorless-estimator-tab)
-   (+ [HFI tab (standstill)](#9b-hfi-tab-standstill))
-10. [Keeping the results: firmware source and build](#10-keeping-the-results-firmware-source-and-build)
+   (+ [HFI tab (standstill)](#9b-hfi-tab-standstill), with the Hall sensors and encoder (QEI) tabs)
+10. [Keeping the results: separate project](#10-keeping-the-results-separate-project)
     (+ [Boot loader tab: firmware update](#10b-boot-loader-tab-firmware-update),
     [pyX2Cscope tab: watch and scope](#10c-pyx2cscope-tab-watch-and-scope),
     [Board editor tab: custom board files](#10d-board-editor-tab-custom-board-files))
@@ -56,7 +56,7 @@ The tuned values are written to the controller RAM and can be transferred into t
    The status line turns green: `state STOPPED   Vdc 24.0 V`.
 4. On the **Turnkey** tab press **Run turnkey tuning**: a **Motor data** popup asks for rated voltage, rated speed, rated peak
    current, pole pairs and (optional) Kv - confirm with OK (Cancel aborts), then wait about 3 minutes.
-6. Look at the before / after table. To keep the values after a reset: last tab, **Export** - it generates a separate
+5. Look at the before / after table. To keep the values after a reset: last tab, **Export** - it generates a separate
    project with the values; build and program that. The self-commissioning project (`mb_float.X`) is never modified by the GUI.
 
 No hardware at hand? Tick **Simulation (no hardware)** (or start with `--sim`) and everything works against a simulated motor.
@@ -608,6 +608,8 @@ the chip - harness or generated project: identification, watch, scope free runni
 Creates and edits motorBench **custom board files** (`*.yaml`, schema of motorBench 2.55) for boards with **any dsPIC33A
 device**: all 60 parts of the dsPIC33AK-MC and dsPIC33AK-MP (MPS) device family packs.
 
+![Board editor tab (reference board of the firmware, dsPIC33AK512MC510 DIM)](docs/img/tab_board.png)
+
 | Control | Meaning |
 |---|---|
 | **New** | A new board for the selected device: the required entries, PWM defaults and generators; the scaling of the power stage and the pins are still to be entered. |
@@ -820,6 +822,8 @@ running firmware, found by its code CRC (harness, the export project, `generated
 | `fw_export.py`, `fw_template/` | generated production project (export tab) |
 | `boot_image.py`, `boot_update.py`, `boot_compat.py`, `boot_tab.py` | boot loader support: update image (CRC-32Q) from the application hex, MDFU transfer / boot request (running firmware identified by its code CRC) / programmer, compatibility check of a project, the *Boot loader* tab |
 | `x2c_tab.py` | the *pyX2Cscope* tab: variable browser, watch (read / write / trend), scope (trigger, cursors, export) for any firmware variable |
+| `hall_tuner.py`, `qei_tuner.py` | the *Hall sensors* / *Encoder (QEI)* procedures: calibration (sector edges / zero and direction) and closed-loop FOC on the sensor angle |
+| `hfi_model.py` | Python mirror of the firmware's HFI (high-frequency injection) with a PMSM plant: algorithm check and the simulated target of the *HFI* tab |
 | `mchp_license.py` | the standard Microchip source code disclaimer: `python mchp_license.py` lists MCU sources (`mb_float.X`, `bootloader.X`, `generated/`, `hardware/devices`, `fw_template`, `baseline_fixedpoint`) without a Microchip license header, `--fix [dir]` inserts it; the export and `hardware/tools/make_adc512.py` add it to the files they write |
 | `prune_project.py` | reduces a firmware project to the compiled sources and the headers they include |
 | `mplab_project.py` | the MPLAB VS Code projects (`.vscode/<name>.mplab.json`): device, file set, outputs, and the headless production build with XC-DSC (`python mplab_project.py <project.X> ...`, `--debug`, `--clean`, `--print` shows the command lines) |
@@ -828,7 +832,10 @@ running firmware, found by its code CRC (harness, the export project, `generated
 | `motor_xml.py` | reading and writing motorBench motor files (`<pmsm>` format 2.15) |
 | `mc_tuner_settings.json` | saved GUI settings |
 | `hw_check.py` | command-line checks on the board (`guard`, `capture d`, `autotune dq 400`, `ident rl,bemf,inertia,friction port=COM3 i=8 n=6000 pp=7`, `sweep 1500,3000,4500,5500` = closed-loop run held at each speed: speed estimate, angle error, current tracking, voltage margin) |
+| `hw_spin_check.py` | spin check on the board with the gains currently in the firmware (through the tuner's safety layer) |
+| `hw_hfi_check.py`, `hw_gui_export_hfi.py` | HFI on the board: `pulses` (initial position against a known aligned angle), `torque square\|sine` ...; the GUI export with HFI -> generated project -> build -> flash -> start from standstill (`pct=20 mode=1 name=hfi_gui rpm=1200,-1200,300`) |
 | `make_doc_screenshots.py` | regenerates the screenshots in `docs/img/` from a simulator run |
+| `shot_tabs.py` | quick screenshot of every main tab at a given window size (`python shot_tabs.py 1480 900 out\tab`, simulator, offscreen) |
 | `test_*.py`, `check_visibility.py` | tests (simulator, headless) |
 
 ```
@@ -842,6 +849,10 @@ python test_gui_hall_export_sim.py               # rotor position 'Hall sensors'
 python test_cli_sim.py                           # command line: a whole session in the simulator, refusals, exit codes
 python test_qei_export.py                        # encoder commutation in the generated firmware: checks, export, build, X2Cscope variables
 python test_gui_qei_export_sim.py                # rotor position 'Encoder (QEI)' -> export rows, refusal without calibration, settings
+python test_hfi_model.py                         # HFI algorithm (Python mirror of the firmware) - no hardware
+python test_hfi_sim.py / test_gui_hfi_sim.py     # HFI: pulses, closed loop from standstill, torque step; tab enable rule (Ld / Lq >= 10 %)
+python test_gui_hw_hfi.py [pct=20] [n=3000]      # HFI tab on the board (salient motor, harness firmware; motor runs!)
+python test_power_export.py                      # power measurement mcf.motor[k].pwr in the generated firmware: build, boot loader check, ELF variables, README
 python test_speed_sim.py / test_gui_speed_sim.py # speed loop
 python test_est_sim.py / test_gui_est_sim.py     # estimator tab
 python test_cog_sim.py / test_gui_cog_sim.py     # cogging identification, A/B comparison, live switch

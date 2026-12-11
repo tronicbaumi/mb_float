@@ -8,6 +8,7 @@ The user's settings are not touched (a temporary settings file).  Images:
     tab_4.png  Rotor position: sensorless estimator        tab_hfi.png  HFI (standstill)
     tab_rotor_select.png, tab_hall.png, tab_qei.png       rotor position selection, Hall sensors, encoder
     tab_export.png  Parameters / firmware export          tab_boot.png  Boot loader      tab_x2c.png  pyX2Cscope
+    tab_board.png  Board editor
 """
 import os
 import sys
@@ -101,5 +102,6 @@ shot("tab_qei.png", "Rotor position", "Encoder (QEI)", win.rotor_tabs)
 shot("tab_export.png", "Parameters / firmware export")
 shot("tab_boot.png", "Boot loader")
 shot("tab_x2c.png", "pyX2Cscope")
+shot("tab_board.png", "Board editor")
 win.close()
 sys.exit(0)
