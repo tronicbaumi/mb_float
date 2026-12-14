@@ -200,8 +200,8 @@ def request_boot_identified(port: str, candidates, xbaud: int = 115200, log: Cal
         return None
     elf = elf_for_code_crc(crc, candidates)
     if elf is None:
-        raise BootError(f"the firmware on the board (code CRC 0x{crc:08X}) is none of the known builds - select its ELF (last tab) "
-                        "or start the boot loader by hand (Boot loader tab, request box unticked, after a reset without application)")
+        raise BootError(f"the firmware on the board (code CRC 0x{crc:08X}) is none of the known builds - select its ELF (Settings > Boot loader) "
+                        "or start the boot loader by hand (Settings > Boot loader, request box unticked, after a reset without application)")
     from pyx2cscope.parser.generic_parser import GenericParser
     import logging
     root_log = logging.getLogger()
@@ -335,7 +335,7 @@ def program_boot_and_app(app_image: bytes, work_dir: str, log: Callable[[str], N
     """first installation: boot loader + application image as one hex, with a programmer"""
     bh = bootloader_hex()
     if not os.path.exists(bh):
-        return False, f"boot loader hex not found: {bh} (build bootloader.X: GUI tab Boot loader, VS Code, or python MC_tuner/mplab_project.py bootloader.X)"
+        return False, f"boot loader hex not found: {bh} (build bootloader.X: GUI menu Settings > Boot loader, VS Code, or python MC_tuner/mplab_project.py bootloader.X)"
     boot_image.check_image(app_image)
     os.makedirs(work_dir, exist_ok=True)
     out = os.path.join(work_dir, "unified.hex")

@@ -273,7 +273,7 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              "   XC-DSC v4.00, DFP dsPIC33AK-MC_DFP 1.6.272). Without VS Code: `python MC_tuner/mplab_project.py <path>/" + name + ".X` (what the MC tuner GUI runs).",
              f"2. Build (optimisation level -O{opt_level}; if your XC-DSC licence does not allow it, the compiler falls back to the highest allowed level).",
              f"   The project is an *application for the boot loader* (`bootloader.X` of the repository, programmed once with a programmer): a production build also",
-             f"   writes the update image `out/{name}/{name}.bin` (post build step `mdfu/postBuild`; debug builds skip it). Load it into the board with the MC tuner GUI (tab *Boot loader*) or",
+             f"   writes the update image `out/{name}/{name}.bin` (post build step `mdfu/postBuild`; debug builds skip it). Load it into the board with the MC tuner GUI (menu *Settings > Boot loader*) or",
              f"   `pymdfu update --tool serial --image out/{name}/{name}.bin --port COMx --baudrate 460800`. Do **not** program the application hex with a programmer",
              "   (its reset vector at 0x800000 would replace the boot loader's), see *Boot loader* below.",
              "3. Run: button 1 enables/stops the selected motor, the potentiometer sets its speed and direction (centre = 0 rpm)"
@@ -288,7 +288,7 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              f"| application | flash 0x806000 - 0x81FFFF (`{linker_script}`: header at 0x806000, interrupt vector table at 0x806080 by `--ivt=0x806080`; `mdfu/`) |",
              "| entering the boot loader | `mcf.sys.bootRequest = 0xB007` over X2Cscope (the MC tuner GUI does this) - honoured when no motor runs, the device resets into the boot loader (LED1 on); also automatically when no valid application is present |",
              "| update | the GUI or `pymdfu update`, see step 2; the boot loader verifies the CRC and starts the application |",
-             "| first installation | program the unified hex (boot loader + this application) once with a programmer: GUI tab *Boot loader* or `python boot_image.py` + ipecmd (`MC_tuner/README.md`) |",
+             "| first installation | program the unified hex (boot loader + this application) once with a programmer: GUI menu *Settings > Boot loader* or `python boot_image.py` + ipecmd (`MC_tuner/README.md`) |",
              "| configuration bits | `mcc_generated_files/system/src/config_bits.c` is identical to the boot loader's: flash protection regions (PR0 boot loader, PR1 application) and the watchdog |",
              "",
              "## Structure",

@@ -1436,6 +1436,14 @@ static void ActiveStep(MCF_MOTOR *m)
     EstimatorStep(m);
     m->ctl.omegaEst = FeedbackOmega(m);
 
+    /* power: instantaneous values of this cycle from the measured dq currents (filtered in PowerStep) */
+    {
+        const float id = m->meas.idq.d, iq = m->meas.idq.q;
+        m->pwr.x.pCu    = c->pCuCoef * (id * id + iq * iq);
+        m->pwr.x.torque = (c->torqueFlux + c->torqueRel * id) * iq;
+        m->pwr.x.pMech  = m->pwr.x.torque * m->ctl.omegaEst * c->invPolePairs;
+    }
+
     /* commutation: encoder angle, Hall angle, HFI observer, open-loop startup angle, or estimator angle */
     bool openLoop = false;
 #if MCF_HFI_BUILD
@@ -1545,6 +1553,52 @@ static void ActiveStep(MCF_MOTOR *m)
 
     CurrentLoop(m);
     OutputStage(m);
+}
+
+/* ------------------------------------------------------------------ */
+/* Power and energy                                                    */
+/* ------------------------------------------------------------------ */
+/* every control cycle, after the state machine: the instantaneous values are 0 unless ActiveStep ran (inverter on) */
+static void PowerStep(MCF_MOTOR *m)
+{
+    const float k = m->pwr.x.coef;
+    m->pwr.pElec  += k * (m->meas.pElec    - m->pwr.pElec);
+    m->pwr.pCu    += k * (m->pwr.x.pCu     - m->pwr.pCu);
+    m->pwr.torque += k * (m->pwr.x.torque  - m->pwr.torque);
+    m->pwr.pMech  += k * (m->pwr.x.pMech   - m->pwr.pMech);
+}
+
+/* 1 ms tick: filter coefficient, efficiency, energy (integrated from the filtered power: unbiased, the filter has
+ * unity DC gain; whole mWh in an integer so that the float residue keeps its resolution over long runs) */
+#define PWR_TICK_S   0.001f
+#define PWR_J_PER_MWH 3.6f
+static void PowerTick(MCF_MOTOR *m)
+{
+    const MCF_MOTOR_CFG *c = m->cfg;
+    if (m->pwr.tau != m->pwr.x.tauApplied)
+    {
+        m->pwr.tau = (m->pwr.tau >= 0.001f) ? minf(m->pwr.tau, 10.0f) : 0.001f;   /* also catches NaN */
+        m->pwr.x.tauApplied = m->pwr.tau;
+        m->pwr.x.coef = minf(c->ts / m->pwr.tau, 1.0f);
+    }
+    const float pe = m->pwr.pElec;
+    const float pm = m->pwr.pMech;
+    m->pwr.eff = ((pe > 1.0f) && (pm > 0.0f)) ? minf(pm / pe, 1.0f) : 0.0f;
+
+    if (m->pwr.resetEnergy != 0u)
+    {
+        m->pwr.resetEnergy = 0u;
+        m->pwr.x.accJ = 0.0f;
+        m->pwr.x.mWh  = 0;
+    }
+    m->pwr.x.accJ += pe * PWR_TICK_S;
+    if (absf(m->pwr.x.accJ) >= PWR_J_PER_MWH)
+    {
+        const int32_t n = (int32_t)(m->pwr.x.accJ * (1.0f / PWR_J_PER_MWH));   /* truncates towards 0 */
+        m->pwr.x.mWh  += n;
+        m->pwr.x.accJ -= (float)n * PWR_J_PER_MWH;
+    }
+    m->pwr.energyWh = (float)m->pwr.x.mWh * 0.001f + m->pwr.x.accJ * (1.0f / 3600.0f);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1900,6 +1954,9 @@ void MCF_MotorInit(MCF_MOTOR *m, const MCF_MOTOR_CFG *cfg, const MCF_MOTOR_HW *h
     m->cal.gainA   = m->cal.gainB = 1.0f;
     m->cal.offsetA = m->cal.offsetB = 32768.0f;
     ControlInit(m);
+    m->pwr.tau = cfg->powerTau;
+    PowerTick(m);                                 /* filter coefficient */
+    m->pwr.energyWh = 0.0f;
 #if MCF_HFI_BUILD
     m->hfi.enable  = (cfg->hfiEnable > 0.5f) ? 1u : 0u;
     m->hfi.injMode = (cfg->hfiInjMode > 0.5f) ? 1u : 0u;
@@ -1926,7 +1983,10 @@ void MCF_MotorIsrStep(MCF_MOTOR *m)
 #if MCF_QEI_BUILD
     QeiTrack(m);                                  /* encoder count, angle and speed in every state (monitor) */
 #endif
+    m->meas.pElec = 0.0f;                         /* set by ActiveStep while the inverter is on */
+    m->pwr.x.pCu = m->pwr.x.torque = m->pwr.x.pMech = 0.0f;
     StateMachineStep(m);
+    PowerStep(m);
     FaultChecks(m);
     m->sys.isrCount++;
 }
@@ -1938,6 +1998,7 @@ bool MCF_MotorIsActive(const MCF_MOTOR *m)
 
 void MCF_MotorTick(MCF_MOTOR *m)
 {
+    PowerTick(m);
 #if MCF_HFI_BUILD
     HfiParUpdate(m);                              /* divisions / trigonometry of the parameters (1 kHz) */
 #endif

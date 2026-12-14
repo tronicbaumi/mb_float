@@ -58,8 +58,9 @@ def type_in(path, text):
 
 
 names = [win.tabs.tabText(i) for i in range(win.tabs.count())]
-check("Board editor is a tab of the main window", "Board editor" in names, ", ".join(names))
-win.tabs.setCurrentWidget(win.be_page)
+check("Board editor is in the Settings menu, not a tab", "Board editor" not in names and "Board editor" in win.settings_actions,
+      ", ".join(names))
+win.settings_actions["Board editor"].trigger()
 drain()
 check("starts with a valid copy of a reference board", not win.be_errors and not win.be_doc.path, "; ".join(win.be_errors))
 check("all dsPIC33A devices selectable", items("characteristics.device") == bm.device_names() and len(bm.device_names()) >= 60,
@@ -148,9 +149,9 @@ drain()
 check("Use in Hardware tab", win.hw_combo.currentData() == os.path.abspath(path), str(win.hw_combo.currentData()))
 
 # layout: every control of every sub tab lies inside its page
-win.tabs.setCurrentWidget(win.be_page)
+win.open_settings_page("Board editor")
 win.do_be_load(os.path.join(hardware.BOARDS_DIR, "mclv-48v-300w_dspic33ak512mc510.yaml"), ask=False)
-win.resize(1500, 900)
+win.be_dlg.resize(1500, 900)
 drain(0.5)
 shots = os.environ.get("BOARD_SHOTS")
 clipped = []
@@ -172,8 +173,8 @@ for i in range(win.be_pages.count()):
             if not page.rect().contains(r) or not parent.rect().contains(w.geometry()) or w.height() < 14:
                 clipped.append(f"{win.be_pages.tabText(i)}: {w.property('be_path') or type(w).__name__} {r.getRect()}")
     if shots:
-        win.grab().save(os.path.join(shots, f"board_{i}.png"))
-size = win.minimumSizeHint()
+        win.be_dlg.grab().save(os.path.join(shots, f"board_{i}.png"))
+size = win.be_dlg.minimumSizeHint()
 check("every control visible at 1500 x 900", not clipped, "; ".join(clipped[:6]))
 check("window still fits a 1920 x 1080 screen", size.width() <= 1900 and size.height() <= 1000, f"{size.width()} x {size.height()}")
 win.be_doc.modified = False

@@ -189,6 +189,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         scr = QtWidgets.QApplication.primaryScreen().availableGeometry()
         self.centralWidget().layout().activate()
         mh = self.centralWidget().minimumSizeHint()
+        mh.setHeight(mh.height() + self.menuBar().sizeHint().height())
         self.setMinimumSize(mh)
         w = min(max(mh.width() + 40, 1500), scr.width())
         h = min(max(mh.height() + 40, 900), scr.height())
@@ -204,6 +205,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         top = QtWidgets.QHBoxLayout()
         outer.addLayout(top)
         self.tabs = QtWidgets.QTabWidget()
+        self.settings_dialogs = {}             # title -> window, opened from the Settings menu
         outer.addWidget(self.tabs, 1)
         # motor identification, current loop and speed loop are sub tabs of one main tab
         self.tune_tabs = QtWidgets.QTabWidget()
@@ -229,7 +231,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         self.baud_spin.setRange(9600, 3_000_000)
         self.baud_spin.setValue(115200)
         self.elf_edit = QtWidgets.QLineEdit(self.args.elf or DEFAULT_ELF)
-        self.elf_browse = QtWidgets.QPushButton("...")                 # placed in the last tab (file handling lives there)
+        self.elf_browse = QtWidgets.QPushButton("...")                 # placed in the Boot loader window
         self.elf_browse.setFixedWidth(34)
         self.elf_browse.clicked.connect(self.browse_elf)
         self.elf_edit.setReadOnly(True)
@@ -451,8 +453,65 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         self._build_board_page()
         self._build_ident_page()
         self._build_turnkey_page()
+        self._build_menu()
         self.tabs.setCurrentIndex(0)
         self.tune_tabs.setCurrentIndex(0)
+
+    # ------------------------------------------------------------------ menu, settings windows
+    def _build_menu(self):
+        """menu bar; the Settings entries open the windows made by _add_settings_page"""
+        bar = self.menuBar()
+        m = bar.addMenu("&File")
+        a = m.addAction("Open firmware &ELF...")
+        a.triggered.connect(lambda: self.elf_browse.click())       # does nothing while the button is disabled
+        m.addSeparator()
+        a = m.addAction("E&xit")
+        a.setShortcut("Ctrl+Q")
+        a.triggered.connect(self.close)
+        m = bar.addMenu("&Settings")
+        self.settings_actions = {}
+        for title in self.settings_dialogs:
+            a = m.addAction(f"{title}...")
+            a.triggered.connect(lambda _=False, t=title: self.open_settings_page(t))
+            self.settings_actions[title] = a
+        m = bar.addMenu("&Help")
+        m.addAction("&Documentation").triggered.connect(self.show_documentation)
+        m.addAction("&About").triggered.connect(self.show_about)
+
+    def _add_settings_page(self, title: str, page: QtWidgets.QWidget, size=None) -> QtWidgets.QDialog:
+        """puts `page` into its own window (not modal: the log and the connection stay usable), opened from the menu"""
+        dlg = QtWidgets.QDialog(self, QtCore.Qt.Window)
+        dlg.setWindowTitle(f"MC tuner - {title}")
+        lay = QtWidgets.QVBoxLayout(dlg)
+        lay.setContentsMargins(6, 6, 6, 6)
+        lay.addWidget(page)
+        for b in dlg.findChildren(QtWidgets.QPushButton):
+            b.setAutoDefault(False)                        # Enter in a text field must not press a button (erase, New ...)
+        if size:
+            scr = QtWidgets.QApplication.primaryScreen().availableGeometry()
+            dlg.resize(min(size[0], scr.width() - 40), min(size[1], scr.height() - 60))
+        self.settings_dialogs[title] = dlg
+        return dlg
+
+    def open_settings_page(self, title: str):
+        dlg = self.settings_dialogs[title]
+        dlg.showNormal()
+        dlg.raise_()
+        dlg.activateWindow()
+
+    def _dialog_parent(self, dlg) -> QtWidgets.QWidget:
+        """parent of a message / file box belonging to a settings window"""
+        return dlg if dlg.isVisible() else self
+
+    def show_documentation(self):
+        path = os.path.join(HERE, "README.md")
+        if not (os.path.exists(path) and QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(path))):
+            QtWidgets.QMessageBox.information(self, "Documentation", f"Could not open {path}")
+
+    def show_about(self):
+        QtWidgets.QMessageBox.about(self, "About MC tuner",
+                                    "MC tuner - motor control commissioning for the floating-point MCAF firmware "
+                                    "(mb_float.X) on the MCLV-48V-300W board.")
 
     def _fill_ports(self):
         current = self.port_combo.currentText()
@@ -629,7 +688,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         self.log_view.appendPlainText(f"{time.strftime('%H:%M:%S')}  {text}")
 
     def browse_elf(self):
-        fn, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Firmware ELF", os.path.dirname(self.elf_edit.text()),
+        fn, _ = QtWidgets.QFileDialog.getOpenFileName(self._dialog_parent(self.boot_dlg), "Firmware ELF", os.path.dirname(self.elf_edit.text()),
                                                       "ELF (*.elf);;All files (*)")
         if fn:
             self.elf_edit.setText(fn)
@@ -765,7 +824,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
                     be.elf = ident
                 elif not os.path.exists(be.elf):
                     raise TunerAbort("ELF file not found and the firmware on the chip is none of the known builds - choose its "
-                                     "ELF in the last tab")
+                                     "ELF in Settings > Boot loader")
             be.connect()
             try:
                 self._check_firmware(be)
@@ -842,7 +901,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         avg = be.read("mcf.test.avg.sampleCount")
         if int(mode) != core.OM_NORMAL or int(avg) != 256:
             raise TunerAbort("the firmware on the chip does not match this ELF (test harness missing - e.g. a generated project "
-                             "runs). Load mb_float.X with the boot loader first: tab Boot loader -> Harness build -> Update firmware.")
+                             "runs). Load mb_float.X with the boot loader first: Settings > Boot loader -> Harness build -> Update firmware.")
 
     def disconnect_target(self):
         self.status_timer.stop()
@@ -1231,7 +1290,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
                    "and dead time are replaced in the MPLAB VS Code projects.")
             if old_dev and old_dev.lower() != b.device.lower():
                 msg += (f"\n\nThe device changes ({old_dev} -> {b.device}): put the {b.device} DIM on the board and program "
-                        "the boot loader + harness once with the programmer (Boot loader tab -> Program boot loader + "
+                        "the boot loader + harness once with the programmer (Settings > Boot loader -> Program boot loader + "
                         "application). The connection is closed.")
             box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Question, "Hardware", msg, parent=self)
             b_build = box.addButton("Apply and build", QtWidgets.QMessageBox.AcceptRole)
@@ -3673,7 +3732,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         root = QtWidgets.QHBoxLayout(page)
         col = self._one_column(root, 600)
 
-        g = QtWidgets.QGroupBox("Files (the only place where this GUI reads or writes files)")
+        g = QtWidgets.QGroupBox("Motor file")
         gl = QtWidgets.QGridLayout(g)
         self.mxml_load_btn = QtWidgets.QPushButton("Load motor...")
         self.mxml_load_btn.setToolTip("Reads a motorBench motor file (*.xml, also the motor_m1.xml of a generated project): Rs, Ld, "
@@ -3682,10 +3741,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
                                       "(motor_m1.xml) and its parameters as parameters.json automatically.")
         self.mxml_load_btn.clicked.connect(lambda: self.do_load_motor_xml())
         gl.setColumnStretch(0, 1)
-        gl.addWidget(QtWidgets.QLabel("Self-commissioning firmware ELF (read only)"), 0, 0, 1, 2)
-        gl.addWidget(self.elf_edit, 1, 0, 1, 2)
-        gl.addWidget(self.elf_browse, 1, 2)
-        gl.addWidget(self.mxml_load_btn, 2, 0, 1, 3)
+        gl.addWidget(self.mxml_load_btn, 0, 0)
         col.addWidget(g)
 
         g = QtWidgets.QGroupBox("Generated project")
@@ -3767,7 +3823,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
                                     "loader tab). The firmware that runs is asked to enter the boot loader (it is identified by its "
                                     "code CRC); a board that already waits in the boot loader is programmed directly. The motor must "
                                     "be stopped. Afterwards the generated firmware runs: it has no test harness, the tuning tabs "
-                                    "need mb_float.X again (Boot loader tab -> Harness build -> Update firmware).")
+                                    "need mb_float.X again (Settings > Boot loader -> Harness build -> Update firmware).")
         self.x_progress = QtWidgets.QProgressBar()
         self.x_progress.setRange(0, 1000)
         self.x_progress.setValue(0)
@@ -3808,7 +3864,6 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
 
         # buttons never shrink below their text (fixed widths of the small "..." / "x" buttons were too narrow)
         self.x_browse.setFixedWidth(44)
-        self.elf_browse.setFixedWidth(44)
         for k in self.x_slot_clear:
             self.x_slot_clear[k].setFixedWidth(44)
         for b in page.findChildren(QtWidgets.QPushButton):
@@ -4304,7 +4359,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
                 self, "Generate + build + program",
                 f"Generate {p['name']}.X, build it and program it into the board on {port} with the boot loader?\n\n"
                 "The motor must be stopped (the boot request is ignored while it runs). The connection to the board is closed. "
-                "Afterwards the generated firmware runs (no test harness): to tune again, load mb_float.X with the Boot loader "
+                "Afterwards the generated firmware runs (no test harness): to tune again, load mb_float.X with Settings > Boot loader "
                 "tab.") != QtWidgets.QMessageBox.Yes:
             return
         be = self.backend if (self.connected and isinstance(self.backend, core.HardwareBackend)) else None
@@ -4374,7 +4429,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
                     "<span style='color:#e9a'>programmed, but the new firmware did not answer yet</span>")
             self.x_status.setText(
                 f"{head}: {r.project_dir}<br>{info}<br>"
-                "the generated firmware has no test harness - to tune again: Boot loader tab -> Harness build -> Update firmware")
+                "the generated firmware has no test harness - to tune again: Settings > Boot loader -> Harness build -> Update firmware")
             self.append_log(f"generated firmware {os.path.basename(r.project_dir)} programmed with the boot loader"
                             + (" and verified" if verified else ""))
             self._after_boot_load(r.hex_path, verified)

@@ -11,7 +11,7 @@ and one device at a time. This folder has everything needed to switch between th
 
 ## Board files
 
-New board files can be written with the **Board editor** tab of the MC tuner (any dsPIC33A device, see
+New board files can be written with the **Board editor** of the MC tuner (menu *Settings*; any dsPIC33A device, see
 `../MC_tuner/README.md`, section 10d). Its device data is `devices_db/dspic33a.json`.
 
 The board files use the motorBench(R) **custom board** format (YAML, schema of motorBench 2.55: identification,

@@ -24,7 +24,7 @@ def connect():
     drain(0.5)
 
 connect(); print("connected:", win.connected, "|", win.status_label.text())
-tab = [win.tabs.tabText(i) for i in range(win.tabs.count())].index("Boot loader"); win.tabs.setCurrentIndex(tab)
+win.open_settings_page("Boot loader")
 print("image:", win.b_info.text())
 t0 = time.time(); win.b_update_btn.click(); wait_boot(); print("update took %.1f s" % (time.time() - t0))
 win.grab().save(os.path.join(OUT, "gui_hw_boot.png"))

@@ -73,6 +73,12 @@ typedef struct
     float    rpmPerRadEl;
     float    rs;                 /* ohm (line-neutral)                               */
     float    invFlux;            /* 1 / flux linkage [rad/(V*s)]                      */
+    /* power measurement (pwr.*) */
+    float    pCuCoef;            /* 1.5 Rs [ohm]: copper loss = pCuCoef |idq|^2       */
+    float    torqueFlux;         /* 1.5 pp flux [N m / A]                             */
+    float    torqueRel;          /* 1.5 pp (Ld - Lq) [N m / A^2]: reluctance torque   */
+    float    invPolePairs;       /* rad/s el -> rad/s mech                            */
+    float    powerTau;           /* start value of pwr.tau [s]                        */
     float    iqMax;              /* speed-PI current limit [A]                       */
     float    speedMinRpm, speedMaxRpm;
     float    accelLimEl, decelLimEl;   /* speed-reference step per speed-loop period [rad/s el] */
@@ -203,6 +209,10 @@ typedef struct
 #ifndef MCF_QEI_ALIGN_TIME
 #define MCF_QEI_ALIGN_TIME   0.3f
 #endif
+/* time constant of the power / torque filters (pwr.*) */
+#ifndef MCF_POWER_TAU
+#define MCF_POWER_TAU        0.1f
+#endif
 #define MCF_CFG_MIN_(a, b)  (((a) < (b)) ? (a) : (b))
 #define MCF_CFG_TICKS_(t)    ((uint32_t)((t) / MCF_TS + 0.5f))
 
@@ -217,6 +227,9 @@ typedef struct
     .polePairs = MCF_POLE_PAIRS, .radPerRpmEl = MCF_RPM_TO_RADS * MCF_POLE_PAIRS,                    \
     .rpmPerRadEl = 1.0f / (MCF_RPM_TO_RADS * MCF_POLE_PAIRS),                                        \
     .rs = MCF_RS, .invFlux = 1.0f / MCF_FLUX_E, .iqMax = MCF_IQ_MAX,                                 \
+    .pCuCoef = 1.5f * MCF_RS, .torqueFlux = 1.5f * MCF_POLE_PAIRS * MCF_FLUX_E,                      \
+    .torqueRel = 1.5f * MCF_POLE_PAIRS * (MCF_LD - MCF_LQ), .invPolePairs = 1.0f / MCF_POLE_PAIRS,   \
+    .powerTau = MCF_POWER_TAU,                                                                       \
     .speedMinRpm = MCF_SPEED_MIN_RPM, .speedMaxRpm = MCF_SPEED_MAX_RPM,                              \
     .accelLimEl = MCF_SPEED_ACCEL_MECH * MCF_POLE_PAIRS * MCF_VEL_TS,                                \
     .decelLimEl = MCF_SPEED_DECEL_MECH * MCF_POLE_PAIRS * MCF_VEL_TS,                                \

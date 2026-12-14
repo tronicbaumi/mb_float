@@ -6,14 +6,14 @@
    <mfrCompanyName/>
    <mfrMotorName>motor 1</mfrMotorName>
    <mfrPartNumber/>
-   <mfrAdditionalInfo>measured with the MC tuner (MCLV-48V-300W) on 2026-12-03</mfrAdditionalInfo>
+   <mfrAdditionalInfo>measured with the MC tuner (MCLV-48V-300W) on 2026-12-14</mfrAdditionalInfo>
    <mchpDirectPartNumber/>
    <nameplate>
       <namePlateRatedCurrentContinuous>8.0 A</namePlateRatedCurrentContinuous>
       <namePlateRatedPeakCurrent>8.0 A</namePlateRatedPeakCurrent>
       <namePlateRatedVoltage>24.0 V</namePlateRatedVoltage>
-      <namePlateBaseSpeed>314.1592653589793 rad/s</namePlateBaseSpeed>
-      <namePlateRatedSpeed>314.1592653589793 rad/s</namePlateRatedSpeed>
+      <namePlateBaseSpeed>335.1032163829112 rad/s</namePlateBaseSpeed>
+      <namePlateRatedSpeed>335.1032163829112 rad/s</namePlateRatedSpeed>
    </nameplate>
    <other>
       <fullscaleBaseRatio>1.5 one</fullscaleBaseRatio>
@@ -23,25 +23,25 @@
 </pmsmMotorState>
 <motorParameters>
    <Rs>
-      <active>0.2496 Ω_line_to_neutral</active>
+      <active>0.232 Ω_line_to_neutral</active>
    </Rs>
    <Ld>
-      <active>0.00013525999999999998 H_line_to_neutral</active>
+      <active>0.00013759999999999998 H_line_to_neutral</active>
    </Ld>
    <Lq>
-      <active>0.00017144 H_line_to_neutral</active>
+      <active>0.00016256999999999998 H_line_to_neutral</active>
    </Lq>
    <Ke>
-      <active>0.0374784 V/rad/s</active>
+      <active>0.0377296 V/rad/s</active>
    </Ke>
    <B>
-      <active>2.378550369827371e-05 one</active>
+      <active>2.7454428075226174e-05 one</active>
    </B>
    <Tf>
-      <active>0.013672847829718136 one</active>
+      <active>0.01368802469598099 one</active>
    </Tf>
    <J>
-      <active>5.009012410823889e-05 one</active>
+      <active>3.534174496078531e-05 one</active>
    </J>
 </motorParameters>
 </pmsm>

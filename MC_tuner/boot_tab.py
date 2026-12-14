@@ -1,5 +1,5 @@
 """
-boot_tab.py -- GUI tab "Boot loader": firmware update over the X2Cscope UART (MDFU) and first installation with a programmer
+boot_tab.py -- GUI window "Boot loader" (menu Settings): firmware update over the X2Cscope UART (MDFU) and first installation with a programmer
 
 Mixin of MC_tuner.MainWindow (uses its port / baud / ELF controls, the connection, Job and the log).
   * Update firmware: requests the boot loader from the running firmware (X2Cscope), sends the application image with the MDFU
@@ -38,11 +38,18 @@ class BootTabMixin:
     # ------------------------------------------------------------------------------------------------------------- UI
     def _build_boot_page(self):
         page = QtWidgets.QWidget()
-        self.tabs.addTab(page, "Boot loader")
         root = QtWidgets.QHBoxLayout(page)
         colA, colB = self._two_columns(root)
         root.addStretch(1)
         self._boot_job = None
+
+        # ---- ELF of the self-commissioning firmware (used by Connect)
+        g = QtWidgets.QGroupBox("Self-commissioning firmware ELF (read only)")
+        gl = QtWidgets.QHBoxLayout(g)
+        self.elf_browse.setFixedWidth(44)
+        gl.addWidget(self.elf_edit, 1)
+        gl.addWidget(self.elf_browse)
+        colA.addWidget(g)
 
         # ---- image
         g = QtWidgets.QGroupBox("Application image")
@@ -136,13 +143,14 @@ class BootTabMixin:
         gl.addWidget(t)
         colB.addWidget(g)
         colB.addStretch(1)
+        self.boot_dlg = self._add_settings_page("Boot loader", page, (900, 580))
         self._boot_check_image()
         self._boot_refresh_hex()
 
     # ----------------------------------------------------------------------------------------------------- image helpers
     def _boot_browse(self):
         start = os.path.dirname(self.b_image.text()) or os.path.expanduser("~")
-        fn, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Application image", start,
+        fn, _ = QtWidgets.QFileDialog.getOpenFileName(self._dialog_parent(self.boot_dlg), "Application image", start,
                                                       "Application (*.hex *.bin);;All files (*)")
         if fn:
             self.b_image.setText(fn)
@@ -193,15 +201,15 @@ class BootTabMixin:
 
     def do_boot_update(self):
         if self.sim_check.isChecked():
-            QtWidgets.QMessageBox.information(self, "Boot loader", "Not available in the simulation.")
+            QtWidgets.QMessageBox.information(self._dialog_parent(self.boot_dlg), "Boot loader", "Not available in the simulation.")
             return
         img = self._boot_check_image()
         if img is None:
-            QtWidgets.QMessageBox.warning(self, "Boot loader", "Select a valid application image first.")
+            QtWidgets.QMessageBox.warning(self._dialog_parent(self.boot_dlg), "Boot loader", "Select a valid application image first.")
             return
         port = self.port_combo.currentText()
         if QtWidgets.QMessageBox.question(
-                self, "Update firmware",
+                self._dialog_parent(self.boot_dlg), "Update firmware",
                 f"Send the image to the board on {port}?\n\nThe motor must be stopped (the request is ignored while it runs). "
                 "The connection to the board is closed for the update.") != QtWidgets.QMessageBox.Yes:
             return
@@ -288,13 +296,13 @@ class BootTabMixin:
     def do_boot_program(self):
         img = self._boot_check_image()
         if img is None:
-            QtWidgets.QMessageBox.warning(self, "Boot loader", "Select a valid application image first.")
+            QtWidgets.QMessageBox.warning(self._dialog_parent(self.boot_dlg), "Boot loader", "Select a valid application image first.")
             return
         if not os.path.exists(boot_update.bootloader_hex()):
-            QtWidgets.QMessageBox.warning(self, "Boot loader", "The boot loader is not built yet: press 'Build boot loader'.")
+            QtWidgets.QMessageBox.warning(self._dialog_parent(self.boot_dlg), "Boot loader", "The boot loader is not built yet: press 'Build boot loader'.")
             return
         if QtWidgets.QMessageBox.question(
-                self, "Program boot loader + application",
+                self._dialog_parent(self.boot_dlg), "Program boot loader + application",
                 "This ERASES the chip and programs the boot loader and the application image with the programmer (PKoB4).\n\n"
                 "The motor power must be off. Continue?") != QtWidgets.QMessageBox.Yes:
             return

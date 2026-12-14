@@ -79,7 +79,7 @@ print(f"generated firmware: mainCount {a} -> {b}, motor 1 state {st}")
 results["generated firmware runs (CRC + main loop)"] = crc == want and a != b
 
 # 3. back to the harness with the boot loader tab (request to the identified generated firmware)
-win.tabs.setCurrentIndex([win.tabs.tabText(i) for i in range(win.tabs.count())].index("Boot loader")); drain(0.3)
+win.open_settings_page("Boot loader"); drain(0.3)
 win.b_image.setText(boot_update.default_application_image()); win._boot_check_image(); win.b_request.setChecked(True)
 t0 = time.time(); win.b_update_btn.click(); wait_job("_boot_job", 120)
 print("harness update: %.1f s | %s" % (time.time() - t0, win.b_status.text()))

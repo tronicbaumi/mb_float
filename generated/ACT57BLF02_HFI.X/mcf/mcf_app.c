@@ -126,7 +126,8 @@ void MCF_TickStep(void)
     for (uint16_t k = 0u; k < MCF_NUM_MOTORS; k++)
     {
         MCF_MOTOR *m = &mcf.motor[k];
-        if (m->cmd.remote != 0u)        MCF_MotorTick(m);
+        MCF_MotorTick(m);                                   /* energy, parameters; the remote commands if remote */
+        if (m->cmd.remote != 0u)        continue;
         else if (k == mcf.ui.motorSel)  MCF_MotorPotCommand(m, mcf.ui.runEnable, mcf.ui.speedRpm);
         else                            MCF_MotorPotCommand(m, false, 0.0f);   /* not selected, not remote: stop */
     }

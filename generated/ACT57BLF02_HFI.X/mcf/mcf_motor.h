@@ -214,9 +214,35 @@ typedef struct
         MCF_DQ idq;               /* d/q currents [A]                    */
         float iMag;               /* |idq| [A]                           */
         float pElec;              /* electrical power [W] = 1.5 (v_alpha i_alpha + v_beta i_beta), amplitude-invariant Clarke;
-                                     v = voltage applied in the previous cycle, i = current measured now */
+                                     v = voltage applied in the previous cycle, i = current measured now; instantaneous
+                                     (PWM ripple), 0 while the inverter is off - pwr.pElec is the filtered value */
         uint16_t rawIa, rawIb, rawVdc;   /* raw ADC counts (diagnostics) */
     } meas;
+
+    /* ---------------- power and energy --------------------------------
+     * low-pass filtered (time constant pwr.tau) in every control cycle; 0 while the inverter is off.  From the
+     * measured currents, the applied voltage and the motor model (Rs, flux, Ld, Lq of MCF_MOTOR_CFG): valid in RUNNING,
+     * during the I-f startup the current is in the open-loop frame and torque / pMech are too high. */
+    struct
+    {
+        float tau;                /* filter time constant [s], writable (0.001 ... 10), start value MCF_POWER_TAU      */
+        float pElec;              /* electrical power into the motor terminals [W] (filtered meas.pElec); < 0 braking  */
+        float pCu;                /* copper loss 1.5 Rs (id^2 + iq^2) [W]                                             */
+        float torque;             /* electromagnetic torque 1.5 pp (flux + (Ld - Lq) id) iq [N m]                     */
+        float pMech;              /* electromagnetic (air-gap) power = torque * mech. speed [W]; the shaft power is
+                                     lower by friction and windage; < 0 braking                                       */
+        float eff;                /* pMech / pElec while motoring (pElec > 1 W, pMech > 0), else 0 [1]                */
+        float energyWh;           /* electrical energy into the motor since power-up or reset [Wh]; braking subtracts */
+        uint16_t resetEnergy;     /* write 1: energyWh = 0                                                            */
+        struct
+        {
+            float coef;           /* ts / tau                                                                         */
+            float pCu, torque, pMech;   /* instantaneous values of this control cycle                                 */
+            float accJ;           /* energy not yet in mWh [J]                                                        */
+            int32_t mWh;          /* whole mWh                                                                        */
+            float tauApplied;
+        } x;
+    } pwr;
 
     /* ---------------- ADC calibration ------------------------------- */
     struct
@@ -329,7 +355,7 @@ typedef struct
 
 void MCF_MotorInit(MCF_MOTOR *m, const MCF_MOTOR_CFG *cfg, const MCF_MOTOR_HW *hw);
 void MCF_MotorIsrStep(MCF_MOTOR *m);                     /* from this motor's ADC interrupt  */
-void MCF_MotorTick(MCF_MOTOR *m);                        /* every 1 ms (remote commands)      */
+void MCF_MotorTick(MCF_MOTOR *m);                        /* every 1 ms (energy, parameters, remote commands) */
 /* local user interface for a motor that is not in remote mode: run enable + signed pot speed [rpm];
  * dead zone around 0 stops, the other side of centre coasts down and restarts in the new direction */
 void MCF_MotorPotCommand(MCF_MOTOR *m, bool runEnable, float speedRpm);

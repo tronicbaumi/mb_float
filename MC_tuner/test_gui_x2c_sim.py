@@ -34,7 +34,7 @@ def until(cond, timeout=10):
 
 
 names = [win.tabs.tabText(i) for i in range(win.tabs.count())]
-check("pyX2Cscope tab right after the boot loader tab", names[-2:] == ["Boot loader", "pyX2Cscope"])
+check("pyX2Cscope tab right after the export tab", names[-2:] == ["Parameters / firmware export", "pyX2Cscope"])
 win.tabs.setCurrentIndex(names.index("pyX2Cscope"))
 check("not connected shown", "not connected" in win.xs_mode.text())
 

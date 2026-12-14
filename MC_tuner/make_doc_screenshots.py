@@ -68,6 +68,15 @@ def shot(name, tab, sub=None, sub_tabs=None):
     print(f"{name:<22} {tab}" + (f" / {sub}" if sub else ""), flush=True)
 
 
+def shot_window(name, title):
+    """a window of the Settings menu"""
+    win.open_settings_page(title)
+    drain(0.6)
+    win.settings_dialogs[title].grab().save(os.path.join(OUT, name))
+    win.settings_dialogs[title].close()
+    print(f"{name:<22} {title}", flush=True)
+
+
 win.connect_btn.click()
 t0 = time.time()
 while not win.connected and time.time() - t0 < 20:
@@ -100,8 +109,8 @@ shot("tab_rotor_select.png", "Rotor position", "Selection", win.rotor_tabs)
 shot("tab_hall.png", "Rotor position", "Hall sensors", win.rotor_tabs)
 shot("tab_qei.png", "Rotor position", "Encoder (QEI)", win.rotor_tabs)
 shot("tab_export.png", "Parameters / firmware export")
-shot("tab_boot.png", "Boot loader")
+shot_window("tab_boot.png", "Boot loader")
 shot("tab_x2c.png", "pyX2Cscope")
-shot("tab_board.png", "Board editor")
+shot_window("tab_board.png", "Board editor")
 win.close()
 sys.exit(0)

@@ -1,5 +1,5 @@
 """
-board_tab.py -- GUI tab "Board editor": motorBench(R) custom board files (YAML) for any dsPIC33A device
+board_tab.py -- GUI window "Board editor" (menu Settings): motorBench(R) custom board files (YAML) for any dsPIC33A device
 
 Mixin of MC_tuner.MainWindow.  The model (device database, possible configurations, checks, files) is board_model.py.
 Every selection list offers only what the selected device (its package) has and what is not used by another signal yet;
@@ -234,11 +234,10 @@ class BoardEditorMixin:
             self.be_doc = None
             page = QtWidgets.QLabel(f"Board editor not available: {exc}")
             page.setWordWrap(True)
-            self.tabs.addTab(page, "Board editor")
+            self.be_dlg = self._add_settings_page("Board editor", page, (600, 200))
             return
         page = QtWidgets.QWidget()
         self.be_page = page
-        self.tabs.addTab(page, "Board editor")
         outer = QtWidgets.QVBoxLayout(page)
         outer.setContentsMargins(6, 6, 6, 6)
 
@@ -314,6 +313,7 @@ class BoardEditorMixin:
         self.be_clear_btn.clicked.connect(self.do_be_clear)
         side.addWidget(self.be_clear_btn)
         body.addLayout(side, 3)
+        self.be_dlg = self._add_settings_page("Board editor", page, (1500, 900))
         self._be_refresh()
 
     def _be_initial_doc(self) -> bm.BoardDoc:
@@ -711,7 +711,7 @@ class BoardEditorMixin:
         if getattr(self, "be_doc", None) is None or not self.be_doc.modified:
             return True
         return QtWidgets.QMessageBox.question(
-            self, "Board editor", "Discard the unsaved changes of the board file?",
+            self._dialog_parent(self.be_dlg), "Board editor", "Discard the unsaved changes of the board file?",
             QtWidgets.QMessageBox.Discard | QtWidgets.QMessageBox.Cancel, QtWidgets.QMessageBox.Cancel) \
             == QtWidgets.QMessageBox.Discard
 
@@ -725,7 +725,7 @@ class BoardEditorMixin:
         if ask and not self._be_confirm_discard():
             return False
         if path is None:
-            path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Load motorBench board file", self.be_dir or hardware.BOARDS_DIR,
+            path, _ = QtWidgets.QFileDialog.getOpenFileName(self._dialog_parent(self.be_dlg), "Load motorBench board file", self.be_dir or hardware.BOARDS_DIR,
                                                             "motorBench board file (*.yaml *.yml)")
             if not path:
                 return False
@@ -734,7 +734,7 @@ class BoardEditorMixin:
         except bm.BoardModelError as exc:
             self.append_log(f"board editor: {exc}")
             if ask:
-                QtWidgets.QMessageBox.warning(self, "Board editor", str(exc))
+                QtWidgets.QMessageBox.warning(self._dialog_parent(self.be_dlg), "Board editor", str(exc))
             return False
         self.be_dir = os.path.dirname(doc.path)
         if self._be_is_reference(doc.path):
@@ -755,7 +755,7 @@ class BoardEditorMixin:
         doc = self.be_doc
         if ask and self.be_errors:
             text = "\n".join(self.be_errors[:12]) + ("\n..." if len(self.be_errors) > 12 else "")
-            if QtWidgets.QMessageBox.warning(self, "Board editor",
+            if QtWidgets.QMessageBox.warning(self._dialog_parent(self.be_dlg), "Board editor",
                                              f"The board file has {len(self.be_errors)} error(s); motorBench will not accept "
                                              f"it:\n\n{text}\n\nSave it anyway?",
                                              QtWidgets.QMessageBox.Save | QtWidgets.QMessageBox.Cancel,
@@ -767,7 +767,7 @@ class BoardEditorMixin:
             name = re.sub(r"[^A-Za-z0-9_.-]+", "-", str(doc.get("identification.id", "") or "board")).strip("-") or "board"
             start = os.path.join(self.be_dir if self.be_dir and not self.be_dir.startswith(hardware.BOARDS_DIR)
                                  else os.path.expanduser("~"), f"{name}.yaml")
-            path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save motorBench board file", start,
+            path, _ = QtWidgets.QFileDialog.getSaveFileName(self._dialog_parent(self.be_dlg), "Save motorBench board file", start,
                                                             "motorBench board file (*.yaml *.yml)")
             if not path:
                 return False
@@ -777,14 +777,14 @@ class BoardEditorMixin:
             msg = "The reference board files of the firmware are not overwritten: choose another name."
             self.append_log(f"board editor: {msg}")
             if ask:
-                QtWidgets.QMessageBox.warning(self, "Board editor", msg)
+                QtWidgets.QMessageBox.warning(self._dialog_parent(self.be_dlg), "Board editor", msg)
             return False
         try:
             doc.save(path)
         except OSError as exc:
             self.append_log(f"board editor: save FAILED: {exc}")
             if ask:
-                QtWidgets.QMessageBox.warning(self, "Board editor", str(exc))
+                QtWidgets.QMessageBox.warning(self._dialog_parent(self.be_dlg), "Board editor", str(exc))
             return False
         self.be_dir = os.path.dirname(doc.path)
         self.append_log(f"board editor: saved {doc.path}" + (f" ({len(self.be_errors)} errors)" if self.be_errors else ""))
@@ -798,6 +798,7 @@ class BoardEditorMixin:
         if self.be_doc.path and not self.be_doc.modified:
             self.do_hw_add(self.be_doc.path)
             self.top_tabs.setCurrentIndex(1)
+            self.activateWindow()                       # show it there
 
     def do_be_device(self, name: Optional[str]):
         if name and name != self.be_doc.device_name:

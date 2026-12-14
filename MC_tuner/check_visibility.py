@@ -1,4 +1,4 @@
-"""Headless check: every button / input of every tab must be visible, inside its page and not truncated."""
+"""Headless check: every button / input of every tab and Settings window must be visible, inside its page and not truncated."""
 import os, sys, time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen"); os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 from types import SimpleNamespace
@@ -15,9 +15,14 @@ def drain(s):
 drain(0.5)
 print(f"window {win.width()}x{win.height()}  (minimum {win.minimumSizeHint().width()}x{win.minimumSizeHint().height()})")
 bad = 0
-for ti in range(win.tabs.count()):
-    win.tabs.setCurrentIndex(ti); drain(0.3)
-    page = win.tabs.widget(ti); name = win.tabs.tabText(ti)
+pages = [(win.tabs.tabText(i), win.tabs.widget(i), i) for i in range(win.tabs.count())]
+pages += [(title, dlg, None) for title, dlg in win.settings_dialogs.items()]   # windows of the Settings menu
+for name, page, ti in pages:
+    if ti is None:
+        win.open_settings_page(name)
+    else:
+        win.tabs.setCurrentIndex(ti)
+    drain(0.3)
     prect = page.rect()
     n = 0
     for w in page.findChildren(QtWidgets.QWidget):

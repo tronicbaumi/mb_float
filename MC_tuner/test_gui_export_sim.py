@@ -33,10 +33,11 @@ def wait_for(btn, timeout=300):
 names = [win.tabs.tabText(i) for i in range(win.tabs.count())]
 i_exp = names.index("Parameters / firmware export")
 rnames = [win.rotor_tabs.tabText(i) for i in range(win.rotor_tabs.count())]
-# estimator and HFI are sub tabs of "Rotor position" (HFI after the estimator); the export tab comes before the boot loader tab,
-# then pyX2Cscope and the board editor
+# estimator and HFI are sub tabs of "Rotor position" (HFI after the estimator); the export tab comes before pyX2Cscope;
+# boot loader and board editor are in the Settings menu
 ok = ("Sensorless estimator" in rnames and rnames.index("HFI (standstill)") == rnames.index("Sensorless estimator") + 1
-      and names[i_exp - 1] == "Rotor position" and names[-3:] == ["Boot loader", "pyX2Cscope", "Board editor"])
+      and names[i_exp - 1] == "Rotor position" and names[i_exp + 1:] == ["pyX2Cscope"]
+      and list(win.settings_actions) == ["Boot loader", "Board editor"])
 print("tabs:", names, rnames, "| layout:", ok)
 
 # parameters as if identified / tuned

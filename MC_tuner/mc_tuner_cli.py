@@ -124,7 +124,7 @@ ACTIONS: List[Action] = [
     # reports
     Action("results", "a_results", "measurement, gains, estimator parameters and export values as JSON (stdout or FILE)",
            arg="[FILE]"),
-    Action("screenshot", "a_screenshot", "picture of the GUI (optionally of a tab: FILE@TAB, TAB = part of its title)",
+    Action("screenshot", "a_screenshot", "picture of the GUI (optionally of a tab or a Settings window: FILE@TAB, TAB = part of its title)",
            arg="FILE[@TAB]"),
     Action("settings", "a_settings", "the settings the session uses (JSON)"),
     Action("fields", "a_fields", "every settable field (--set NAME=VALUE) with type, value and tooltip", arg="[FILTER]"),
@@ -817,6 +817,13 @@ class Cli:
         fn, _, tab = arg.partition("@")
         w = self.win
         if tab:
+            for title, dlg in w.settings_dialogs.items():          # Boot loader / Board editor: own windows
+                if tab.lower() in title.lower():
+                    w.open_settings_page(title)
+                    self.drain(0.3)
+                    ok = dlg.grab().save(fn)
+                    dlg.close()
+                    return ok, os.path.abspath(fn)
             for tw in [w.tabs] + [getattr(w, n) for n in ("rotor_tabs", "top_tabs") if hasattr(w, n)]:
                 for i in range(tw.count()):
                     if tab.lower() in tw.tabText(i).lower():
