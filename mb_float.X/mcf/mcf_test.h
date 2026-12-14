@@ -1,3 +1,34 @@
+/*******************************************************************************
+* SOFTWARE LICENSE AGREEMENT
+*
+* (c) [2026] Microchip Technology Inc. and its subsidiaries
+*
+* Subject to your compliance with these terms, you may use this Microchip
+* software and any derivatives exclusively with Microchip products.
+* You are responsible for complying with third party license terms applicable to
+* your use of third party software (including open source software) that may
+* accompany this Microchip software.
+*
+* Redistribution of this Microchip software in source or binary form is allowed
+* and must include the above terms of use and the following disclaimer with the
+* distribution and accompanying materials.
+*
+* SOFTWARE IS "AS IS." NO WARRANTIES, WHETHER EXPRESS, IMPLIED OR STATUTORY,
+* APPLY TO THIS SOFTWARE, INCLUDING ANY IMPLIED WARRANTIES OF NON-INFRINGEMENT,
+* MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT WILL
+* MICROCHIP BE LIABLE FOR ANY INDIRECT, SPECIAL, PUNITIVE, INCIDENTAL OR
+* CONSEQUENTIAL LOSS, DAMAGE, COST OR EXPENSE OF ANY KIND WHATSOEVER RELATED TO
+* THE SOFTWARE, HOWEVER CAUSED, EVEN IF MICROCHIP HAS BEEN ADVISED OF THE
+* POSSIBILITY OR THE DAMAGES ARE FORESEEABLE. TO THE FULLEST EXTENT ALLOWED BY
+* LAW, MICROCHIP'S TOTAL LIABILITY ON ALL CLAIMS RELATED TO THE SOFTWARE WILL
+* NOT EXCEED AMOUNT OF FEES, IF ANY, YOU PAID DIRECTLY TO MICROCHIP FOR THIS
+* SOFTWARE
+*
+* You agree that you are solely responsible for testing the code and
+* determining its suitability.  Microchip has no obligation to modify, test,
+* certify, or support the code.
+*
+*******************************************************************************/
 /**
  * mcf_test.h -- floating-point port of the MCAF test harness
  *
@@ -10,6 +41,11 @@
  *   (and cleared) unless  mcf.systest.guard.key == MCF_TEST_GUARD_VALID.
  *
  * OPERATING MODE  (mcf.test.operatingMode)
+ *   MCF_OM_QEI            6  test state machine, current loop on the angle of the quadrature encoder (mcf.qei)
+ *   MCF_OM_HALL           5 test state machine, current loop on the angle of the three Hall sensors (mcf.hall)
+ *   MCF_OM_HFI            4 test state machine, current loop on the angle of the high-frequency-injection observer
+ *                            (mcf.hfi in mcf.h): initial position pulses, then HF voltage in the estimated d axis
+ *                            (square wave at half the PWM frequency, or sine) -> rotor angle from the q-axis HF current
  *   MCF_OM_NORMAL         3  normal state machine, velocity + current loop
  *   MCF_OM_FORCE_CURRENT  2  test state machine, current loop only (velocity loop off)
  *   MCF_OM_FORCE_VOLTAGE_DQ 1 test state machine, vdq = vdqCmd + perturbation (no loops)
@@ -38,7 +74,10 @@ typedef enum
     MCF_OM_DISABLED         = 0,
     MCF_OM_FORCE_VOLTAGE_DQ = 1,
     MCF_OM_FORCE_CURRENT    = 2,
-    MCF_OM_NORMAL           = 3
+    MCF_OM_NORMAL           = 3,
+    MCF_OM_HFI              = 4,  /* current loop on the angle of the HF-injection observer (mcf.hfi) */
+    MCF_OM_HALL             = 5,  /* current loop on the angle of the Hall sensors (mcf.hall) */
+    MCF_OM_QEI              = 6   /* current loop on the angle of the quadrature encoder (mcf.qei) */
 } MCF_OPERATING_MODE;
 
 enum MCF_TEST_CONSTANTS
@@ -147,6 +186,21 @@ typedef struct
 static inline bool MCF_TestOverride(const volatile MCF_TEST *t, uint16_t bit)
 {
     return (t->overrides & bit) != 0u;
+}
+
+static inline bool MCF_TestOperatingModeHfi(const volatile MCF_TEST *t)
+{
+    return t->operatingMode == MCF_OM_HFI;
+}
+
+static inline bool MCF_TestOperatingModeQei(const volatile MCF_TEST *t)
+{
+    return t->operatingMode == MCF_OM_QEI;
+}
+
+static inline bool MCF_TestOperatingModeHall(const volatile MCF_TEST *t)
+{
+    return t->operatingMode == MCF_OM_HALL;
 }
 
 static inline bool MCF_TestOperatingModeNormal(const volatile MCF_TEST *t)

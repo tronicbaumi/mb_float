@@ -6,7 +6,7 @@
    <mfrCompanyName/>
    <mfrMotorName>Langratec BLM3536-6T</mfrMotorName>
    <mfrPartNumber/>
-   <mfrAdditionalInfo>measured with the PI tuner (MCLV-48V-300W) on 2026-11-18</mfrAdditionalInfo>
+   <mfrAdditionalInfo>measured with the MC tuner (MCLV-48V-300W) on 2026-11-18</mfrAdditionalInfo>
    <mchpDirectPartNumber/>
    <nameplate>
       <namePlateRatedCurrentContinuous>18.0 A</namePlateRatedCurrentContinuous>

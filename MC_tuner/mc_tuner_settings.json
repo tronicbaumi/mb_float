@@ -1,0 +1,126 @@
+{
+ "v": 24.0,
+ "i": 8.0,
+ "n": 3200.0,
+ "pp": 4,
+ "kv": 0.0,
+ "bw": 1000.0,
+ "os": 8.0,
+ "delay": 75.0,
+ "port": "COM3",
+ "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\out\\mb_float\\mb_float.elf",
+ "xdir": "C:\\_data\\github\\mb_float\\generated",
+ "xname": "act57blf02_hfi",
+ "xopt": "2",
+ "xoc": 21.2,
+ "hfi_en": true,
+ "hfi_pct": 15.0,
+ "rotor": "",
+ "hall": {
+  "table": [
+   [
+    2,
+    6,
+    4,
+    5,
+    1,
+    3
+   ],
+   [
+    -2.5608925819396973,
+    -1.3809969425201416,
+    -0.5018914341926575,
+    0.7046839594841003,
+    1.6732566356658936,
+    2.6956262588500977
+   ]
+  ],
+  "pins": [
+   4,
+   5,
+   6
+  ],
+  "invert": 0,
+  "offset_deg": 0.0,
+  "interp": true
+ },
+ "qei": {
+  "cal": [
+   4054,
+   1
+  ],
+  "lines": 1024,
+  "swap": false,
+  "offset_deg": 0.0,
+  "win": 100,
+  "filt": 0.4,
+  "ical": 3.0
+ },
+ "boot_image": "C:\\_data\\github\\mb_float\\mb_float.X\\out\\mb_float\\mb_float.hex",
+ "boot_baud": 460800,
+ "hw_board": "C:\\_data\\github\\mb_float\\hardware\\boards\\mclv-48v-300w_dspic33ak512mc510.yaml",
+ "hw_custom": [],
+ "be_dir": "",
+ "x2c": {
+  "watch": [
+   {
+    "name": "cpu_load",
+    "sfr": false,
+    "live": true,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
+   }
+  ],
+  "scope": [
+   {
+    "name": "mcf.motor.est.omegaMr[0]",
+    "sfr": false,
+    "on": false,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     90,
+     170,
+     255
+    ]
+   },
+   {
+    "name": "mcf.motor.meas.pElec[0]",
+    "sfr": false,
+    "on": false,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     255,
+     120,
+     70
+    ]
+   },
+   {
+    "name": "cpu_load",
+    "sfr": false,
+    "on": true,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     120,
+     220,
+     120
+    ]
+   }
+  ],
+  "trig": "(none - free running)",
+  "mode": 0,
+  "edge": 0,
+  "level": 0.0,
+  "pre": 20,
+  "factor": 10,
+  "ts_us": 50.0,
+  "live": true,
+  "interval": 250,
+  "trend_s": 30.0
+ }
+}

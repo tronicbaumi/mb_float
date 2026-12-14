@@ -1,3 +1,34 @@
+/*******************************************************************************
+* SOFTWARE LICENSE AGREEMENT
+*
+* (c) [2026] Microchip Technology Inc. and its subsidiaries
+*
+* Subject to your compliance with these terms, you may use this Microchip
+* software and any derivatives exclusively with Microchip products.
+* You are responsible for complying with third party license terms applicable to
+* your use of third party software (including open source software) that may
+* accompany this Microchip software.
+*
+* Redistribution of this Microchip software in source or binary form is allowed
+* and must include the above terms of use and the following disclaimer with the
+* distribution and accompanying materials.
+*
+* SOFTWARE IS "AS IS." NO WARRANTIES, WHETHER EXPRESS, IMPLIED OR STATUTORY,
+* APPLY TO THIS SOFTWARE, INCLUDING ANY IMPLIED WARRANTIES OF NON-INFRINGEMENT,
+* MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT WILL
+* MICROCHIP BE LIABLE FOR ANY INDIRECT, SPECIAL, PUNITIVE, INCIDENTAL OR
+* CONSEQUENTIAL LOSS, DAMAGE, COST OR EXPENSE OF ANY KIND WHATSOEVER RELATED TO
+* THE SOFTWARE, HOWEVER CAUSED, EVEN IF MICROCHIP HAS BEEN ADVISED OF THE
+* POSSIBILITY OR THE DAMAGES ARE FORESEEABLE. TO THE FULLEST EXTENT ALLOWED BY
+* LAW, MICROCHIP'S TOTAL LIABILITY ON ALL CLAIMS RELATED TO THE SOFTWARE WILL
+* NOT EXCEED AMOUNT OF FEES, IF ANY, YOU PAID DIRECTLY TO MICROCHIP FOR THIS
+* SOFTWARE
+*
+* You agree that you are solely responsible for testing the code and
+* determining its suitability.  Microchip has no obligation to modify, test,
+* certify, or support the code.
+*
+*******************************************************************************/
 /**
  * mcf.c -- floating-point sensorless FOC for dsPIC33AK128MC106 / MCLV-48V-300W
  *
@@ -23,6 +54,7 @@
 #include "timing.h"
 #include "diagnostics.h"
 #include "mcf_test.h"
+#include "mdfu_boot_entry.h"
 
 MCF_DATA mcf;
 
@@ -478,6 +510,919 @@ static float CogStep(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* High-frequency injection (HFI): initial position pulses + observer  */
+/* (mcf.test.operatingMode = MCF_OM_HFI, parameters and monitor: mcf.hfi) */
+/* ------------------------------------------------------------------ */
+/* Timing of the current measurement: the current sampled in control cycle k contains the voltage commanded in cycle
+ * k-2 (the same 1.5 sample delay the back-EMF estimator compensates), i.e.  i[k] - i[k-1] = Ts * L^-1 * v[k-2].      */
+#define MCF_HFI_POL_REPEAT  8u       /* polarity: number of (+d, -d) pulse pairs that are summed                    */
+#define MCF_HFI_SQ_K_LP     0.08f    /* square wave: demodulation low-pass per control cycle (corner 1.6 krad/s)  */
+#define MCF_HFI_SQ_K_DEN    0.01f    /* square wave: low-pass of the d-axis amplitude (it only normalises)         */
+#define MCF_HFI_SQ_DEN_MIN  0.003f   /* [A] smallest usable d-axis HF current                                       */
+static float hfiDelta;                  /* (1/Ld - 1/Lq)/2 [1/H]                                                  */
+static float hfiWh;                     /* sine carrier [rad/s]                                                   */
+static float hfiKHp, hfiKLp;            /* high-pass / demodulation low-pass coefficients per cycle (sine)       */
+static float hfiKInv;                   /* Lq / (Lq - Ld): current ratio -> angle (small signal)                 */
+static float hfiKp, hfiKi;              /* PLL                                                                   */
+static float hfiAccelMech;              /* acceleration the PLL can follow [rad/s^2 mech]: 0.15 wn^2 / pole pairs */
+
+static uint16_t hfiK, hfiC;             /* pulse index, cycle within the pulse                                   */
+static MCF_AB   hfiI0;                  /* current before the pulse (baseline)                                   */
+static float    hfiPeak;                /* largest current rise along the pulse so far                           */
+static float    hfiZr, hfiZi, hfiSumA;  /* sums for the 2nd harmonic of the scan                                 */
+static MCF_AB   hfiI1, hfiI2;           /* i[k-1], i[k-2]                                                        */
+static MCF_SINCOS hfiScOld;             /* sin / cos of the injection angle two cycles ago                       */
+static float    hfiPh, hfiIqLp, hfiIqLp2, hfiIdLp, hfiIdLp2, hfiNum, hfiDen;
+static int16_t  hfiSq;
+static float    hfiIqRamp, hfiIdRamp;
+
+static void HfiInit(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    h->magic       = MCF_HFI_MAGIC;
+    h->initDetect  = 1u;
+    h->vh          = 2.0f;
+    h->fh          = 3000.0f;
+    h->ld          = MCF_LD;
+    h->lq          = MCF_LQ;
+    h->pllBw       = 125.0f;
+    h->pllZeta     = 1.0f;
+    h->iSlew       = 2000.0f;
+    h->maxRpm      = 1000.0f;
+    h->pulseCycles = 2u;
+    h->polCycles   = 3u;
+    h->settleCycles= 40u;
+    h->pulseV      = 3.0f;
+    h->polV        = 4.0f;
+    h->pulseIMax   = 8.0f;
+    h->polMin      = 0.006f;
+}
+
+/* 1 kHz: everything that needs divisions or trigonometry and only depends on the parameters */
+static void HfiParUpdate(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    const float ld = h->ld, lq = h->lq;
+    hfiDelta = ((ld > 1.0e-7f) && (lq > 1.0e-7f)) ? (0.5f * (1.0f / ld - 1.0f / lq)) : 0.0f;
+    h->anisoExp = ((ld > 1.0e-7f) && (lq > 1.0e-7f)) ? (absf(lq - ld) / (lq + ld)) : 0.0f;
+
+    const float fs = 1.0f / MCF_TS;
+    const float fh = clampf(h->fh, 100.0f, 0.4f * fs);
+    hfiWh   = MCF_TWO_PI * fh;
+    const float a = 0.2f;                                     /* high-pass corner (each of two sections) = carrier / 5 */
+    hfiKHp     = hfiWh * a * MCF_TS;
+    hfiKLp     = minf(0.25f * hfiWh * MCF_TS, 0.5f);          /* demodulation low-pass = carrier / 4  */
+    hfiKInv    = (absf(hfiDelta) > 1.0e-3f) ? (1.0f / (2.0f * hfiDelta * ld)) : 0.0f;
+
+    /* the demodulation filters sit inside the PLL loop: keep the loop well below the carrier */
+    const float wn = clampf(h->pllBw, 20.0f, (h->injMode == 1u) ? (0.03f * hfiWh) : 1000.0f);
+    const float z  = clampf(h->pllZeta, 0.3f, 3.0f);
+    hfiKp = 2.0f * z * wn;
+    hfiKi = wn * wn;
+    /* a type-2 PLL follows an acceleration a with the angle error a / wn^2: keep it below ~0.15 rad (the HFI noise is large) */
+    hfiAccelMech = (mcf.mot.polePairs > 0.5f) ? (0.15f * wn * wn / mcf.mot.polePairs) : 0.0f;
+}
+
+static void HfiOutputsIdle(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    h->pulseOn = 0u;
+    h->pulseVnow = 0.0f;
+    h->vInj = 0.0f;
+}
+
+/* entry into an active control state, and whenever the mode is left */
+static void HfiReset(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    h->state = MCF_HFI_IDLE;
+    h->error = MCF_HFI_ERR_NONE;
+    h->theta = 0.0f;  h->omega = 0.0f;  h->rpm = 0.0f;
+    h->err = 0.0f;  h->errF = 0.0f;  h->iqHf = 0.0f;
+    HfiOutputsIdle();
+    hfiIqRamp = hfiIdRamp = 0.0f;
+}
+
+static void HfiFail(uint16_t code)
+{
+    mcf.hfi.error = code;
+    mcf.hfi.state = MCF_HFI_FAIL;
+    HfiOutputsIdle();
+}
+
+static void HfiPulseBegin(uint16_t state)
+{
+    mcf.hfi.state = state;
+    hfiK = 0u;  hfiC = 0u;  hfiPeak = 0.0f;
+    hfiZr = hfiZi = hfiSumA = 0.0f;
+}
+
+/* one control cycle of the pulse sequence.  Every pulse is bipolar (+v for n cycles, -v for n cycles: the current
+ * returns to ~0), followed by settleCycles of zero voltage.  The current rise along the pulse direction is the
+ * largest value of  (i - i_before) . u  in the cycles n ... n+2 (covers a measurement delay of one or two cycles).
+ * It is proportional to u L^-1 u = Sigma + Delta cos(2 (phi - theta_d)): largest along the d axis if Ld < Lq.     */
+static void HfiPulseStep(bool polarity)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    const MCF_AB *i = &mcf.meas.iab;
+
+    uint16_t n = polarity ? h->polCycles : h->pulseCycles;
+    n = (n < 1u) ? 1u : ((n > 20u) ? 20u : n);
+    uint16_t settle = h->settleCycles;
+    settle = (settle < 4u) ? 4u : ((settle > 2000u) ? 2000u : settle);
+    const float vmaxP = 0.5f * MCF_VLIM_PER_VDC * mcf.meas.vdc;
+    const float v = clampf(polarity ? h->polV : h->pulseV, 0.0f, vmaxP);
+
+    const float phi = polarity ? wrapPi(h->thetaDet + (((hfiK & 1u) != 0u) ? MCF_PI_VAL : 0.0f))
+                               : (-MCF_PI_VAL + (float)hfiK * (MCF_TWO_PI / (float)MCF_HFI_NDIR));
+    MCF_SINCOS u;
+    sincosOf(phi, &u);
+
+    if ((absf(i->alpha) > h->pulseIMax) || (absf(i->beta) > h->pulseIMax))
+    {
+        HfiFail(MCF_HFI_ERR_PULSE_CURRENT);
+        return;
+    }
+
+    if (hfiC == 0u)
+    {
+        hfiI0 = *i;
+        hfiPeak = 0.0f;
+    }
+    if ((hfiC >= n) && (hfiC <= n + 2u))
+    {
+        const float a = (i->alpha - hfiI0.alpha) * u.cos + (i->beta - hfiI0.beta) * u.sin;
+        if (a > hfiPeak) hfiPeak = a;
+    }
+
+    h->pulseOn   = 1u;
+    h->pulseVnow = (hfiC < n) ? v : ((hfiC < 2u * n) ? -v : 0.0f);
+    mcf.ctl.theta = phi;
+
+    if (++hfiC < (uint16_t)(2u * n + settle)) return;
+
+    /* pulse pair finished */
+    hfiC = 0u;
+    if (!polarity)
+    {
+        (&h->scanA0)[hfiK] = hfiPeak;                       /* scanA0 ... scanA11 are consecutive floats */
+        hfiZr  += hfiPeak * cosf(2.0f * phi);
+        hfiZi  += hfiPeak * sinf(2.0f * phi);
+        hfiSumA += hfiPeak;
+        if (++hfiK < MCF_HFI_NDIR) return;
+
+        /* all directions measured: axis of the largest current = 0.5 * arg(sum A e^{j 2 phi}) */
+        const float axis  = 0.5f * atan2f(hfiZi, hfiZr);
+        const float zAbs  = sqrtPos(hfiZr * hfiZr + hfiZi * hfiZi);
+        h->aniso = (hfiSumA > 1.0e-6f) ? (2.0f * zAbs / hfiSumA) : 0.0f;
+        const float need = (h->anisoExp > 0.0f) ? (0.3f * h->anisoExp) : 0.02f;
+        if (!(h->aniso >= need))
+        {
+            HfiFail(MCF_HFI_ERR_NO_SALIENCY);
+            return;
+        }
+        /* Ld < Lq: the current is largest along d;  Ld > Lq: along q */
+        h->thetaDet = wrapPi((hfiDelta >= 0.0f) ? axis : (axis - 0.5f * MCF_PI_VAL));
+        h->polA0 = h->polA1 = 0.0f;
+        HfiPulseBegin(MCF_HFI_POLARITY);
+    }
+    else
+    {
+        (&h->polA0)[hfiK & 1u] += hfiPeak;                  /* the +d / -d pulse pairs are repeated and summed: the contrast is only 1 ... 3 % */
+        if (++hfiK < (2u * MCF_HFI_POL_REPEAT)) return;
+
+        const float s = h->polA0 + h->polA1;
+        h->polMetric = (s > 1.0e-6f) ? ((h->polA0 - h->polA1) / s) : 0.0f;
+        if (!(absf(h->polMetric) >= h->polMin))
+        {
+            HfiFail(MCF_HFI_ERR_POLARITY);
+            return;
+        }
+        /* the positive d pulse adds to the magnet flux: more saturation, less inductance, more current */
+        bool flip = (h->polMetric < 0.0f);
+        if (h->polInvert != 0u) flip = !flip;
+        if (flip) h->thetaDet = wrapPi(h->thetaDet + MCF_PI_VAL);
+        h->theta = h->thetaDet;
+        /* hand over to the observer */
+        h->pulseOn = 0u;
+        h->pulseVnow = 0.0f;
+        mcf.ctl.piD.integ = mcf.ctl.piQ.integ = mcf.ctl.piW.integ = 0.0f;
+        hfiI1 = hfiI2 = *i;
+        hfiPh = 0.0f;  hfiIqLp = hfiIqLp2 = hfiIdLp = hfiIdLp2 = 0.0f;  hfiNum = hfiDen = 0.0f;  hfiSq = 1;
+        hfiIqRamp = hfiIdRamp = 0.0f;
+        h->omega = 0.0f;
+        mcf.ctl.omegaCmd = 0.0f;
+        h->state = MCF_HFI_RUN;
+    }
+}
+
+/* HF injection + demodulation + PLL, one call per control cycle (state RUN) */
+static void HfiTrack(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+    const float ts = MCF_TS;
+    const MCF_AB i0 = mcf.meas.iab;                          /* i[k] */
+
+    const float vh = clampf(h->vh, 0.0f, 0.4f * MCF_VLIM_PER_VDC * mcf.meas.vdc);
+    if (absf(hfiDelta) < 1.0e-3f)
+    {
+        HfiFail(MCF_HFI_ERR_PARAM);
+        return;
+    }
+
+    float epsN;                                              /* ~ sin(2 * angle error) */
+    if (h->injMode == 0u)
+    {
+        /* square wave: v[k] = s_k vh with s alternating every control cycle (half the PWM frequency).  The current is sampled
+         * in the middle of the voltage period, so this Nyquist signal reaches the measurement attenuated (about 10 % on
+         * the MCLV-48V-300W) and with a board-dependent delay and sign.  Therefore: first difference of the current (the
+         * slow torque current drops out) times the injection sign, low-passed in the estimated q and d axis; the RATIO
+         * r = Delta sin 2e / (Sigma + Delta cos 2e) does not depend on amplitude, delay or sign of that response. */
+        hfiSq = (int16_t)(-hfiSq);
+        const float s  = (float)hfiSq;
+        const float da = i0.alpha - hfiI1.alpha;
+        const float db = i0.beta  - hfiI1.beta;
+        const float yd = ( da * hfiScOld.cos + db * hfiScOld.sin) * s;
+        const float yq = (-da * hfiScOld.sin + db * hfiScOld.cos) * s;
+        hfiNum += MCF_HFI_SQ_K_LP  * (yq - hfiNum);
+        hfiDen += MCF_HFI_SQ_K_DEN * (yd - hfiDen);
+        h->iqHf = hfiNum;
+        epsN    = (absf(hfiDen) > MCF_HFI_SQ_DEN_MIN) ? (2.0f * hfiNum / hfiDen * hfiKInv) : 0.0f;
+        h->vInj = s * vh;
+    }
+    else
+    {
+        /* sine: q and d HF currents (second-order high-pass: the torque current and its ramps are removed), the
+         * correlation of the two normalised by the d power gives  r = Delta sin 2e / (Sigma + Delta cos 2e),
+         * independent of the carrier phase, amplitude and filter delays */
+        hfiPh += hfiWh * ts;
+        if (hfiPh > MCF_TWO_PI) hfiPh -= MCF_TWO_PI;
+        const float iq = -i0.alpha * hfiScOld.sin + i0.beta * hfiScOld.cos;
+        const float id =  i0.alpha * hfiScOld.cos + i0.beta * hfiScOld.sin;
+        float h1 = iq - hfiIqLp;   hfiIqLp += hfiKHp * h1;
+        const float hpq = h1 - hfiIqLp2;   hfiIqLp2 += hfiKHp * hpq;
+        h1 = id - hfiIdLp;         hfiIdLp += hfiKHp * h1;
+        const float hpd = h1 - hfiIdLp2;   hfiIdLp2 += hfiKHp * hpd;
+        hfiNum += hfiKLp * (hpq * hpd - hfiNum);
+        hfiDen += hfiKLp * (hpd * hpd - hfiDen);
+        h->iqHf = hpq;
+        epsN    = (hfiDen > 1.0e-5f) ? (2.0f * hfiNum / hfiDen * hfiKInv) : 0.0f;
+        h->vInj = vh * sinf(hfiPh);
+    }
+    epsN = clampf(epsN, -1.0f, 1.0f);
+
+    /* PLL: angle error (small-signal) = 0.5 * epsN, minus the cross-saturation shift of the saliency axis */
+    float err = 0.5f * epsN - h->csComp * mcf.ctl.idqRef.q;
+    h->err  = err;
+    h->errF += (MCF_TS * 200.0f) * (absf(err) - h->errF);
+    h->omega += hfiKi * err * ts;
+    h->theta  = wrapPi(h->theta + (h->omega + hfiKp * err) * ts);
+
+    h->rpm = h->omega * rpmPerEl;
+    if (absf(h->rpm) > 1.5f * h->maxRpm)                     /* the torque is tapered at maxRpm: this is lost control */
+    {
+        HfiFail(MCF_HFI_ERR_SPEED);
+        return;
+    }
+    mcf.ctl.theta = h->theta;
+
+    /* current command: slewed torque current, or the speed loop (1 kHz, in ActiveStep) */
+    const float imax = mcf.mot.iqMax;
+    const float step = h->iSlew * ts;
+    if (h->speedLoop == 0u)
+    {
+        float iqT = clampf(h->iqCmd, -imax, imax);
+        if ((h->rpm * iqT) > 0.0f)                           /* speed limit: no more torque in the direction of rotation */
+            iqT *= clampf((1.0f - absf(h->rpm) / h->maxRpm) * 5.0f, 0.0f, 1.0f);
+        hfiIqRamp += clampf(iqT - hfiIqRamp, -step, step);
+        hfiIdRamp += clampf(clampf(h->idCmd, -imax, imax) - hfiIdRamp, -step, step);
+        mcf.ctl.idqRef.q = hfiIqRamp;
+        mcf.ctl.idqRef.d = hfiIdRamp;
+    }
+    else
+    {
+        mcf.ctl.direction = (h->speedCmdRpm < 0.0f) ? -1 : 1;
+    }
+
+    hfiI2 = hfiI1;  hfiI1 = i0;
+}
+
+/* one control cycle in HFI mode: replaces estimator and startup */
+static void HfiStep(void)
+{
+    volatile MCF_HFI *h = &mcf.hfi;
+
+    /* sin / cos of the angle two cycles ago: mcf.ctl.sc still holds the previous cycle's, hfiScOld its predecessor */
+    const MCF_SINCOS scPrev = mcf.ctl.sc;
+
+    if (h->run == 0u)
+    {
+        if (h->state != MCF_HFI_IDLE) { HfiOutputsIdle(); h->state = MCF_HFI_IDLE; h->error = MCF_HFI_ERR_NONE; }
+        h->omega = 0.0f;  h->rpm = 0.0f;
+        hfiIqRamp = hfiIdRamp = 0.0f;
+        mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+        mcf.ctl.theta = h->theta;
+    }
+    else
+    {
+        switch (h->state)
+        {
+        case MCF_HFI_IDLE:
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            if (h->initDetect != 0u)
+            {
+                if (!(mcf.meas.vdc > MCF_VDC_UNDERVOLTAGE)) break;
+                HfiPulseBegin(MCF_HFI_SCAN);
+                mcf.ctl.theta = h->theta;
+            }
+            else
+            {
+                h->theta = wrapPi(h->thetaInit);
+                h->thetaDet = h->theta;
+                mcf.ctl.piD.integ = mcf.ctl.piQ.integ = mcf.ctl.piW.integ = 0.0f;
+                hfiI1 = hfiI2 = mcf.meas.iab;
+                hfiPh = 0.0f;  hfiIqLp = hfiIqLp2 = hfiIdLp = hfiIdLp2 = 0.0f;  hfiNum = hfiDen = 0.0f;  hfiSq = 1;
+                hfiIqRamp = hfiIdRamp = 0.0f;
+                h->omega = 0.0f;
+                mcf.ctl.omegaCmd = 0.0f;
+                h->state = MCF_HFI_RUN;
+            }
+            break;
+        case MCF_HFI_SCAN:
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            HfiPulseStep(false);
+            break;
+        case MCF_HFI_POLARITY:
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            HfiPulseStep(true);
+            break;
+        case MCF_HFI_RUN:
+            HfiTrack();
+            break;
+        default:                                             /* FAIL: stays until run = 0 */
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            h->omega = 0.0f;  h->rpm = 0.0f;
+            mcf.ctl.theta = h->theta;
+            break;
+        }
+    }
+
+    hfiScOld = scPrev;
+    mcf.est.theta = h->theta;                                /* the rest of the firmware (monitor, speed loop) sees the HFI observer */
+    mcf.est.omega = h->omega;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hall-sensor rotor position (mcf.test.operatingMode = MCF_OM_HALL)    */
+/* ------------------------------------------------------------------ */
+#define MCF_HALL_ALIGN_TIME  1.0f    /* [s] d current holds the rotor before the sweep                           */
+#define MCF_HALL_SWEEP_REV   1.5f    /* electrical revolutions of each calibration sweep                         */
+#define MCF_HALL_K_OMEGA     0.35f   /* speed low-pass per transition                                            */
+static uint16_t hallIdx[8];             /* Hall code -> sector index 0..5 (6 = invalid)                           */
+static float    hallEdge[6], hallSpan[6];
+static uint16_t hallLast, hallRawPrev;
+static uint32_t hallCnt;                /* control cycles since the last transition                               */
+static float    hallOmegaF;
+static float    hallIdRamp, hallIqRamp;
+static uint32_t hallTimer;
+static float    hallSwept;
+static uint16_t hallRingCode[6];  static float hallRingAng[6];  static uint16_t hallNF;
+static float    hallBAng[8];  static bool hallBSeen[8];
+
+/* Hall input port and default bits; the device pin header (mcc_generated_files/system/pins.h) may name others
+ * (dsPIC33AK512MC510 DIM: Hall connector J5 on RD4/RD5/RD6).  Default: PORT C, RC6/RC7/RC8 (QEI lines J7). */
+#ifndef MCF_HALL_PORT
+#define MCF_HALL_PORT   PORTC
+#define MCF_HALL_PIN_A  6u
+#define MCF_HALL_PIN_B  7u
+#define MCF_HALL_PIN_C  8u
+#endif
+
+static void HallInit(void)
+{
+    volatile MCF_HALL *h = &mcf.hall;
+    h->magic      = MCF_HALL_MAGIC;
+    h->calibrate  = 1u;
+    h->pinA = MCF_HALL_PIN_A;  h->pinB = MCF_HALL_PIN_B;  h->pinC = MCF_HALL_PIN_C;
+    h->iSlew      = 2000.0f;
+    h->maxRpm     = 1000.0f;
+    h->calCurrent = 3.0f;
+    h->calRate    = 4.0f;
+    h->interp     = 1u;
+}
+
+static uint16_t HallRead(void)
+{
+    volatile MCF_HALL *h = &mcf.hall;
+    const uint32_t p = MCF_HALL_PORT;
+    h->portc = (uint16_t)(p & 0xFFFFu);
+    uint16_t code = (uint16_t)(((p >> (h->pinA & 31u)) & 1u) | (((p >> (h->pinB & 31u)) & 1u) << 1) | (((p >> (h->pinC & 31u)) & 1u) << 2));
+    code ^= (uint16_t)(h->invert & 7u);
+    h->raw = code;
+    return code;
+}
+
+static void HallReset(void)
+{
+    volatile MCF_HALL *h = &mcf.hall;
+    h->state = MCF_HALL_IDLE;
+    h->error = MCF_HALL_ERR_NONE;
+    h->theta = 0.0f;  h->omega = 0.0f;  h->rpm = 0.0f;  h->calTheta = 0.0f;
+    hallIdRamp = hallIqRamp = 0.0f;
+    hallOmegaF = 0.0f;
+}
+
+static void HallFail(uint16_t code)
+{
+    mcf.hall.error = code;
+    mcf.hall.state = MCF_HALL_FAIL;
+}
+
+/* sequence / edge table (fields seq0..5, edge0..5) -> lookup tables; false when it is not usable */
+static bool HallBuildTables(void)
+{
+    volatile MCF_HALL *h = &mcf.hall;
+    const uint16_t seq[6] = { h->seq0, h->seq1, h->seq2, h->seq3, h->seq4, h->seq5 };
+    const float    edg[6] = { h->edge0, h->edge1, h->edge2, h->edge3, h->edge4, h->edge5 };
+    for (uint16_t c = 0u; c < 8u; c++) hallIdx[c] = 6u;
+    for (uint16_t k = 0u; k < 6u; k++)
+    {
+        if ((seq[k] == 0u) || (seq[k] > 6u) || (hallIdx[seq[k]] != 6u)) { h->tableOk = 0u; return false; }
+        hallIdx[seq[k]] = k;
+    }
+    for (uint16_t k = 0u; k < 6u; k++)
+    {
+        hallEdge[k] = edg[k];
+        float s = edg[(k + 1u) % 6u] - edg[k];
+        while (s <= 0.0f) s += MCF_TWO_PI;
+        while (s > MCF_TWO_PI) s -= MCF_TWO_PI;
+        if ((s < 0.4f) || (s > 1.9f)) { h->tableOk = 0u; return false; }
+        hallSpan[k] = s;
+    }
+    h->tableOk = 1u;
+    return true;
+}
+
+static float HallSectorCentre(uint16_t k)
+{
+    return wrapPi(hallEdge[k] + 0.5f * hallSpan[k]);
+}
+
+static void HallEnterRun(void)
+{
+    volatile MCF_HALL *h = &mcf.hall;
+    const uint16_t code = HallRead();
+    if ((code == 0u) || (code > 6u)) { HallFail(MCF_HALL_ERR_INVALID); return; }
+    hallLast = code;  hallRawPrev = code;
+    h->sector = hallIdx[code];
+    h->theta  = wrapPi(HallSectorCentre(hallIdx[code]) + h->offset);
+    h->omega  = 0.0f;  hallOmegaF = 0.0f;  hallCnt = 0u;
+    mcf.ctl.piD.integ = mcf.ctl.piQ.integ = mcf.ctl.piW.integ = 0.0f;
+    mcf.ctl.omegaCmd = 0.0f;
+    hallIdRamp = hallIqRamp = 0.0f;
+    h->state = MCF_HALL_RUN;
+}
+
+/* turn the calibration sweep result into the table; false when the rotor did not follow */
+static bool HallCalFinish(void)
+{
+    volatile MCF_HALL *h = &mcf.hall;
+    if (hallNF < 6u) return false;
+    uint16_t seq[6];  float edg[6];
+    for (uint16_t k = 0u; k < 6u; k++)
+    {
+        const uint16_t r = (uint16_t)((hallNF + k) % 6u);        /* oldest of the last six transitions first */
+        seq[k] = hallRingCode[r];
+        edg[k] = hallRingAng[r];
+    }
+    for (uint16_t k = 0u; k < 6u; k++)
+        if (hallBSeen[seq[k] & 7u]) edg[k] = wrapPi(edg[k] + 0.5f * wrapPi(hallBAng[seq[k] & 7u] - edg[k]));
+    h->seq0 = seq[0]; h->seq1 = seq[1]; h->seq2 = seq[2]; h->seq3 = seq[3]; h->seq4 = seq[4]; h->seq5 = seq[5];
+    h->edge0 = edg[0]; h->edge1 = edg[1]; h->edge2 = edg[2]; h->edge3 = edg[3]; h->edge4 = edg[4]; h->edge5 = edg[5];
+    return HallBuildTables();
+}
+
+/* one control cycle in Hall mode: replaces estimator and startup */
+static void HallStep(void)
+{
+    volatile MCF_HALL *h = &mcf.hall;
+    const float ts = MCF_TS;
+    const float imax = mcf.mot.iqMax;
+    const float step = h->iSlew * ts;
+
+    if (h->run == 0u)
+    {
+        if (h->state != MCF_HALL_IDLE) { h->state = MCF_HALL_IDLE; h->error = MCF_HALL_ERR_NONE; }
+        h->omega = 0.0f;  h->rpm = 0.0f;
+        hallIdRamp = hallIqRamp = 0.0f;
+        mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+        mcf.ctl.theta = h->theta;
+        (void)HallRead();
+    }
+    else
+    {
+        switch (h->state)
+        {
+        case MCF_HALL_IDLE:
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            if (!(mcf.meas.vdc > MCF_VDC_UNDERVOLTAGE)) break;
+            if (h->calibrate != 0u)
+            {
+                const uint16_t c = HallRead();
+                if ((c == 0u) || (c > 6u)) { HallFail(MCF_HALL_ERR_INVALID); break; }
+                h->calTheta = 0.0f;  h->theta = 0.0f;  hallTimer = 0u;  hallIdRamp = 0.0f;
+                hallNF = 0u;  hallSwept = 0.0f;  hallLast = c;  hallRawPrev = c;  h->edges = 0u;
+                for (uint16_t k = 0u; k < 8u; k++) hallBSeen[k] = false;
+                mcf.ctl.piD.integ = mcf.ctl.piQ.integ = mcf.ctl.piW.integ = 0.0f;
+                h->state = MCF_HALL_ALIGN;
+            }
+            else if (HallBuildTables()) HallEnterRun();
+            else HallFail(MCF_HALL_ERR_NO_TABLE);
+            break;
+
+        case MCF_HALL_ALIGN:
+            hallIdRamp += clampf(h->calCurrent - hallIdRamp, -h->calCurrent * 2.0f * ts, h->calCurrent * 2.0f * ts);
+            mcf.ctl.idqRef.d = hallIdRamp;  mcf.ctl.idqRef.q = 0.0f;
+            mcf.ctl.theta = 0.0f;
+            if (++hallTimer >= (uint32_t)(MCF_HALL_ALIGN_TIME / ts)) { hallTimer = 0u; hallSwept = 0.0f; h->state = MCF_HALL_CAL_FWD; }
+            break;
+
+        case MCF_HALL_CAL_FWD:
+        case MCF_HALL_CAL_BWD:
+        {
+            const bool fwd = (h->state == MCF_HALL_CAL_FWD);
+            const float rate = clampf(h->calRate, 0.5f, 20.0f);
+            mcf.ctl.idqRef.d = hallIdRamp;  mcf.ctl.idqRef.q = 0.0f;
+            h->calTheta = wrapPi(h->calTheta + (fwd ? rate : -rate) * ts);
+            hallSwept  += rate * ts;
+            mcf.ctl.theta = h->calTheta;
+            h->theta = h->calTheta;
+            h->omega = fwd ? rate : -rate;
+
+            const uint16_t raw = HallRead();
+            if ((raw == 0u) || (raw > 6u)) { HallFail(MCF_HALL_ERR_INVALID); break; }
+            if ((raw == hallRawPrev) && (raw != hallLast))        /* two equal samples in a row: a real transition */
+            {
+                if (fwd)
+                {
+                    hallRingCode[hallNF % 6u] = raw;  hallRingAng[hallNF % 6u] = h->calTheta;  hallNF++;
+                }
+                else
+                {
+                    hallBAng[hallLast & 7u] = h->calTheta;  hallBSeen[hallLast & 7u] = true;
+                }
+                hallLast = raw;  h->edges++;
+            }
+            hallRawPrev = raw;
+
+            if (hallSwept >= MCF_HALL_SWEEP_REV * MCF_TWO_PI)
+            {
+                hallSwept = 0.0f;
+                if (fwd) h->state = MCF_HALL_CAL_BWD;
+                else
+                {
+                    h->omega = 0.0f;
+                    if (HallCalFinish()) HallEnterRun(); else HallFail(MCF_HALL_ERR_CAL);
+                }
+            }
+            break;
+        }
+
+        case MCF_HALL_RUN:
+        {
+            const uint16_t raw = HallRead();
+            if ((raw == 0u) || (raw > 6u)) { HallFail(MCF_HALL_ERR_INVALID); break; }
+            if ((raw == hallRawPrev) && (raw != hallLast))
+            {
+                const uint16_t i = hallIdx[raw], il = hallIdx[hallLast];
+                const uint16_t d = (uint16_t)((i + 6u - il) % 6u);
+                if ((d != 1u) && (d != 5u)) { HallFail(MCF_HALL_ERR_SEQUENCE); break; }
+                const float dir = (d == 1u) ? 1.0f : -1.0f;
+                const float edgeAng = (d == 1u) ? hallEdge[i] : hallEdge[il];
+                if ((hallCnt > 0u) && (hallCnt < (uint32_t)(2.0f / ts)))
+                {
+                    const float w = dir * hallSpan[il] / ((float)(hallCnt + 1u) * ts);   /* + 1: the cycle of this transition */
+                    hallOmegaF += MCF_HALL_K_OMEGA * (w - hallOmegaF);
+                }
+                h->theta = wrapPi(edgeAng + h->offset);
+                h->sector = i;
+                hallLast = raw;  hallCnt = 0u;  h->edges++;
+            }
+            else if (hallCnt < 0xFFFFFFF0u) hallCnt++;
+            hallRawPrev = raw;
+
+            /* speed that fits the time since the last transition: it cannot pass the next boundary */
+            const uint16_t k = hallIdx[hallLast];
+            const float elapsed = (float)hallCnt * ts;
+            if ((elapsed > 0.0f) && (absf(hallOmegaF) * elapsed > hallSpan[k]))
+                hallOmegaF = ((hallOmegaF > 0.0f) ? 1.0f : -1.0f) * hallSpan[k] / elapsed;
+            if (absf(hallOmegaF) < 1.0f) hallOmegaF = 0.0f;
+            h->omega = hallOmegaF;
+            h->rpm   = h->omega * rpmPerEl;
+            if (absf(h->rpm) > 1.5f * h->maxRpm) { HallFail(MCF_HALL_ERR_SPEED); break; }
+
+            if ((h->interp != 0u) && (hallOmegaF != 0.0f))
+            {
+                float rel = wrapPi(h->theta - h->offset - hallEdge[k]) + hallOmegaF * ts;
+                rel = clampf(rel, 0.0f, hallSpan[k]);
+                h->theta = wrapPi(hallEdge[k] + rel + h->offset);
+            }
+            else if (hallOmegaF == 0.0f)
+            {
+                h->theta = wrapPi(HallSectorCentre(k) + h->offset);
+            }
+            mcf.ctl.theta = h->theta;
+
+            if (h->speedLoop == 0u)
+            {
+                float iqT = clampf(h->iqCmd, -imax, imax);
+                if ((h->rpm * iqT) > 0.0f)
+                    iqT *= clampf((1.0f - absf(h->rpm) / h->maxRpm) * 5.0f, 0.0f, 1.0f);
+                hallIqRamp += clampf(iqT - hallIqRamp, -step, step);
+                hallIdRamp += clampf(clampf(h->idCmd, -imax, imax) - hallIdRamp, -step, step);
+                mcf.ctl.idqRef.q = hallIqRamp;
+                mcf.ctl.idqRef.d = hallIdRamp;
+            }
+            else
+            {
+                mcf.ctl.direction = (h->speedCmdRpm < 0.0f) ? -1 : 1;
+            }
+            break;
+        }
+
+        default:                                             /* FAIL: stays until run = 0 */
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            h->omega = 0.0f;  h->rpm = 0.0f;
+            mcf.ctl.theta = h->theta;
+            (void)HallRead();
+            break;
+        }
+    }
+
+    mcf.est.theta = h->theta;
+    mcf.est.omega = h->omega;
+}
+
+/* ------------------------------------------------------------------ */
+/* Quadrature-encoder rotor position (mcf.test.operatingMode = MCF_OM_QEI) */
+/* ------------------------------------------------------------------ */
+#define MCF_QEI_ALIGN_TIME   1.0f    /* [s] d current holds the rotor before the direction sweep                 */
+#define MCF_QEI_SWEEP        1.5707963f   /* [rad el] forward sweep of the direction check, then back to 0       */
+#define MCF_QEI_SETTLE_TIME  0.5f    /* [s] rotor settles at electrical angle 0 before the zero count is taken   */
+static uint32_t qeiTimer;
+static float    qeiSwept;
+static uint32_t qeiPos0;
+static uint32_t qeiPosPrev;
+static uint16_t qeiCnt;
+static float    qeiOmegaF;
+static float    qeiIdRamp, qeiIqRamp;
+static bool     qeiBack;
+static int32_t  qeiAcc;               /* multi-turn position count since the start of the run */
+static uint32_t qeiPosLast;
+static bool     qeiPosLoopPrev;
+static float    qeiSpeedRef;
+
+static void QeiInit(void)
+{
+    volatile MCF_QEI *q = &mcf.qei;
+    q->magic       = MCF_QEI_MAGIC;
+    q->calibrate   = 1u;
+    q->cpr         = 4000u;
+    q->dir         = 1;
+    q->speedCycles = 100u;
+    q->speedFilt   = 0.4f;
+    q->posKp       = 10.0f;
+    q->posSpeedMax = 500.0f;
+    q->iSlew       = 2000.0f;
+    q->maxRpm      = 1000.0f;
+    q->calCurrent  = 3.0f;
+    q->calRate     = 4.0f;
+}
+
+static void QeiReset(void)
+{
+    volatile MCF_QEI *q = &mcf.qei;
+    q->state = MCF_QEI_IDLE;
+    q->error = MCF_QEI_ERR_NONE;
+    q->theta = 0.0f;  q->omega = 0.0f;  q->rpm = 0.0f;  q->calTheta = 0.0f;
+    qeiIdRamp = qeiIqRamp = 0.0f;
+    qeiOmegaF = 0.0f;
+}
+
+static void QeiFail(uint16_t code)
+{
+    mcf.qei.error = code;
+    mcf.qei.state = MCF_QEI_FAIL;
+}
+
+/* 1 kHz: decoder settings (only while no run is active), position monitor, index capture */
+static void QeiParUpdate(void)
+{
+    volatile MCF_QEI *q = &mcf.qei;
+    if ((q->state == MCF_QEI_IDLE) || (q->state == MCF_QEI_FAIL))
+    {
+        const uint32_t cpr = q->cpr;
+        if ((cpr >= 4u) && (cpr <= 65535u) && (cpr != q->cprApplied))
+        {
+            MCC_QEI_Disable();
+            HAL_QEI_CountsPerRevolutionSet(cpr);
+            MCC_QEI_PositionCountWrite(0u);
+            HAL_QEI_Enable();
+            q->cprApplied = cpr;
+        }
+        const bool swap = (q->swapAB != 0u);
+        if (MCC_QEI_PhaseInputSwappedGet() != swap) MCC_QEI_PhaseInputSwappedSet(swap);
+        if (q->useIndex != 0u) MCC_QEI_PositionCaptureEnable(); else MCC_QEI_PositionCaptureDisable();
+    }
+    q->pos = (uint32_t)HAL_QEI_PositionCountGet();
+    q->idxPos = (uint32_t)HAL_QEI_PositionCaptureGet();
+}
+
+/* encoder angle from the position count: dir * (pos - zero) / cpr * 2 pi * pp + offset */
+static float QeiAngle(uint32_t pos, uint16_t pp)
+{
+    volatile MCF_QEI *q = &mcf.qei;
+    const uint32_t cpr = q->cprApplied;
+    const uint32_t zero = q->zero % cpr;
+    const uint32_t rel = (pos >= zero) ? (pos - zero) : (pos + cpr - zero);
+    float frac = (float)rel / (float)cpr;
+    if (q->dir < 0) frac = 1.0f - frac;
+    float phase = frac * (float)pp;
+    phase -= floorf(phase);
+    float th = phase * MCF_TWO_PI;
+    if (th > MCF_PI_VAL) th -= MCF_TWO_PI;
+    return wrapPi(th + q->offset);
+}
+
+static void QeiEnterRun(uint16_t pp)
+{
+    volatile MCF_QEI *q = &mcf.qei;
+    const uint32_t pos = (uint32_t)HAL_QEI_PositionCountGet();
+    q->pos = pos;
+    q->theta = QeiAngle(pos, pp);
+    q->omega = 0.0f;  qeiOmegaF = 0.0f;
+    qeiPosPrev = pos;  qeiCnt = 0u;
+    mcf.ctl.piD.integ = mcf.ctl.piQ.integ = mcf.ctl.piW.integ = 0.0f;
+    mcf.ctl.omegaCmd = 0.0f;
+    qeiIdRamp = qeiIqRamp = 0.0f;
+    qeiAcc = 0;  qeiPosLast = pos;  qeiPosLoopPrev = false;  qeiSpeedRef = 0.0f;
+    q->posAct = 0.0f;  q->posErr = 0.0f;  q->posCmd = 0.0f;  q->speedRef = 0.0f;
+    q->state = MCF_QEI_RUN;
+}
+
+/* signed position difference, wrapped to +-cpr/2 */
+static int32_t QeiDelta(uint32_t a, uint32_t b)
+{
+    const int32_t cpr = (int32_t)mcf.qei.cprApplied;
+    int32_t d = (int32_t)a - (int32_t)b;
+    if (d > cpr / 2) d -= cpr;
+    else if (d < -(cpr / 2)) d += cpr;
+    return d;
+}
+
+/* one control cycle in encoder mode: replaces estimator and startup */
+static void QeiStep(void)
+{
+    volatile MCF_QEI *q = &mcf.qei;
+    const float ts = MCF_TS;
+    const float imax = mcf.mot.iqMax;
+    const float step = q->iSlew * ts;
+    const uint16_t pp = (uint16_t)(mcf.mot.polePairs + 0.5f);
+    const uint32_t pos = (uint32_t)HAL_QEI_PositionCountGet();
+
+    if (q->run == 0u)
+    {
+        if (q->state != MCF_QEI_IDLE) { q->state = MCF_QEI_IDLE; q->error = MCF_QEI_ERR_NONE; }
+        q->omega = 0.0f;  q->rpm = 0.0f;
+        qeiIdRamp = qeiIqRamp = 0.0f;
+        mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+        mcf.ctl.theta = q->theta;
+    }
+    else
+    {
+        switch (q->state)
+        {
+        case MCF_QEI_IDLE:
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            if (!(mcf.meas.vdc > MCF_VDC_UNDERVOLTAGE)) break;
+            if ((pp == 0u) || (q->cprApplied < 4u) || (q->cprApplied != q->cpr)) { QeiFail(MCF_QEI_ERR_PARAM); break; }
+            if (q->calibrate != 0u)
+            {
+                q->calTheta = 0.0f;  q->theta = 0.0f;  qeiTimer = 0u;  qeiIdRamp = 0.0f;  qeiSwept = 0.0f;  qeiBack = false;
+                q->zeroOk = 0u;
+                mcf.ctl.piD.integ = mcf.ctl.piQ.integ = mcf.ctl.piW.integ = 0.0f;
+                q->state = MCF_QEI_ALIGN;
+            }
+            else if (q->zeroOk != 0u) QeiEnterRun(pp);
+            else QeiFail(MCF_QEI_ERR_NO_ZERO);
+            break;
+
+        case MCF_QEI_ALIGN:
+            qeiIdRamp += clampf(q->calCurrent - qeiIdRamp, -q->calCurrent * 2.0f * ts, q->calCurrent * 2.0f * ts);
+            mcf.ctl.idqRef.d = qeiIdRamp;  mcf.ctl.idqRef.q = 0.0f;
+            mcf.ctl.theta = 0.0f;
+            if (++qeiTimer >= (uint32_t)(MCF_QEI_ALIGN_TIME / ts))
+            {
+                qeiTimer = 0u;  qeiSwept = 0.0f;  qeiPos0 = pos;
+                q->state = MCF_QEI_CAL_DIR;
+            }
+            break;
+
+        case MCF_QEI_CAL_DIR:
+        {
+            const float rate = clampf(q->calRate, 0.5f, 20.0f);
+            mcf.ctl.idqRef.d = qeiIdRamp;  mcf.ctl.idqRef.q = 0.0f;
+            q->calTheta = wrapPi(q->calTheta + rate * ts);
+            qeiSwept += rate * ts;
+            mcf.ctl.theta = q->calTheta;
+            q->theta = q->calTheta;
+            if (qeiSwept >= MCF_QEI_SWEEP)
+            {
+                const int32_t d = QeiDelta(pos, qeiPos0);
+                const float expected = (float)q->cprApplied / (4.0f * (float)pp);
+                const float mag = (float)((d < 0) ? -d : d);
+                q->ratio = mag / expected;
+                if (mag < 2.0f) { QeiFail(MCF_QEI_ERR_NO_MOVE); break; }
+                if ((q->ratio < 0.7f) || (q->ratio > 1.3f)) { QeiFail(MCF_QEI_ERR_RATIO); break; }
+                q->dir = (d > 0) ? 1 : -1;
+                qeiBack = true;  qeiSwept = 0.0f;  qeiTimer = 0u;
+                q->state = MCF_QEI_SETTLE;
+            }
+            break;
+        }
+
+        case MCF_QEI_SETTLE:
+        {
+            const float rate = clampf(q->calRate, 0.5f, 20.0f);
+            mcf.ctl.idqRef.d = qeiIdRamp;  mcf.ctl.idqRef.q = 0.0f;
+            if (qeiBack)
+            {
+                q->calTheta = wrapPi(q->calTheta - rate * ts);
+                qeiSwept += rate * ts;
+                if (qeiSwept >= MCF_QEI_SWEEP) { q->calTheta = 0.0f; qeiBack = false; qeiTimer = 0u; }
+            }
+            else if (++qeiTimer >= (uint32_t)(MCF_QEI_SETTLE_TIME / ts))
+            {
+                q->zero = pos;  q->zeroOk = 1u;
+                QeiEnterRun(pp);
+                break;
+            }
+            mcf.ctl.theta = q->calTheta;
+            q->theta = q->calTheta;
+            break;
+        }
+
+        case MCF_QEI_RUN:
+        {
+            q->pos = pos;
+            q->theta = QeiAngle(pos, pp);
+            mcf.ctl.theta = q->theta;
+            qeiAcc += QeiDelta(pos, qeiPosLast);                 /* multi-turn position */
+            qeiPosLast = pos;
+            q->posAct = (float)qeiAcc * ((q->dir < 0) ? -360.0f : 360.0f) / (float)q->cprApplied;
+
+            const uint16_t n = (q->speedCycles < 4u) ? 4u : q->speedCycles;
+            if (++qeiCnt >= n)
+            {
+                const float d = (float)QeiDelta(pos, qeiPosPrev);
+                const float wm = ((q->dir < 0) ? -d : d) * (MCF_TWO_PI / (float)q->cprApplied) / ((float)n * ts);
+                qeiOmegaF += clampf(q->speedFilt, 0.02f, 1.0f) * (wm * (float)pp - qeiOmegaF);
+                qeiPosPrev = pos;  qeiCnt = 0u;
+            }
+            q->omega = qeiOmegaF;
+            q->rpm   = q->omega * rpmPerEl;
+            if (absf(q->rpm) > 1.5f * q->maxRpm) { QeiFail(MCF_QEI_ERR_SPEED); break; }
+
+            if (q->speedLoop == 0u)
+            {
+                float iqT = clampf(q->iqCmd, -imax, imax);
+                if ((q->rpm * iqT) > 0.0f)
+                    iqT *= clampf((1.0f - absf(q->rpm) / q->maxRpm) * 5.0f, 0.0f, 1.0f);
+                qeiIqRamp += clampf(iqT - qeiIqRamp, -step, step);
+                qeiIdRamp += clampf(clampf(q->idCmd, -imax, imax) - qeiIdRamp, -step, step);
+                mcf.ctl.idqRef.q = qeiIqRamp;
+                mcf.ctl.idqRef.d = qeiIdRamp;
+            }
+            else
+            {
+                mcf.ctl.direction = (qeiSpeedRef < 0.0f) ? -1 : 1;
+            }
+            break;
+        }
+
+        default:                                             /* FAIL: stays until run = 0 */
+            mcf.ctl.idqRef.d = mcf.ctl.idqRef.q = 0.0f;
+            q->omega = 0.0f;  q->rpm = 0.0f;
+            mcf.ctl.theta = q->theta;
+            break;
+        }
+    }
+
+    mcf.est.theta = q->theta;
+    mcf.est.omega = q->omega;
+}
+
+/* ------------------------------------------------------------------ */
 /* Velocity loop (1 kHz) and current loops (20 kHz)                    */
 /* ------------------------------------------------------------------ */
 static void ControlInit(void)
@@ -502,17 +1447,18 @@ static void ControlReset(void)
     mcf.ctl.vabApplied.alpha = mcf.ctl.vabApplied.beta = 0.0f;
 }
 
-static void VelocityLoop(void)
+static void VelocityLoop(float speedCmdRpm, float accelMechMax)
 {
     /* the speed command is always limited to the configured range; a test
      * perturbation is added after the limit on purpose */
     const float vmax   = mcf.mot.speedMaxRpm;
-    const float cmdRpm = clampf(mcf.ctl.speedCmdRpm, -vmax, vmax);
+    const float cmdRpm = clampf(speedCmdRpm, -vmax, vmax);
     const float target = cmdRpm * elPerRpm
                        + MCF_TestPerturbVelocity(&mcf.test);
     const float delta  = target - mcf.ctl.omegaCmd;
     const bool slowing = (mcf.ctl.omegaCmd > 0.0f) ? (delta < 0.0f) : (delta > 0.0f);
-    const float lim    = (slowing ? mcf.mot.decelMech : mcf.mot.accelMech) * elPerRpm * (60.0f / MCF_TWO_PI) * MCF_VEL_TS;
+    const float aMech  = slowing ? mcf.mot.decelMech : mcf.mot.accelMech;
+    const float lim    = ((accelMechMax > 0.0f) ? minf(aMech, accelMechMax) : aMech) * elPerRpm * (60.0f / MCF_TWO_PI) * MCF_VEL_TS;
     mcf.ctl.omegaCmd  += clampf(delta, -lim, lim);
 
     /* braking current only while the bus can absorb it, otherwise the motor coasts */
@@ -528,6 +1474,16 @@ static void CurrentLoop(void)
 {
     const float vlim = MCF_VLIM_PER_VDC * mcf.meas.vdc;
     mcf.ctl.vLimit = vlim;
+
+    /* HFI initial position pulses: the current loop is bypassed, a voltage pulse is applied along the angle theta */
+    if (mcf.hfi.pulseOn != 0u)
+    {
+        mcf.ctl.idqCmd.d = mcf.ctl.idqCmd.q = 0.0f;
+        mcf.ctl.vdqCmd.d = mcf.hfi.pulseVnow;
+        mcf.ctl.vdqCmd.q = 0.0f;
+        mcf.ctl.vdq = mcf.ctl.vdqCmd;
+        return;
+    }
 
     /* test perturbation is added to the current reference ... */
     mcf.ctl.idqCmd.d = mcf.ctl.idqRef.d + MCF_TestPerturbId(&mcf.test);
@@ -558,7 +1514,7 @@ static void CurrentLoop(void)
     /* else: raw dq-voltage mode, vdqCmd keeps its value */
 
     /* ... and the voltage perturbation to the voltage command */
-    mcf.ctl.vdq.d = mcf.ctl.vdqCmd.d + MCF_TestPerturbVd(&mcf.test);
+    mcf.ctl.vdq.d = mcf.ctl.vdqCmd.d + MCF_TestPerturbVd(&mcf.test) + mcf.hfi.vInj;     /* HFI: HF voltage in the estimated d axis */
     mcf.ctl.vdq.q = mcf.ctl.vdqCmd.q + MCF_TestPerturbVq(&mcf.test);
 }
 
@@ -572,11 +1528,23 @@ static void OutputStage(void)
     const float vc = -0.5f * mcf.ctl.vab.alpha - 0.8660254037844f * mcf.ctl.vab.beta;
     mcf.ctl.vabc.a = va;  mcf.ctl.vabc.b = vb;  mcf.ctl.vabc.c = vc;
 
-    float vmax = va, vmin = va;
-    if (vb > vmax) vmax = vb;
-    if (vc > vmax) vmax = vc;
-    if (vb < vmin) vmin = vb;
-    if (vc < vmin) vmin = vc;
+    /* dead-time compensation: add the expected inverter drop of each phase (sign of the measured phase current) */
+    float dtA = 0.0f, dtB = 0.0f, dtC = 0.0f;
+    if (mcf.dtc.volt != 0.0f)
+    {
+        const float invKnee = 1.0f / ((mcf.dtc.knee > 1.0e-3f) ? mcf.dtc.knee : 1.0e-3f);
+        dtA = mcf.dtc.volt * clampf(mcf.meas.ia * invKnee, -1.0f, 1.0f);
+        dtB = mcf.dtc.volt * clampf(mcf.meas.ib * invKnee, -1.0f, 1.0f);
+        dtC = mcf.dtc.volt * clampf(mcf.meas.ic * invKnee, -1.0f, 1.0f);
+    }
+    mcf.dtc.va = dtA;  mcf.dtc.vb = dtB;  mcf.dtc.vc = dtC;
+    const float pa = va + dtA, pb = vb + dtB, pc = vc + dtC;      /* pole voltages to be produced */
+
+    float vmax = pa, vmin = pa;
+    if (pb > vmax) vmax = pb;
+    if (pc > vmax) vmax = pc;
+    if (pb < vmin) vmin = pb;
+    if (pc < vmin) vmin = pc;
 
     /* zero-sequence injection: min/max centering, or a fixed offset (test override) */
     float vcm = 0.5f * (vmax + vmin);
@@ -596,9 +1564,9 @@ static void OutputStage(void)
     const float vdc    = (vdcComp > 5.0f) ? vdcComp : 5.0f;
     const float invVdc = 1.0f / vdc;
 
-    const float da = clampf(0.5f + (va - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
-    const float db = clampf(0.5f + (vb - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
-    const float dc = clampf(0.5f + (vc - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
+    const float da = clampf(0.5f + (pa - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
+    const float db = clampf(0.5f + (pb - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
+    const float dc = clampf(0.5f + (pc - vcm) * invVdc + zs, MCF_DUTY_MIN, MCF_DUTY_MAX);
     mcf.ctl.duty.a = da;  mcf.ctl.duty.b = db;  mcf.ctl.duty.c = dc;
 
     uint16_t counts[3];
@@ -607,10 +1575,11 @@ static void OutputStage(void)
     counts[2] = (uint16_t)(dc * MCF_PWM_PERIOD_COUNTS);
     HAL_PWM_DutyCycleRegister_Set(counts);
 
-    /* voltage actually produced by the (clamped) duties, for the estimator */
-    const float ua = (da - 0.5f) * mcf.meas.vdc;
-    const float ub = (db - 0.5f) * mcf.meas.vdc;
-    const float uc = (dc - 0.5f) * mcf.meas.vdc;
+    /* voltage actually produced by the (clamped) duties, for the estimator; the compensation only cancels the inverter
+     * drop, so it is taken out again (the estimator sees the voltage the motor gets, not the duty) */
+    const float ua = (da - 0.5f) * mcf.meas.vdc - dtA;
+    const float ub = (db - 0.5f) * mcf.meas.vdc - dtB;
+    const float uc = (dc - 0.5f) * mcf.meas.vdc - dtC;
     mcf.ctl.vabApplied.alpha = (2.0f * ua - ub - uc) * (1.0f / 3.0f);
     mcf.ctl.vabApplied.beta  = (ub - uc) * MCF_INV_SQRT3;
 }
@@ -625,13 +1594,45 @@ static void ActiveStep(void)
     Park(&mcf.meas.iab, &mcf.ctl.sc, &mcf.meas.idq);
     mcf.meas.iMag = sqrtPos(mcf.meas.idq.d * mcf.meas.idq.d + mcf.meas.idq.q * mcf.meas.idq.q);
 
-    EstimatorStep();
+    /* HFI test mode: the angle and speed come from the high-frequency injection observer, not from the back-EMF */
+    const bool hfiMode  = MCF_TestOperatingModeHfi(&mcf.test) && (mcf.hfi.magic == MCF_HFI_MAGIC);
+    const bool hallMode = MCF_TestOperatingModeHall(&mcf.test) && (mcf.hall.magic == MCF_HALL_MAGIC);
+    const bool qeiMode  = MCF_TestOperatingModeQei(&mcf.test) && (mcf.qei.magic == MCF_QEI_MAGIC);
+    if (!hfiMode)
+    {
+        if ((mcf.hfi.state != MCF_HFI_IDLE) || (mcf.hfi.pulseOn != 0u) || (mcf.hfi.vInj != 0.0f))
+            HfiReset();                                /* a mode change must not leave the injection behind */
+        if (!hallMode)
+        {
+            if (mcf.hall.state != MCF_HALL_IDLE) HallReset();
+            if (!qeiMode)
+            {
+                if (mcf.qei.state != MCF_QEI_IDLE) QeiReset();
+                EstimatorStep();
+            }
+        }
+    }
     mcf.ctl.omegaEst = mcf.est.omega;
     MCF_CaptureTimestamp(&mcf.test, MCF_TS_ESTIMATOR_DONE);
 
-    /* commutation: test override, or open-loop startup angle, or estimator angle */
+    /* commutation: HFI observer, test override, or open-loop startup angle, or estimator angle */
     bool openLoop = (mcf.start.state < MCF_SU_TRANSITION);
-    if (MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_COMMUTATION))
+    if (hfiMode)
+    {
+        openLoop = false;
+        HfiStep();
+    }
+    else if (hallMode)
+    {
+        openLoop = false;
+        HallStep();
+    }
+    else if (qeiMode)
+    {
+        openLoop = false;
+        QeiStep();
+    }
+    else if (MCF_TestOverride(&mcf.test, MCF_TEST_OVERRIDE_COMMUTATION))
     {
         mcf.ctl.theta = wrapPi(mcf.ctl.theta + MCF_TestOverrideOmega(&mcf.test, MCF_TS) * MCF_TS);
     }
@@ -664,7 +1665,31 @@ static void ActiveStep(void)
         CogSlowUpdate();
         if (running && !openLoop && MCF_TestOperatingModeNormal(&mcf.test))
         {
-            VelocityLoop();
+            VelocityLoop(mcf.ctl.speedCmdRpm, 0.0f);
+        }
+        else if (hfiMode && (mcf.hfi.state == MCF_HFI_RUN) && (mcf.hfi.speedLoop != 0u))
+        {
+            VelocityLoop(clampf(mcf.hfi.speedCmdRpm, -mcf.hfi.maxRpm, mcf.hfi.maxRpm), hfiAccelMech);   /* speed loop on the HFI speed */
+        }
+        else if (hallMode && (mcf.hall.state == MCF_HALL_RUN) && (mcf.hall.speedLoop != 0u))
+        {
+            VelocityLoop(clampf(mcf.hall.speedCmdRpm, -mcf.hall.maxRpm, mcf.hall.maxRpm), 0.0f);        /* speed loop on the Hall speed */
+        }
+        else if (qeiMode && (mcf.qei.state == MCF_QEI_RUN) && (mcf.qei.speedLoop != 0u))
+        {
+            volatile MCF_QEI *q = &mcf.qei;
+            float ref = clampf(q->speedCmdRpm, -q->maxRpm, q->maxRpm);
+            if (q->posLoop != 0u)                                          /* position loop on top of the speed loop */
+            {
+                if (!qeiPosLoopPrev) q->posCmd = q->posAct;                /* enabling holds the present position */
+                q->posErr = q->posCmd - q->posAct;
+                const float lim = minf(q->posSpeedMax, q->maxRpm);
+                ref = clampf(q->posKp * q->posErr * (60.0f / 360.0f), -lim, lim);   /* deg * 1/s -> rev/s -> rpm */
+            }
+            qeiPosLoopPrev = (q->posLoop != 0u);
+            qeiSpeedRef = ref;
+            q->speedRef = ref;
+            VelocityLoop(ref, 0.0f);                                        /* speed loop on the encoder speed */
         }
     }
 
@@ -756,6 +1781,8 @@ static void FaultChecks(void)
     else if ((s == MCF_ST_TEST_ENABLE) || mcf.sys.coastTracking)
     {
         mcf.ctl.rpmEst = mcf.est.omega * rpmPerEl;
+        if ((s == MCF_ST_TEST_ENABLE) && (MCF_TestOperatingModeHfi(&mcf.test) || MCF_TestOperatingModeHall(&mcf.test) || MCF_TestOperatingModeQei(&mcf.test)) && (absf(mcf.ctl.rpmEst) > mcf.mot.overspeedRpm))
+            f |= MCF_FLT_OVERSPEED;
     }
 
     if (f != 0u) EnterFault(f);
@@ -829,6 +1856,9 @@ static void ActiveStatesInit(bool startupEnable)
     mcf.ctl.direction = (mcf.ctl.speedCmdRpm < 0.0f) ? -1 : 1;
     EstimatorReset();
     ControlReset();
+    HfiReset();
+    HallReset();
+    QeiReset();
     StartupReset(mcf.ctl.direction);
     mcf.start.enable = startupEnable;
     mcf.ctl.theta = 0.0f;
@@ -1060,6 +2090,9 @@ static bool Debounce(bool raw, uint16_t *cnt, bool *state)
 void MCF_TickStep(void)
 {
     MotParUpdate();
+    HfiParUpdate();
+    QeiParUpdate();
+    if (mcf.hall.state == MCF_HALL_IDLE) (void)HallRead();     /* Hall pin monitor for the tuner (the ISR reads it itself in the Hall mode) */
     const float spMin = mcf.mot.speedMinRpm, spMax = mcf.mot.speedMaxRpm;
     const bool press1 = Debounce(HAL_ButtonGp1RawInput(), &mcf.ui.db1, &mcf.ui.btn1);
     const bool press2 = Debounce(HAL_ButtonGp2RawInput(), &mcf.ui.db2, &mcf.ui.btn2);
@@ -1182,8 +2215,17 @@ void MCF_Init(void)
     mcf.estPar.flux  = MCF_FLUX_E;
     mcf.estPar.kEsdq = MCF_PLL_KFILT_ESDQ;
     mcf.estPar.kVel  = MCF_PLL_KFILT_VEL;
+    mcf.dtc.magic = MCF_DTC_MAGIC;
+    mcf.dtc.volt  = MCF_DTC_VOLT;
+    mcf.dtc.knee  = MCF_DTC_KNEE;
     CogInit();
     MotParInit();
+    HfiInit();
+    HallInit();
+    HallReset();
+    QeiInit();
+    QeiReset();
+    QeiParUpdate();
     mcf.ui.runEnable = false;
     mcf.sys.state    = MCF_ST_INIT;
     mcf.cal.gainA = mcf.cal.gainB = 1.0f;
@@ -1227,4 +2269,13 @@ void MCF_MainLoop(void)
     MCF_TestStepMain(&mcf.systest);       /* test harness: seizure / stack overflow tests */
     HAL_WATCHDOG_Timer_Clear();
     mcf.sys.mainCount++;
+
+    if (mcf.sys.bootRequest != 0u)
+    {
+        const MCF_STATE s = mcf.sys.state;
+        const bool idle = (s == MCF_ST_INIT) || (s == MCF_ST_STOPPED) || (s == MCF_ST_FAULT) || (s == MCF_ST_TEST_DISABLE);
+        if ((mcf.sys.bootRequest == MCF_BOOT_REQUEST_KEY) && idle)
+            MDFU_BootEntry();             /* sets the boot entry key and resets: does not return */
+        mcf.sys.bootRequest = 0u;         /* wrong key or the motor is not idle: request dropped */
+    }
 }

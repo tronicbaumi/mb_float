@@ -1,19 +1,27 @@
 .closedloop/
 __pycache__/
-MPLABXLog.xml
-pi_tuner/pi_tuner_gui.log
+MC_tuner/MC_tuner.log
 
-# build outputs and files that MPLAB X / the tools regenerate
+# build outputs of the MPLAB VS Code projects (VS Code: cmake/, _build/, out/; MC_tuner/mplab_project.py: _build/, out/)
+**/_build/
+**/out/
+**/cmake/**/.generated/
+**/cmake/**/CMake*
+# only cmake/<project>/<configuration>/user.cmake is a user file (MPLAB VS Code)
+
+# MPLAB X leftovers (the projects were MPLAB X projects before)
+MPLABXLog.xml
+**/nbproject/
 **/build/
 **/dist/
 **/debug/
 **/.generated_files/
+
 **/.closedloop/
 *.bak
 pyx2cscope.x2cscope.log
-pi_tuner/pi_tuner_gui.log
-pi_tuner/firmware_updates.log
-pi_tuner/backups/
+MC_tuner/firmware_updates.log
+MC_tuner/backups/
 
-# installer output (a release artifact: build it with pi_tuner/installer/build_installer.py)
-pi_tuner/installer/output/
+# installer output (a release artifact: build it with MC_tuner/installer/build_installer.py)
+MC_tuner/installer/output/

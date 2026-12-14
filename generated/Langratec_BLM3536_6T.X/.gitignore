@@ -1,8 +1,0 @@
-build/
-dist/
-debug/
-.generated_files/
-nbproject/private/
-nbproject/Makefile-*.mk
-nbproject/Makefile-*.properties
-*.log

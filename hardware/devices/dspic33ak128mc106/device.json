@@ -1,0 +1,65 @@
+{
+ "device": "dsPIC33AK128MC106",
+ "ipe_part": "33AK128MC106",
+ "linker_script": "p33AK128MC106.gld",
+ "dim": "dsPIC33AK128MC106 Motor Control DIM (EV68M17A), DS70005527",
+ "reference_board": "mclv-48v-300w_dspic33ak128mc106.yaml",
+ "hall": {
+  "port": "C",
+  "pins": [
+   6,
+   7,
+   8
+  ],
+  "note": "QEI connector J7 lines (the DIM does not connect the Hall connector J5)"
+ },
+ "notes": [
+  "MCC Melody configuration of mb_float.X (reference build)."
+ ],
+ "dfp": "dsPIC33AK-MC_DFP",
+ "dfp_version": "1.6.272",
+ "toolchain": "XC-DSC v4.00",
+ "memory_map": {
+  "boot_loader": "0x800000-0x805FFF",
+  "executable": "0x806000-0x81FFFF"
+ },
+ "files": {
+  "mb_float": [
+   "mcc_generated_files/adc/adc.h",
+   "mcc_generated_files/adc/adc1.h",
+   "mcc_generated_files/adc/adc2.h",
+   "mcc_generated_files/adc/adc_common.h",
+   "mcc_generated_files/adc/src/adc.c",
+   "mcc_generated_files/adc/src/adc1.c",
+   "mcc_generated_files/adc/src/adc2.c",
+   "mcc_generated_files/cmp/cmp3.h",
+   "mcc_generated_files/cmp/src/cmp3.c",
+   "mcc_generated_files/opa/opa1.h",
+   "mcc_generated_files/opa/opa2.h",
+   "mcc_generated_files/opa/opa3.h",
+   "mcc_generated_files/opa/src/opa1.c",
+   "mcc_generated_files/opa/src/opa2.c",
+   "mcc_generated_files/opa/src/opa3.c",
+   "mcc_generated_files/pwm_hs/pwm.h",
+   "mcc_generated_files/pwm_hs/pwm_features.h",
+   "mcc_generated_files/pwm_hs/pwm_hs_interface.h",
+   "mcc_generated_files/pwm_hs/pwm_hs_types.h",
+   "mcc_generated_files/pwm_hs/src/pwm.c",
+   "mcc_generated_files/system/clock.h",
+   "mcc_generated_files/system/pins.h",
+   "mcc_generated_files/system/src/clock.c",
+   "mcc_generated_files/system/src/config_bits.c",
+   "mcc_generated_files/system/src/pins.c",
+   "mcc_generated_files/system/src/system.c",
+   "mcc_generated_files/system/src/traps.c"
+  ],
+  "bootloader": [
+   "mcc_generated_files/flash/flash.h",
+   "mcc_generated_files/flash/flash_interface.h",
+   "mcc_generated_files/flash/flash_types.h",
+   "mcc_generated_files/flash/src/flash.c",
+   "mcc_generated_files/system/src/config_bits.c",
+   "mcc_generated_files/system/src/pins.c"
+  ]
+ }
+}

@@ -1,3 +1,34 @@
+/*******************************************************************************
+* SOFTWARE LICENSE AGREEMENT
+*
+* (c) [2026] Microchip Technology Inc. and its subsidiaries
+*
+* Subject to your compliance with these terms, you may use this Microchip
+* software and any derivatives exclusively with Microchip products.
+* You are responsible for complying with third party license terms applicable to
+* your use of third party software (including open source software) that may
+* accompany this Microchip software.
+*
+* Redistribution of this Microchip software in source or binary form is allowed
+* and must include the above terms of use and the following disclaimer with the
+* distribution and accompanying materials.
+*
+* SOFTWARE IS "AS IS." NO WARRANTIES, WHETHER EXPRESS, IMPLIED OR STATUTORY,
+* APPLY TO THIS SOFTWARE, INCLUDING ANY IMPLIED WARRANTIES OF NON-INFRINGEMENT,
+* MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT WILL
+* MICROCHIP BE LIABLE FOR ANY INDIRECT, SPECIAL, PUNITIVE, INCIDENTAL OR
+* CONSEQUENTIAL LOSS, DAMAGE, COST OR EXPENSE OF ANY KIND WHATSOEVER RELATED TO
+* THE SOFTWARE, HOWEVER CAUSED, EVEN IF MICROCHIP HAS BEEN ADVISED OF THE
+* POSSIBILITY OR THE DAMAGES ARE FORESEEABLE. TO THE FULLEST EXTENT ALLOWED BY
+* LAW, MICROCHIP'S TOTAL LIABILITY ON ALL CLAIMS RELATED TO THE SOFTWARE WILL
+* NOT EXCEED AMOUNT OF FEES, IF ANY, YOU PAID DIRECTLY TO MICROCHIP FOR THIS
+* SOFTWARE
+*
+* You agree that you are solely responsible for testing the code and
+* determining its suitability.  Microchip has no obligation to modify, test,
+* certify, or support the code.
+*
+*******************************************************************************/
 /**
  * mcf_config.h  --  floating-point motor control configuration
  *
@@ -5,7 +36,9 @@
  * rad/s).  Angles and speeds in the control code are ELECTRICAL unless the
  * name says "Mech"/"Rpm".
  *
- * Target : dsPIC33AK128MC106 on MCLV-48V-300W inverter board (24 V supply)
+ * Target : MCLV-48V-300W inverter board with a dsPIC33AK128MC106 or dsPIC33AK512MC510 DIM (24 V supply);
+ *          the board values (MCF_BOARD_*) are written from the hardware file selected in the MC tuner
+ *          (Hardware tab, hardware/boards/<board>.yaml, motorBench custom board format)
  * Motor  : ACT57BLF02 (motors/low-voltage/zsmt/act57blf02.xml)
  *
  * The control parameters (gains, thresholds, ramp rates) are the physical
@@ -13,7 +46,7 @@
  *
  * The motor-dependent values (pole pairs, speed range, I-f startup, estimator
  * thresholds and model, gains) are only start-up defaults: they are copied into
- * run-time variables (mcf.mot, mcf.estPar, mcf.ctl.pi*) that the PI tuner
+ * run-time variables (mcf.mot, mcf.estPar, mcf.ctl.pi*) that the MC tuner
  * overwrites for the motor under test, so one build can measure and run very
  * different motors.  "Update firmware source..." in the tuner writes a measured
  * setup back into the macros below.
@@ -56,22 +89,29 @@
 /*  DC bus: R66 33k + R72 33k over R79 3k  -> divider 69k/3k = 23      */
 /*       -> 3.3 V = 75.9 V                                             */
 /* ------------------------------------------------------------------ */
+/* Board: written by the MC tuner from the selected hardware file (MC_tuner/hardware.py) - keep plain numbers   */
+#define MCF_BOARD_I_FULLSCALE   22.0441f       /* A  phase current at +-full scale (characteristics.current.phase.fullscale) */
+#define MCF_BOARD_V_FULLSCALE   75.9f          /* V  DC-link voltage at ADC full scale (characteristics.voltage.dcLink.fullscale) */
+#define MCF_BOARD_I_SIGN        -1.0f          /* -1: current channels inverted (peripherals.adc.current.a.inverted) */
+
 #define MCF_ADC_VREF            3.3f
 #define MCF_ADC_COUNTS          65536.0f
 #define MCF_ADC_VOLT_PER_COUNT  (MCF_ADC_VREF / MCF_ADC_COUNTS)
 
 #define MCF_SHUNT_OHM           0.003f
 #define MCF_ISENSE_GAIN         (4990.0f / (100.0f + 100.0f))          /* 24.95 */
-#define MCF_I_PER_COUNT         (MCF_ADC_VOLT_PER_COUNT / (MCF_SHUNT_OHM * MCF_ISENSE_GAIN)) /* 0.6727 mA */
-#define MCF_I_FULLSCALE         (32768.0f * MCF_I_PER_COUNT)           /* 22.04 A */
+/* MCLV-48V-300W: MCF_ADC_VOLT_PER_COUNT / (MCF_SHUNT_OHM * MCF_ISENSE_GAIN) = 0.6727 mA, full scale 22.04 A */
+#define MCF_I_PER_COUNT         (MCF_BOARD_I_FULLSCALE / 32768.0f)
+#define MCF_I_FULLSCALE         MCF_BOARD_I_FULLSCALE
 
 #define MCF_VDIV_RATIO          ((33000.0f + 33000.0f + 3000.0f) / 3000.0f)  /* 23 */
-#define MCF_V_PER_COUNT         (MCF_ADC_VOLT_PER_COUNT * MCF_VDIV_RATIO)    /* 1.158 mV */
-#define MCF_V_FULLSCALE         (MCF_ADC_COUNTS * MCF_V_PER_COUNT)           /* 75.9 V */
+/* MCLV-48V-300W: MCF_ADC_VOLT_PER_COUNT * MCF_VDIV_RATIO = 1.158 mV, full scale 75.9 V */
+#define MCF_V_PER_COUNT         (MCF_BOARD_V_FULLSCALE / MCF_ADC_COUNTS)
+#define MCF_V_FULLSCALE         MCF_BOARD_V_FULLSCALE
 
 /* All three phase current channels are inverted on this board/DIM:
  * i = (offset - raw) * MCF_I_PER_COUNT                                  */
-#define MCF_I_SIGN              (-1.0f)
+#define MCF_I_SIGN              (MCF_BOARD_I_SIGN)
 
 /* Per-core ADC gain compensation: the "upper voltage divider" channel of
  * each ADC core reads AVdd * 15/16 nominally.                           */
@@ -107,7 +147,7 @@
 /* ------------------------------------------------------------------ */
 /* Controller gains (motorBench KIP/KII/KWP/KWI _ENG)                  */
 /* ------------------------------------------------------------------ */
-/* The values of the following macros are rewritten by the PI tuner GUI (pi_tuner/fw_source.py); keep them plain numbers. */
+/* The values of the following macros are rewritten by the MC tuner GUI (MC_tuner/fw_source.py); keep them plain numbers. */
 #define MCF_KP_ID               0.2534880872f  /* V/A            d-axis current PI */
 #define MCF_KI_ID               633.7202179f   /* V/A/s          d-axis current PI */
 #define MCF_KP_IQ               0.2534880872f  /* V/A            q-axis current PI */
@@ -149,13 +189,99 @@
 /* ------------------------------------------------------------------ */
 /* A torque-current feedforward  iq_ff = sum_h  a_h*cos(h*theta) + b_h*sin(h*theta)  (h = 1 ... 12, theta = electrical
  * angle) cancels the speed-synchronous torque ripple (cogging, current-offset ripple).  The table is identified by the
- * PI tuner (motor identification, step "Cogging") and can be pasted here:  {a1, b1, a2, b2, ... a12, b12} [A].
+ * MC tuner (motor identification, step "Cogging") and can be pasted here:  {a1, b1, a2, b2, ... a12, b12} [A].
  * Cogging is a low-speed effect: the compensation fades out between MCF_COG_RPM_FULL and MCF_COG_RPM_ZERO. */
 #define MCF_COG_GAIN            1.0f           /* 0 = off, 1 = full compensation                       */
 #define MCF_COG_RPM_MIN         120.0f         /* mech  no compensation below this speed (estimator)    */
 #define MCF_COG_RPM_FULL        1000.0f        /* mech  full compensation up to this speed              */
 #define MCF_COG_RPM_ZERO        2000.0f        /* mech  no compensation above this speed                */
 #define MCF_COG_TABLE           {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f}
+
+/* ------------------------------------------------------------------ */
+/* Initial position detection + high-frequency injection (HFI) start  */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only (the MC tuner writes these values from its HFI tab).  With
+ * MCF_HFI_ENABLE = 1 the motor starts from standstill with 12 + 16 voltage pulses (rotor axis and magnet polarity) and a
+ * high-frequency voltage injection in the estimated d axis (square wave at half the PWM frequency, or a sine) up to
+ * MCF_HFI_HANDOVER_RPM, where the back-EMF estimator takes over.  It needs a salient motor (|Ld - Lq| >= 10 %).
+ * If the pulses fail the I-f startup is used.  The harness firmware (mb_float.X) has its own HFI test mode (mcf.hfi). */
+#define MCF_HFI_ENABLE          0.0f           /* 1 = start with initial position detection + HFI           */
+#define MCF_HFI_INJ_MODE        1.0f           /* 0 = square wave at half the PWM frequency, 1 = sine       */
+#define MCF_HFI_VH              2.0f           /* V   injected amplitude (estimated d axis)                  */
+#define MCF_HFI_FH              3000.0f        /* Hz  sine frequency                                         */
+#define MCF_HFI_PLL_BW          251.3274f      /* rad/s  PLL natural frequency (40 Hz)                       */
+#define MCF_HFI_PLL_ZETA        1.0f           /*     PLL damping                                            */
+#define MCF_HFI_CS_COMP         0.0f           /* rad/A  cross-saturation compensation                       */
+#define MCF_HFI_HANDOVER_RPM    600.0f         /* mech  handover to the back-EMF estimator                   */
+/* Hysteresis: the estimator hands over to HFI again when the speed FALLS below MCF_HFI_RETURN_RPM (must be below the
+ * handover speed, 0 = never return to HFI).  Between the two speeds the active method stays in charge.  The return needs
+ * |speed| < RETURN_RPM for MCF_HFI_RETURN_TIME seconds (the estimator speed is noisy at low speed). */
+#define MCF_HFI_RETURN_RPM      360.0f         /* mech  return from the back-EMF estimator to HFI (0.6 x handover) */
+#define MCF_HFI_RETURN_TIME     0.050f         /* s     speed must stay below the return speed this long            */
+#define MCF_HFI_PULSE_V         3.0f          /* V   scan pulse                                             */
+#define MCF_HFI_PULSE_CYCLES    2.0f           /*     control cycles (50 us) per half pulse                  */
+#define MCF_HFI_POL_V           5.0f           /* V   polarity pulse                                         */
+#define MCF_HFI_POL_CYCLES      5.0f           /*     control cycles per half pulse                          */
+#define MCF_HFI_SETTLE_CYCLES   40.0f          /*     zero-voltage cycles after each pulse pair              */
+#define MCF_HFI_PULSE_IMAX      8.0f           /* A   pulse current limit                                    */
+#define MCF_HFI_POL_MIN         0.006f         /*     smallest accepted polarity contrast                    */
+#define MCF_HFI_POL_INVERT      0.0f           /* 1 = invert the polarity decision                           */
+
+/* ------------------------------------------------------------------ */
+/* Hall sensors (rotor position from the three Hall lines)             */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only (the MC tuner writes these values from its Hall tab: sector table of
+ * the calibration, Hall input bits, inversion mask, offset).  With MCF_HALL_ENABLE = 1 the motor runs in closed loop on
+ * the Hall angle from standstill (no I-f startup): sector centre at standstill, sector boundary at each transition,
+ * interpolated with the measured speed in between (MCF_HALL_INTERP = 1).  The harness firmware (mb_float.X) has its own
+ * Hall test mode (mcf.hall). */
+#define MCF_HALL_ENABLE         0.0f           /* 1 = commutation and speed loop on the Hall sensors        */
+#define MCF_HALL_INTERP         1.0f           /* 1 = interpolate the angle between the transitions         */
+#define MCF_HALL_OFFSET         0.0f           /* rad el  added to the Hall angle                            */
+#define MCF_HALL_BIT_A          6.0f           /*     bit of Hall A in the input port (device: see pins.h)   */
+#define MCF_HALL_BIT_B          7.0f           /*     bit of Hall B                                          */
+#define MCF_HALL_BIT_C          8.0f           /*     bit of Hall C                                          */
+#define MCF_HALL_INVERT         0.0f           /*     XOR mask on the code A | B << 1 | C << 2               */
+#define MCF_HALL_SEQ0           0.0f           /*     Hall code of sector 0 (sectors in the order of rising angle) */
+#define MCF_HALL_SEQ1           0.0f           /*     Hall code of sector 1                                  */
+#define MCF_HALL_SEQ2           0.0f           /*     Hall code of sector 2                                  */
+#define MCF_HALL_SEQ3           0.0f           /*     Hall code of sector 3                                  */
+#define MCF_HALL_SEQ4           0.0f           /*     Hall code of sector 4                                  */
+#define MCF_HALL_SEQ5           0.0f           /*     Hall code of sector 5                                  */
+#define MCF_HALL_EDGE0          0.0f           /* rad el  angle at which sector 0 is entered (rising)        */
+#define MCF_HALL_EDGE1          0.0f           /* rad el  sector 1                                           */
+#define MCF_HALL_EDGE2          0.0f           /* rad el  sector 2                                           */
+#define MCF_HALL_EDGE3          0.0f           /* rad el  sector 3                                           */
+#define MCF_HALL_EDGE4          0.0f           /* rad el  sector 4                                           */
+#define MCF_HALL_EDGE5          0.0f           /* rad el  sector 5                                           */
+
+/* ------------------------------------------------------------------ */
+/* Quadrature encoder (QEI)                                            */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only (the MC tuner writes these values from its encoder tab: lines,
+ * counting direction of the calibration, A/B swap, offset, speed measurement).  With MCF_QEI_ENABLE = 1 the motor runs in
+ * closed loop on the encoder angle from standstill (no I-f startup).  The first start after power-up finds the electrical
+ * zero with MCF_QEI_ALIGN_I at 90 deg el and then 0 deg el (MCF_QEI_ALIGN_TIME each); the movement of the second step
+ * checks the counting direction.  The harness firmware (mb_float.X) has its own encoder test mode (mcf.qei). */
+#define MCF_QEI_ENABLE          0.0f           /* 1 = commutation and speed loop on the encoder             */
+#define MCF_QEI_CPR             4000.0f        /*     counts per mechanical revolution (4 x lines)          */
+#define MCF_QEI_DIR             1.0f           /*     +1 / -1 counting direction for rising electrical angle */
+#define MCF_QEI_SWAP_AB         0.0f           /* 1 = A and B swapped in the decoder                         */
+#define MCF_QEI_OFFSET          0.0f           /* rad el  added to the encoder angle                         */
+#define MCF_QEI_SPEED_CYCLES    100.0f         /*     speed window [control cycles of 50 us]                 */
+#define MCF_QEI_SPEED_FILT      0.4f           /*     speed low-pass per measurement (0.02 ... 1)            */
+#define MCF_QEI_ALIGN_I         3.0f           /* A   d current of the alignment after power-up              */
+#define MCF_QEI_ALIGN_TIME      0.3f           /* s   duration of each of the two alignment steps            */
+
+/* ------------------------------------------------------------------ */
+/* Dead-time / semiconductor voltage-drop compensation                 */
+/* ------------------------------------------------------------------ */
+/* Per phase the inverter loses  Vdt * clip(i_phase / knee, -1, 1)  (sign of the phase current; linear below the knee
+ * because the PWM current ripple crosses zero).  This is the model the MC tuner fits in the DC resistance ramp
+ * (dead_v, dead_knee).  The compensation adds the same term to the phase voltage command.  0 V = off (the value must be
+ * measured first; the tuner's DC ramp / R-L tests need it off). */
+#define MCF_DTC_VOLT            0.0f           /* V  dead-time voltage drop per phase, 0 = compensation off */
+#define MCF_DTC_KNEE            0.2f           /* A  phase current over which the drop saturates            */
 
 /* ------------------------------------------------------------------ */
 /* Protection                                                          */

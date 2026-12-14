@@ -92,7 +92,6 @@ extern const struct OPA_INTERFACE MCC_OPA_3;
  * @ingroup  opadriver
  * @brief    This macro defines the Custom Name for \ref OPA3_OutputMonitorEnable API
  */
-#define MCC_OPA_3_OutputMonitorEnable OPA3_OutputMonitorEnable
 /**
  * @ingroup  opadriver
  * @brief    This macro defines the Custom Name for \ref OPA3_DifferentialInputModeSet API
@@ -177,10 +176,6 @@ inline static void OPA3_HighPowerModeEnable( bool enable )
  * @param[in]  enable - false, disables output Monitor 
  * @return     none  
  */
-inline static void OPA3_OutputMonitorEnable( bool enable )
-{
-    AMP3CON1bits.OMONEN = enable;     
-}
 
 /**
  * @ingroup    opadriver
