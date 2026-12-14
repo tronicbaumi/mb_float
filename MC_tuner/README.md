@@ -97,6 +97,13 @@ python MC_tuner.py                 # board
 python MC_tuner.py --sim           # simulator
 ```
 
+### New GUI (Electron + Svelte, being ported)
+
+`webgui/` is the next GUI: Electron + Svelte in front of a headless Python engine (`mc_tuner_server.py`, the same tuner
+code). So far it has the connection, the motor data, the log and the **Current loop (Id / Iq)** tab. The tabs that
+are not ported yet are shown in italics, and the PyQt GUI stays the full tool until all of them are done. See
+[webgui/README.md](webgui/README.md).
+
 ### Also needed
 
 * **Firmware**: the harness build of `mb_float.X` (contains the test harness `mcf.test.*` and the run-time

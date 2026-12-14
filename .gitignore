@@ -23,5 +23,9 @@ pyx2cscope.x2cscope.log
 MC_tuner/firmware_updates.log
 MC_tuner/backups/
 
+# web GUI (MC_tuner/webgui): npm install / vite build output (dist/ is covered above)
+MC_tuner/webgui/node_modules/
+MC_tuner/mc_tuner_settings.json.tmp
+
 # installer output (a release artifact: build it with MC_tuner/installer/build_installer.py)
 MC_tuner/installer/output/

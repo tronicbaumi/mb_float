@@ -1,0 +1,33 @@
+/* light controls, dark plots - like the PyQt GUI */
+:root {
+  --bg: #f0f0f0;
+  --panel: #fbfbfb;
+  --panel2: #e6e6e6;
+  --field: #ffffff;
+  --border: #c4c4c4;
+  --fg: #1e1e1e;
+  --dim: #6b7079;
+  --accent: #2a7ad2;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--bg);
+}
+body { margin: 0; overflow: hidden; user-select: none; }
+
+fieldset.group { border: 1px solid var(--border); border-radius: 3px; margin: 0; padding: 8px 10px 10px; background: var(--panel); }
+fieldset.group > legend { padding: 0 4px; }
+
+button {
+  font: inherit; color: var(--fg); background: #f4f4f4; border: 1px solid #adadad; border-radius: 3px;
+  padding: 3px 8px; cursor: pointer;
+}
+button:hover:not(:disabled) { background: #e5f1fb; border-color: #0078d7; }
+button:disabled { color: #9a9a9a; cursor: default; background: #f0f0f0; border-color: #cfcfcf; }
+
+input, select { font: inherit; color: var(--fg); }
+input[type='text'], input:not([type]), select {
+  background: var(--field); border: 1px solid var(--border); border-radius: 3px; padding: 2px 4px;
+}
+input:disabled, select:disabled { opacity: 0.55; }
+label { user-select: none; }

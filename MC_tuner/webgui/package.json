@@ -1,0 +1,24 @@
+{
+  "name": "mc-tuner-webgui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "MC tuner GUI: Electron + Svelte front end of the Python engine mc_tuner_server.py",
+  "main": "electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "dev": "node scripts/dev.mjs",
+    "check": "svelte-check",
+    "selftest": "vite build && electron . --sim --selftest",
+    "screenshot": "vite build && electron . --sim --screenshot ../docs/img/webgui_current_loop.png"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "electron": "^45.7.0",
+    "svelte": "^5.61.0",
+    "svelte-check": "^4.8.0",
+    "uplot": "^1.6.32",
+    "vite": "^8.4.3"
+  }
+}

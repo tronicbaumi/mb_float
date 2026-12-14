@@ -7,10 +7,10 @@
  "bw": 1000.0,
  "os": 8.0,
  "delay": 75.0,
- "port": "COM3",
+ "port": "COM23",
  "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\out\\mb_float\\mb_float.elf",
  "xdir": "C:\\_data\\github\\mb_float\\generated",
- "xname": "act57blf02_hfi",
+ "xname": "act57blf02_hfi_dyno",
  "xopt": "2",
  "xoc": 21.2,
  "hfi_en": true,
@@ -78,7 +78,7 @@
    {
     "name": "mcf.motor.est.omegaMr[0]",
     "sfr": false,
-    "on": false,
+    "on": true,
     "gain": 1.0,
     "offset": 0.0,
     "color": [
