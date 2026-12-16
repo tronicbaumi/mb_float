@@ -18,7 +18,10 @@ import re
 import sys
 from typing import Iterable, List, Tuple
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+# the MC_tuner folder: MC_TUNER_HOME (set by the packaged GUI for its frozen engine), else the folder of this script /
+# of the executable when frozen with PyInstaller
+HERE = os.path.abspath(os.environ.get("MC_TUNER_HOME") or os.path.dirname(os.path.abspath(
+    sys.executable if getattr(sys, "frozen", False) else __file__)))
 REPO = os.path.normpath(os.path.join(HERE, ".."))
 YEAR = "2026"
 

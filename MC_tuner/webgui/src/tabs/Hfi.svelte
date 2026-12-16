@@ -135,7 +135,8 @@
       <legend>Injection and observer</legend>
       <div class="grid4">
         <span>Signal</span>
-        <select class="span3" bind:value={hfi.mode} disabled={!ok}>
+        <select class="span3" bind:value={hfi.mode} disabled={!ok}
+                title="the harness runs at 20 kHz; a generated project at another PWM frequency (export table) uses the sine injection - the square wave works at the 20 kHz timing only">
           <option value={0}>Square wave, half the PWM frequency (10 kHz)</option>
           <option value={1}>Sine wave, adjustable frequency</option>
         </select>

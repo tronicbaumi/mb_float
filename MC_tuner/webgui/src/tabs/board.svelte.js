@@ -1,4 +1,4 @@
-// Board editor tab: state and actions (the page is Board.svelte, its fields Board*.svelte); PyQt: board_tab.py
+// Board editor (menu Options window): state and actions (the page is Board.svelte, its fields Board*.svelte); PyQt: board_tab.py
 // The document lives in the engine (srv_board.py): every action returns the whole view of the editor (data, texts of the
 // fields, the choices of every resource field and why its value is not possible, checks, YAML, pin usage, op-amps).
 import { call, openFile, saveFile } from '../lib/engine.js';

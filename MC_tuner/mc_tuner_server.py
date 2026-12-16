@@ -3,7 +3,7 @@ mc_tuner_server.py -- headless engine of the MC tuner for the Electron / Svelte 
 
     python mc_tuner_server.py          # started by webgui/electron/main.cjs; speaks JSON lines on stdin / stdout
 
-The same tuner objects as the PyQt GUI (MC_tuner.py) run here, without any GUI code.  Protocol, one JSON object per line:
+The tuner objects of mc_tuner_core run here, without any GUI code (the GUI is webgui/, the command line mc_tuner_webcli.py).  Protocol, one JSON object per line:
 
     request   {"id": 7, "method": "capture", "params": {...}}
     reply     {"id": 7, "result": ...}            or   {"id": 7, "error": "text", "logged": true / false}
@@ -282,6 +282,46 @@ class Server(TuningMixin, RotorMixin, SensorsMixin, ExportMixin, X2cMixin, BootM
         self.log("COM ports: " + (", ".join(p["device"] for p in out) if out else "none found"))
         return out
 
+    MICROCHIP_VID = 0x04D8                                 # PKoB4 / MPLAB tools: the X2Cscope UART of the board
+
+    def m_ports_scan(self, prefer: str = "", baud: int = 115200, probe: bool = False):
+        """COM autoconnect of the GUI (quiet: no log line per call) -> {ports, found, elf, crc}.
+        ports: as ports.list (+ microchip: a Microchip tool).  probe (not connected only): ask the preferred port, then the
+        Microchip ports, for the code CRC of the running application (X2Cscope, a few ms; ~1 s for a silent port); found:
+        the first port that answers ('' = none - no board, or the boot loader waits), elf: its build if it is a known one.
+        busy: probed ports another program holds open.  Other ports are never probed (nothing is sent to unrelated serial
+        devices)."""
+        ports = []
+        try:
+            from serial.tools import list_ports
+            for p in sorted(list_ports.comports(), key=lambda p: p.device):
+                ports.append({"device": p.device, "description": p.description, "microchip": p.vid == self.MICROCHIP_VID})
+        except Exception:                                      # noqa: BLE001
+            pass
+        out = {"ports": ports, "found": "", "elf": "", "crc": None, "busy": []}
+        if not probe or self.connected or self.busy:
+            return out
+        names = [p["device"] for p in ports]
+        order = ([prefer] if prefer in names else []) + [p["device"] for p in ports if p["microchip"] and p["device"] != prefer]
+        own = getattr(getattr(getattr(self, "x2c_own", None), "backend", None), "port", "")   # held by the pyX2Cscope tab
+        for dev in order:
+            if dev == own or not self.serial_lock.acquire(timeout=0.5):
+                continue
+            try:
+                crc = boot_update.running_code_crc(dev, int(baud))
+            except boot_update.PortBusy:                       # another program (a second GUI, a terminal ...) has it open
+                out["busy"].append(dev)
+                crc = None
+            except Exception:                                  # noqa: BLE001
+                crc = None
+            finally:
+                self.serial_lock.release()
+            if crc is not None:
+                elf = boot_update.elf_for_code_crc(crc, self._boot_candidates())   # harness, export project, generated/*.X
+                out.update(found=dev, elf=elf or "", crc=crc)
+                break
+        return out
+
     # ---------------------------------------------------------- settings (the file of the PyQt GUI, merged)
     def m_settings_load(self):
         try:
@@ -356,6 +396,8 @@ class Server(TuningMixin, RotorMixin, SensorsMixin, ExportMixin, X2cMixin, BootM
         # ELFs the firmware on the chip may belong to: connection, loaded last, the export project's build (PyQt _elf_candidates)
         candidates = boot_update.known_elfs(elf, self.running_elf, *(self.export_elf_candidates()
                                                                      if hasattr(self, "export_elf_candidates") else []))
+        if hasattr(self, "_boot_candidates"):          # + the export project of the settings file (before the tab sent it)
+            candidates += [e for e in self._boot_candidates(elf) if e not in candidates]
         tuner = QeiTuner(be, motor_params(motor), self.limits, log=self.log)
         tuner.on_capture = self.on_capture
         self.backend, self.tuner = be, tuner

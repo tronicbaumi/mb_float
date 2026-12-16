@@ -6,7 +6,7 @@
       "id": "conf1",
       "device": "dsPIC33AK512MC510",
       "imageType": "application",
-      "imagePath": "./out/ACT57BLF02_PLL/ACT57BLF02_PLL.elf",
+      "imagePath": "./out/act57blf02_pll/act57blf02_pll.elf",
       "toolProperties": "default-tool",
       "tool": "pkob4hybrid",
       "packs": [

@@ -463,7 +463,7 @@ static void ControlInit(MCF_MOTOR *m)
 /* ------------------------------------------------------------------ */
 /* Field weakening (voltage feedback, see MCF_FW_DATA)                 */
 /* ------------------------------------------------------------------ */
-#define FW_U_COEF        0.1f     /* low-pass of u per control cycle (0.5 ms at 20 kHz)                  */
+#define FW_U_RATE        2000.0f  /* [1/s] low-pass of u: coefficient rate x Ts per control cycle (0.1 at 20 kHz) */
 #define FW_LOW_SPEED     0.3f     /* below this fraction of the base speed idRef returns to 0            */
 #define FW_W_MIN         0.5f     /* gain schedule: |omega| taken as at least this fraction of the base speed */
 #define FW_ID_MAX_REL    0.95f    /* idMax at most this fraction of iqMax (some torque current is left)  */
@@ -492,7 +492,7 @@ static inline void FwMeasure(MCF_MOTOR *m, float vlim)
 {
     const float v = sqrtPos(m->ctl.vdq.d * m->ctl.vdq.d + m->ctl.vdq.q * m->ctl.vdq.q);
     const float u = (vlim > 0.1f) ? (v / vlim) : 0.0f;
-    m->fw.u += FW_U_COEF * (u - m->fw.u);
+    m->fw.u += minf(FW_U_RATE * m->cfg->ts, 0.5f) * (u - m->fw.u);
 }
 
 /* every speed-loop period while the angle is closed loop (RUNNING, or the coast of a stop) */
@@ -716,8 +716,8 @@ static void OutputStage(MCF_MOTOR *m)
  * frame the whole time) takes over: STARTING -> RUNNING.  Scan / polarity failure: the I-f startup is used instead.
  * Timing: the current sampled in control cycle k contains the voltage commanded in cycle k-2.                          */
 #define HFI_POL_REPEAT   8u
-#define HFI_SQ_K_LP      0.08f    /* square wave: demodulation low-pass per cycle                       */
-#define HFI_SQ_K_DEN     0.01f    /* square wave: low-pass of the d-axis amplitude (normalisation only) */
+#define HFI_SQ_R_LP      1600.0f  /* [1/s] square wave: demodulation low-pass, x Ts per cycle (0.08 at 20 kHz)    */
+#define HFI_SQ_R_DEN     200.0f   /* [1/s] square wave: low-pass of the d-axis amplitude (normalisation only)   */
 #define HFI_SQ_DEN_MIN   0.003f   /* [A] smallest usable d-axis HF current                              */
 
 /* 1 kHz: everything that needs divisions and only depends on the parameters */
@@ -736,8 +736,13 @@ static void HfiParUpdate(MCF_MOTOR *m)
     h->x.kLp  = minf(0.25f * h->x.wh * c->ts, 0.5f);             /* demodulation low-pass = carrier / 4  */
     h->x.kInv = (absf(h->x.delta) > 1.0e-3f) ? (1.0f / (2.0f * h->x.delta * ld)) : 0.0f;
 
-    /* the demodulation filters sit inside the PLL loop: keep the loop well below the carrier */
-    const float wn = clampf(h->pllBw, 20.0f, (h->injMode == 1u) ? (0.03f * h->x.wh) : 1000.0f);
+    /* square wave: the demodulation low-passes keep their time constants at every PWM frequency */
+    h->x.kSqLp  = minf(HFI_SQ_R_LP  * c->ts, 0.5f);
+    h->x.kSqDen = minf(HFI_SQ_R_DEN * c->ts, 0.5f);
+
+    /* the demodulation filters sit inside the PLL loop: keep the loop well below the carrier (square wave: below its
+     * demodulation low-pass, 1000 rad/s at 20 kHz) */
+    const float wn = clampf(h->pllBw, 20.0f, (h->injMode == 1u) ? (0.03f * h->x.wh) : minf(1000.0f, 0.625f * h->x.kSqLp / c->ts));
     const float z  = clampf(c->hfiZeta, 0.3f, 3.0f);
     h->x.kp = 2.0f * z * wn;
     h->x.ki = wn * wn;
@@ -920,8 +925,8 @@ static void HfiTrack(MCF_MOTOR *m)
         const float db = i0.beta  - h->x.i1.beta;
         const float yd = ( da * h->x.scOld.cos + db * h->x.scOld.sin) * s;
         const float yq = (-da * h->x.scOld.sin + db * h->x.scOld.cos) * s;
-        h->x.num += HFI_SQ_K_LP  * (yq - h->x.num);
-        h->x.den += HFI_SQ_K_DEN * (yd - h->x.den);
+        h->x.num += h->x.kSqLp  * (yq - h->x.num);
+        h->x.den += h->x.kSqDen * (yd - h->x.den);
         h->iqHf = h->x.num;
         epsN    = (absf(h->x.den) > HFI_SQ_DEN_MIN) ? (2.0f * h->x.num / h->x.den * h->x.kInv) : 0.0f;
         h->vInj = s * vh;
@@ -1195,7 +1200,7 @@ static void HallTrack(MCF_MOTOR *m)
     const MCF_MOTOR_CFG *c = m->cfg;
     const float ts = c->ts;
 
-    if ((h->active == 0u) && (++h->x.div >= 20u))        /* tables (writable over X2Cscope) at 1 kHz while not in use */
+    if ((h->active == 0u) && (++h->x.div >= c->velDiv))  /* tables (writable over X2Cscope) at ~1 kHz while not in use */
     {
         h->x.div = 0u;
         (void)HallBuildTables(m);

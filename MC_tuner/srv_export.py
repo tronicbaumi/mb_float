@@ -54,7 +54,7 @@ class ExportMixin:
     # motorBench motor file written into every generated project (motor 1)
     EXPORT_MOTOR_XML = "motor_m1.xml"
     # display unit of a table value -> firmware unit of the macro (number = shown value x scale)
-    X_SCALE = {"MCF_LD": 1e-6, "MCF_LQ": 1e-6, "MCF_L0": 1e-6}
+    X_SCALE = {"MCF_LD": 1e-6, "MCF_LQ": 1e-6, "MCF_L0": 1e-6, fw_export.PWM_MACRO: 1e3}
     # the measurement sets these to its test envelope (75 % back-EMF, 1 kHz electrical, abort current); the generated
     # project runs the motor in its application, so they follow the nameplate instead
     RUN_LIMIT_KEYS = ("speedMaxRpm", "overspeedRpm", "iqMax")
@@ -178,7 +178,7 @@ class ExportMixin:
                  "MCF_KE_MECH", c.flux * pp),
                 ("BEMF constant, line-to-line peak", f"{ke[0]:.3f}", "V/krpm",
                  f"RMS {ke[1]:.3f} V/krpm, phase peak {ke[2]:.3f} V/krpm", "(derived, see Ke)", None),
-                ("Overcurrent trip, phase peak (software + CMP3)", f"{c.oc:.1f}", "A",
+                ("Overcurrent trip, phase peak (software; CMP3 short-circuit window at full scale)", f"{c.oc:.1f}", "A",
                  "board maximum 22 A" if c.oc >= 21.95 else "entered", "MCF_FAULT_I_PEAK", c.oc),
                 ("Current PI d: Kp", f"{c.kp_d:.4f}", "V/A", "tuned", "MCF_KP_ID", c.kp_d),
                 ("Current PI d: Ki", f"{c.ki_d:.1f}", "V/A/s", "tuned", "MCF_KI_ID", c.ki_d),
@@ -207,6 +207,7 @@ class ExportMixin:
                 name, fac, desc = fw_source.MOT_MACROS[k]
                 rows.append((f"Setup: {desc}", f"{val:.5g}", "", "measured motor", name, val * fac))
         rows += self.run_limit_rows(c)
+        rows.append(self.pwm_row(c))
         rows.append(modulation.export_row(c.modulation))
         rows += fieldweak.export_rows(c.fw_en, self.fw_params(c))
         for part in ("hfi", "hall", "qei"):              # rows of the rotor position tabs (their mixins)
@@ -220,6 +221,48 @@ class ExportMixin:
                     raise
                 traceback.print_exc()
         return rows
+
+    def pwm_row(self, c: SimpleNamespace) -> tuple:
+        """PWM frequency of the generated project (the control rate follows it, the values are adapted: fw_export.pwm_adapt)"""
+        f0 = fw_export.read_pwm_hal(SRC_PROJECT).freq
+        hint = (f"{fw_export.PWM_MIN_HZ / 1e3:.0f} ... {fw_export.PWM_MAX_HZ / 1e3:.0f} kHz, control every PWM period up to "
+                f"{fw_export.CONTROL_MAX_HZ / 1e3:.0f} kHz (above: once per 2 periods); tuned at {f0 / 1e3:.0f} kHz (harness) - other "
+                "values are adapted on export")
+        b = self._export_board(c)
+        if b is not None:
+            lo, hi, _d = b.pwm_freq
+            if math.isfinite(lo) and math.isfinite(hi):
+                hint += f"; board {lo / 1e3:.0f} ... {hi / 1e3:.0f} kHz"
+        return ("PWM frequency", f"{f0 / 1e3:.1f}", "kHz", hint, fw_export.PWM_MACRO, f0)
+
+    @staticmethod
+    def _export_board(c: SimpleNamespace):
+        """the board file selected on the Hardware tab (None: none / unreadable)"""
+        path = str((c.ctx.get("hardware") or {}).get("board") or "")
+        if not path:
+            return None
+        try:
+            return hardware.load_board(path)
+        except Exception:                                  # noqa: BLE001
+            return None
+
+    def pwm_preview(self, c: SimpleNamespace, macros: dict) -> list:
+        """what the export adapts for the PWM frequency of the table (motor 1) - shown before generating"""
+        f = macros.get(fw_export.PWM_MACRO)
+        if not f:
+            return []
+        try:
+            src = fw_source.FirmwareSource(os.path.join(SRC_PROJECT, "mcf", "mcf_config.h"))
+            _m, notes, hal = fw_export.pwm_adapt(macros, f, src, fw_export.read_pwm_hal(SRC_PROJECT), self.meas.inertia)
+        except (OSError, ValueError, RuntimeError) as exc:
+            return [f"PWM frequency: {exc}"]
+        b = self._export_board(c)
+        if b is not None:
+            lo, hi, _d = b.pwm_freq
+            if math.isfinite(lo) and math.isfinite(hi) and not (lo - 1 <= hal.freq <= hi + 1):
+                notes.append(f"PWM {hal.freq / 1e3:.1f} kHz is outside the range of the board file {b.name} "
+                             f"({lo / 1e3:.0f} ... {hi / 1e3:.0f} kHz)")
+        return notes
 
     def run_limits(self, c: SimpleNamespace) -> dict:
         """Run-time limits for the generated project: rated speed / current from the motor data, the |idq| fault above
@@ -281,6 +324,10 @@ class ExportMixin:
         if c.i_rated > 0.9 * c.oc and "MCF_IQ_MAX" not in self.x_overrides:
             w.append(f"speed-PI current limit set to {lim['iq_max']:.1f} A (90 % of the overcurrent trip "
                      f"{c.oc:.1f} A) instead of the rated {c.i_rated:.1f} A")
+        try:
+            w += self.pwm_preview(c, self._export_macros(ctx)[0])
+        except Exception:                                  # noqa: BLE001
+            traceback.print_exc()
         return w
 
     def _export_macros(self, ctx: Optional[dict], strict: bool = False):
@@ -544,13 +591,13 @@ class ExportMixin:
         self.x_project_dir = proj
         return dict(out=c.dir, name=c.name, updates=updates, table=table, more=more, m1name=c.m1name,
                     pre_warn=self.export_warnings(ctx), proj=proj, overwrite=bool(overwrite), src_project=SRC_PROJECT,
-                    opt=c.opt, oc=c.oc, mx=self.motor_xml_for_export(c, updates, c.m1name))
+                    opt=c.opt, oc=c.oc, mx=self.motor_xml_for_export(c, updates, c.m1name), inertia=float(self.meas.inertia))
 
     def _export_run(self, p: dict):
         """worker side of the export: the project (with parameters.json) + the motorBench motor file of motor 1"""
         res = fw_export.export_project(p["out"], p["name"], p["updates"], src_project=p["src_project"], opt_level=p["opt"],
                                        overwrite=p["overwrite"], oc_peak_a=p["oc"], rows=p["table"], log=self.log,
-                                       more_motors=p["more"], motor1_name=p["m1name"])
+                                       more_motors=p["more"], motor1_name=p["m1name"], inertia=p.get("inertia", float("nan")))
         mx = p["mx"]
         path = os.path.join(res.project_dir, self.EXPORT_MOTOR_XML)
         motor_xml.save_motor_xml(path, mx)
@@ -595,7 +642,7 @@ class ExportMixin:
                               if res.motors > 1 else "1 motor (bound to the board)"), "tone": ""},
                   {"text": f"MPLAB VS Code project {os.path.basename(res.project_file)}: open the folder in VS Code, or build it here",
                    "tone": ""}]
-        status += [{"text": n, "tone": "warn"} for n in list(p["pre_warn"]) + list(res.notes)]
+        status += [{"text": n, "tone": "warn"} for n in dict.fromkeys(list(p["pre_warn"]) + list(res.notes))]   # once each
         self.log(f"firmware project exported: {res.project_dir}")
         return {"ok": True, "proj": res.project_dir, "files": res.files, "motors": res.motors, "status": status}
 

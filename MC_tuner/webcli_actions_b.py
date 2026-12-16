@@ -14,7 +14,7 @@ import time
 from webcli_core import EngineError, Fail, MODULATIONS
 from x2c_session import format_value, parse_value
 
-TS_US = 50.0                       # X2Cscope sample period (20 kHz ISR)
+TS_US = 50.0                       # X2Cscope sample period of the harness (20 kHz ISR); a generated project tells its own
 
 
 def _onoff(arg, what):
@@ -502,14 +502,14 @@ class ToolActions:
         return (r.get("hex") or {}).get("path", "")
 
     def a_boot_program(self, arg):
-        b = self.gui.v["boot"]
-        image = self._image(arg) if arg else b["image"]
-        r = self.call("boot.program", timeout=900, image=image)
+        # default (no argument): boot loader + the mb_float firmware, each built first when it is missing (GUI: Options menu)
+        image = self._image(arg) if arg else ""
+        r = self.call("boot.program", timeout=2400, image=image)
         for ln in r.get("lines") or []:
             self.out(f"  {ln}")
         if not r.get("ok"):
             raise Fail("programming FAILED")
-        return "boot loader + application programmed"
+        return f"boot loader + {os.path.basename(r.get('image') or image or 'application')} programmed"
 
     # ================================================================ pyX2Cscope
     def _x2c(self):
@@ -630,7 +630,7 @@ class ToolActions:
         names = [x.strip() for x in (arg or "").split(",") if x.strip()]
         if not names or len(names) > 8:
             raise Fail("scope:VAR[,VAR...] (1 ... 8 channels)")
-        self._x2c()
+        ts_us = float(self._x2c().get("ts_us") or TS_US)         # control period of the firmware (control_frequency)
         desc = self._describe(names)
         if any(d.get("array") for d in desc.values()):
             raise Fail("arrays can not be scope channels - use the elements (name[i])")
@@ -646,7 +646,7 @@ class ToolActions:
         if sc[0] == "error":
             raise Fail(f"scope: {sc[1]}")
         nbuf, pre, factor = sc[1], sc[2], sc[3]
-        record = nbuf * factor * TS_US * 1e-6
+        record = nbuf * factor * ts_us * 1e-6
         deadline = time.time() + (max(0.5, 3.0 * record) if trig and not a.normal else (self.args.timeout or 60.0))
         forced = False
         while True:
@@ -664,7 +664,7 @@ class ToolActions:
                 raise Fail(f"scope: {sc[1]}")
         data, pre = sc[1], sc[2] if (trig and not forced) else 0
         n = min(len(v) for v in data.values())
-        dt = factor * TS_US * 1e-6
+        dt = factor * ts_us * 1e-6
         t_ms = [(i - pre) * dt * 1e3 for i in range(n)]
         cols = [[(x if x is not None else math.nan) for x in data[nm][:n]] for nm in names]
         if a.csv:

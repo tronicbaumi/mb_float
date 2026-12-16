@@ -52,8 +52,8 @@
   const hwb = $derived(hw.info?.ok && Number.isFinite(hw.info.i_fullscale) ? hw.info : null);
   const ocMax = $derived(hwb ? Math.round(hwb.i_fullscale * 10) / 10 : I_FULLSCALE_A);
   const ocTitle = $derived(hwb
-    ? `Phase peak current trip: software fault and hardware window comparator (CMP3). ${hwb.i_fullscale.toFixed(2)} A = full scale of the current sensing of ${hwb.name}`
-    : 'Phase peak current trip: software fault and hardware window comparator (CMP3). 22 A = maximum of the MCLV-48V-300W current sensing (full scale 22.04 A)');
+    ? `Phase peak current trip of the generated firmware (software fault, every control cycle). ${hwb.i_fullscale.toFixed(2)} A = full scale of the current sensing of ${hwb.name}. The hardware comparator CMP3 on the DC-link current stays near its full scale (short-circuit detection, filtered): a narrower window trips on the switching / bootstrap transients`
+    : 'Phase peak current trip of the generated firmware (software fault, every control cycle). 22 A = maximum of the MCLV-48V-300W current sensing (full scale 22.04 A). The hardware comparator CMP3 on the DC-link current stays near its full scale (short-circuit detection, filtered)');
 </script>
 
 <div class="page">

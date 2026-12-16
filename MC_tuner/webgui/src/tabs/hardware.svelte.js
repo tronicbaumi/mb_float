@@ -7,6 +7,7 @@
 import { call, openFile } from '../lib/engine.js';
 import { choiceBox, messageBox } from '../lib/dialog.svelte.js';
 import { app, conn, disconnect, log, onExportCtx, onLoad, onSave } from '../lib/state.svelte.js';
+import { suspendAutoconnect } from '../lib/autoconnect.svelte.js';
 
 export const hw = $state({
   boards: [],                    // [{path, label, error}]: hardware/boards, then the custom files
@@ -87,14 +88,14 @@ export async function hwApply({ build = null, ask = true } = {}) {
       + 'configuration bits), linker script, current / voltage scaling and dead time are replaced in the MPLAB VS Code projects.';
     if (devChanges) {
       msg += `\n\nThe device changes (${a.old_dev} -> ${a.device}): put the ${a.device} DIM on the board and program the boot `
-        + 'loader + harness once with the programmer (Boot loader tab -> Program boot loader + application). The connection '
+        + 'loader + harness once with the programmer (menu Options > First installation). The connection '
         + 'is closed.';
     }
     const r = await choiceBox('Hardware', msg, ['Apply and build', 'Apply only', 'Cancel']);
     if (r !== 0 && r !== 1) return false;
     build = r === 0;
   }
-  if (devChanges && app.connected) await disconnect();         // the firmware on the chip no longer matches
+  if (devChanges && app.connected) { suspendAutoconnect(); await disconnect(); }   // the firmware on the chip no longer matches
   hw.applying = true;
   try {
     const r = await call('hw.apply', { path, build: !!build });

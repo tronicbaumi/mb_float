@@ -34,8 +34,10 @@ import yaml
 
 import mplab_project
 
-# folder of this script, or of the executable when frozen with PyInstaller (keep the .exe inside MC_tuner/)
-HERE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+# the MC_tuner folder: MC_TUNER_HOME (set by the packaged GUI for its frozen engine), else the folder of this script /
+# of the executable when frozen with PyInstaller
+HERE = os.path.abspath(os.environ.get("MC_TUNER_HOME") or os.path.dirname(os.path.abspath(
+    sys.executable if getattr(sys, "frozen", False) else __file__)))
 REPO = os.path.normpath(os.path.join(HERE, ".."))
 HW_DIR = os.path.join(REPO, "hardware")
 BOARDS_DIR = os.path.join(HW_DIR, "boards")
@@ -43,7 +45,7 @@ DEVICES_DIR = os.path.join(HW_DIR, "devices")
 MB_FLOAT = os.path.join(REPO, "mb_float.X")
 BOOTLOADER = os.path.join(REPO, "bootloader.X")
 DEFAULT_BOARD = "mclv-48v-300w_dspic33ak128mc106.yaml"
-PWM_FREQUENCY_HZ = 20000.0              # current loop / PWM of mb_float (fixed in the firmware)
+PWM_FREQUENCY_HZ = 20000.0              # current loop / PWM of the harness mb_float.X (generated projects: 2 ... 60 kHz, fw_export)
 PWM_COUNT_S = 5.0e-9                    # HAL_PARAM_DEADTIME_COUNTS unit
 MARKER = "hardware.json"
 
@@ -106,6 +108,7 @@ class Board:
     description: str = ""
     device: str = ""
     i_fullscale: float = float("nan")          # A, phase current at +-full scale
+    ibus_fullscale: float = float("nan")       # A, DC-link current (IBUS: the overcurrent comparator CMP3) at +-full scale
     i_continuous: float = float("nan")         # A, maximum continuous (as written in the file)
     i_peak: float = float("nan")               # A
     v_fullscale: float = float("nan")          # V, DC link at ADC full scale
@@ -168,6 +171,7 @@ def load_board(path: str) -> Board:
     b.description = str(_get(data, "identification.description", "") or "")
     b.device = str(_get(data, "characteristics.device", "") or "")
     b.i_fullscale = _num(_get(data, "characteristics.current.phase.fullscale"))
+    b.ibus_fullscale = _num(_get(data, "characteristics.current.dcLink.fullscale"))
     b.i_continuous = _num(_get(data, "characteristics.current.phase.maximum.continuous"))
     b.i_peak = _num(_get(data, "characteristics.current.phase.maximum.peak"))
     b.v_fullscale = _num(_get(data, "characteristics.voltage.dcLink.fullscale"))
@@ -452,7 +456,8 @@ def apply_board(b: Board, proj: str, kind: str, log: Callable[[str], None] = pri
     marker = dict(board_id=b.id, board_name=b.name, board_file=board_file, device=dev["device"],
                   applied=_dt.datetime.now().isoformat(timespec="seconds"),
                   i_fullscale=b.i_fullscale, v_fullscale=b.v_fullscale, current_inverted=b.current_inverted,
-                  dead_time_ns=round(b.dead_time[2] * 1e9, 1))
+                  dead_time_ns=round(b.dead_time[2] * 1e9, 1),
+                  ibus_fullscale=b.ibus_fullscale if math.isfinite(b.ibus_fullscale) else b.i_fullscale)
     try:
         with open(os.path.join(proj, MARKER), encoding="utf-8") as fh:
             old = json.load(fh)                                      # as written (board_file not resolved)

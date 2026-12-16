@@ -42,7 +42,7 @@ import mplab_project
 HERE = fw_source.HERE
 TEMPLATE_DIR = os.path.join(HERE, "fw_template")
 if getattr(sys, "frozen", False) and not os.path.isdir(TEMPLATE_DIR):
-    TEMPLATE_DIR = os.path.join(getattr(sys, "_MEIPASS", HERE), "fw_template")     # bundled by build_exe.ps1
+    TEMPLATE_DIR = os.path.join(getattr(sys, "_MEIPASS", HERE), "fw_template")     # a frozen engine without the repository
 DEFAULT_SOURCE_PROJECT = os.path.normpath(os.path.join(HERE, "..", "mb_float.X"))
 
 
@@ -168,14 +168,363 @@ def check_fw(updates: Dict[str, float]) -> List[str]:
     return warn
 
 
-def _patch_comparator(cmp3_c: str, amps: float, i_fullscale: float = I_FULLSCALE_A) -> str:
-    hi, lo, word = hw_comparator_dac(amps, i_fullscale)
-    new_line = f"    DAC3DAT = 0x{word:07X}UL; //DACLOW {lo}; DACDAT {hi};  hardware overcurrent window +-{amps:.1f} A (set by the MC tuner export)"
+# ---- PWM frequency of the generated project ----------------------------------------------------------------------------
+# The harness (mb_float.X) and the source project run at 20 kHz; everything the tuner measures and tunes refers to that
+# rate.  A generated project can run its PWM (= control / ISR rate, one current sample and one control step per PWM period)
+# at another frequency: pwm_adapt() turns the values of the export table into the values for that rate.
+PWM_MACRO = "MCF_PWM_FREQ_HZ"
+PWM_MIN_HZ, PWM_MAX_HZ = 2000.0, 60000.0
+CONTROL_MAX_HZ = 30000.0                 # highest control (ISR) rate: above it the control runs every n-th PWM period
+SPEED_LOOP_HZ = 1000.0                   # the speed loop runs every round(f_control / 1 kHz) control cycles
+CURRENT_DELAY_CYCLES = 1.5               # PI output -> measured current: computation (1) + PWM zero-order hold (0.5) periods
+CURRENT_DELAY_PHASE = math.radians(30)   # largest phase lag of that delay at the current-loop crossover (phase margin >= 60 deg)
+SPEED_TO_CURRENT_BW = 5.0                # speed-loop crossover at most 1/5 of the current-loop crossover
+MIN_CYCLES_PER_EL_REV = 10.0             # control cycles per electrical revolution at the maximum speed (warning below)
+HAL_PARAMS_FILE = os.path.join("mcc_generated_files", "motorBench", "parameters", "hal_params.h")
+PWM_DRIVER_FILE = os.path.join("mcc_generated_files", "pwm_hs", "src", "pwm.c")
+# values counted in control cycles: (macro, min, max) - they scale with the control rate, so that the time stays the same
+_CYCLE_MACROS = (("MCF_QEI_SPEED_CYCLES", 4, 2000), ("MCF_HFI_SETTLE_CYCLES", 4, 2000))
+_PULSE_MACROS = (("MCF_HFI_PULSE_CYCLES", "MCF_HFI_PULSE_V"), ("MCF_HFI_POL_CYCLES", "MCF_HFI_POL_V"))
+HFI_PULSE_CYCLES_MAX = 20                # firmware clamp of the pulse length (mcf_motor.c HfiPulseStep)
+HFI_MIN_PWM_PERIOD = 25e-6               # HFI with a control divider: PWM period at least this (longer than the control step)
+
+
+@dataclass
+class PwmHal:
+    """PWM timing of a project (motorBench hal_params.h): counts of the PWM clock, centre aligned (period = half the PWM period)"""
+    clk_hz: float = 200e6
+    period: int = 5000
+    min_duty: int = 129
+    max_duty: int = 4666
+    min_lower: int = 334
+    max_lower: int = 4871
+    div: int = 1                         # PWM periods per control cycle (ADC trigger postscaler + 1)
+
+    @property
+    def freq(self) -> float:
+        """PWM frequency [Hz]"""
+        return self.clk_hz / (2.0 * self.period)
+
+    @property
+    def ctrl_freq(self) -> float:
+        """control (ISR, current sampling, X2Cscope sampling) rate [Hz]"""
+        return self.freq / self.div
+
+
+def read_pwm_hal(project: str) -> PwmHal:
+    """the PWM timing of the project's hal_params.h"""
+    with open(os.path.join(project, HAL_PARAMS_FILE), encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+
+    def num(name):
+        m = re.search(rf"^\s*#define\s+{name}\s+([-+0-9.eE]+)", text, re.M)
+        if not m:
+            raise RuntimeError(f"{HAL_PARAMS_FILE}: {name} not found")
+        return float(m.group(1))
+    return PwmHal(clk_hz=1.0 / num("HAL_PARAM_PWM_PERIOD_COUNTS_SCALE"), period=int(num("HAL_PARAM_PWM_PERIOD_COUNTS")),
+                  min_duty=int(num("HAL_PARAM_MIN_DUTY_COUNTS")), max_duty=int(num("HAL_PARAM_MAX_DUTY_COUNTS")),
+                  min_lower=int(num("HAL_PARAM_MIN_LOWER_DUTY_COUNTS")), max_lower=int(num("HAL_PARAM_MAX_LOWER_DUTY_COUNTS")))
+
+
+def control_divider(f_pwm: float) -> int:
+    """PWM periods per control cycle: 1 up to CONTROL_MAX_HZ, above it the smallest n with f_pwm / n <= CONTROL_MAX_HZ
+    (the control step must fit into its period with room for X2Cscope)"""
+    return max(1, int(math.ceil(f_pwm / CONTROL_MAX_HZ - 0.005)))      # 0.5 %: the period rounding of a requested 30 kHz
+
+
+def pwm_hal_for(f_hz: float, hal: PwmHal) -> PwmHal:
+    """the timing at the PWM frequency f_hz: the period in whole counts (the frequency is rounded to it); the minimum
+    pulses (dead time + upper minimum on time, sampling window of the low-side shunts) keep their duration in counts;
+    the control runs every control_divider() PWM periods"""
+    n = int(round(hal.clk_hz / (2.0 * f_hz)))
+    if not (100 <= n <= 65535):
+        raise ValueError(f"PWM {f_hz:.0f} Hz: period of {n} counts outside the PWM timer (100 ... 65535)")
+    out = PwmHal(clk_hz=hal.clk_hz, period=n, min_duty=hal.min_duty, max_duty=n - (hal.period - hal.max_duty),
+                 min_lower=hal.min_lower, max_lower=n - (hal.period - hal.max_lower))
+    out.div = control_divider(out.freq)
+    if out.max_duty - out.min_duty < 0.6 * n:
+        raise ValueError(f"PWM {f_hz / 1e3:.1f} kHz: the minimum pulses ({hal.min_duty} + {hal.period - hal.max_duty} of {n} "
+                         "counts) leave less than 60 % of the period for the modulation")
+    return out
+
+
+def _ls_decim(f_hz: float, f_src: float, n_src: int = 8) -> int:
+    """samples of the estimator's low-speed di/dt (a power of 2): about the time of n_src samples at the source rate"""
+    want = n_src * f_hz / f_src
+    return int(min(32, max(2, 2 ** round(math.log2(max(want, 1e-9))))))
+
+
+def pwm_adapt(macros: Dict[str, float], f_req: float, src: "fw_source.FirmwareSource", hal: PwmHal,
+              inertia: float = float("nan")) -> Tuple[Dict[str, float], List[str], PwmHal]:
+    """The values of one motor (export table, measured / tuned at the source project's rate) for the PWM frequency f_req
+    -> (macros written into its configuration, notes on what was adapted, PWM timing).
+
+    The control (one current sample + one control step = one ISR) runs every PWM period up to CONTROL_MAX_HZ, above it
+    every n-th period (control rate f_pwm / n); "the control rate" below is that rate.
+      * timing: MCF_TS (control period), MCF_PWM_PERIOD_COUNTS, MCF_DUTY_MIN / MAX (same minimum pulses),
+        MCF_VEL_LOOP_DIV (speed loop stays at about 1 kHz), MCF_PLL_LS_DECIM (low-speed di/dt over about the same time)
+      * values counted in control cycles keep their duration (QEI speed window, HFI pulses / settle time; the pulse
+        voltage keeps the volt-seconds when the length must be rounded), the I-f current ramp per ISR keeps its rate,
+        the dead-time voltage scales with the PWM frequency
+      * current PI: the 1.5-cycle loop delay grows at a lower frequency; the crossover Kp/L is limited so that its phase
+        lag stays at most 30 deg or that of the tuned loop (Kp and Ki scaled together: the zero stays at R/L)
+      * speed PI (inertia known): crossover at most 1/5 of the limited current-loop crossover
+      * HFI: sine carrier at most 1/5 of the control rate (amplitude scaled with it: same HF current); the square wave
+        (half the control rate) works at the source rate only - at another control rate the sine injection is used
+    Values the table does not hold are taken from the source configuration (src)."""
+    f_src = 1.0 / src.value("MCF_TS")
+    new = pwm_hal_for(f_req, hal)
+    fp = new.freq                                      # PWM
+    f = new.ctrl_freq                                  # control rate
+    ts = 1.0 / f
+    out = dict(macros)
+    out[PWM_MACRO] = fp
+    if new.period == hal.period and new.div == 1:      # the source rate: nothing to adapt
+        return out, [], new
+    r = f / f_src                                      # control rate / source rate
+
+    def get(k):
+        v = out.get(k)
+        return float(v) if isinstance(v, (int, float)) else src.value(k)
+    ctrl = (f"control every PWM period, {ts * 1e6:.2f} us" if new.div == 1 else
+            f"control once per {new.div} PWM periods = {f / 1e3:.3f} kHz, {ts * 1e6:.2f} us")
+    notes = [f"PWM {fp / 1e3:.3f} kHz (period {new.period} counts, {ctrl}): the values measured / tuned at "
+             f"{f_src / 1e3:.0f} kHz are adapted"]
+    vdiv = max(1, int(round(f / SPEED_LOOP_HZ)))
+    out.update(MCF_TS=ts, MCF_PWM_PERIOD_COUNTS=float(new.period), MCF_DUTY_MIN=new.min_duty / new.period,
+               MCF_DUTY_MAX=new.max_duty / new.period, MCF_VEL_LOOP_DIV=float(vdiv),
+               MCF_PLL_LS_DECIM=float(_ls_decim(f, f_src, int(src.value("MCF_PLL_LS_DECIM") or 8))))
+    win_src = (hal.max_duty - hal.min_duty) / hal.period
+    win = (new.max_duty - new.min_duty) / new.period
+    if win < win_src - 0.005:
+        notes.append(f"duty window {win * 100:.1f} % (at {f_src / 1e3:.0f} kHz {win_src * 100:.1f} %): the minimum pulses take more "
+                     f"of the shorter period - {win / win_src * 100:.0f} % of the voltage (top speed) of {f_src / 1e3:.0f} kHz")
+    if abs(vdiv * ts - 1.0 / SPEED_LOOP_HZ) > 0.02e-3:
+        notes.append(f"speed loop every {vdiv} control cycles = {vdiv * ts * 1e3:.3f} ms")
+
+    # values counted in control cycles: same duration
+    for k, lo, hi in _CYCLE_MACROS:
+        v = get(k)
+        if v is not None and math.isfinite(v):
+            out[k] = float(min(hi, max(lo, round(v * r))))
+    for kc, kv in _PULSE_MACROS:
+        n0, v0 = get(kc), get(kv)
+        if n0 is None or v0 is None:
+            continue
+        n = min(HFI_PULSE_CYCLES_MAX, max(1, round(n0 * r)))
+        out[kc] = float(n)
+        out[kv] = v0 * (n0 / f_src) / (n * ts)          # same volt-seconds per half pulse
+    v = get("MCF_ST_RAMP_A_PER_ISR")
+    if v is not None:
+        out["MCF_ST_RAMP_A_PER_ISR"] = v / r
+    v = get("MCF_DTC_VOLT")
+    if v:
+        rp = fp / f_src
+        out["MCF_DTC_VOLT"] = v * rp
+        notes.append(f"dead-time compensation {v:.3f} V -> {v * rp:.3f} V (the dead-time voltage is proportional to the PWM "
+                     "frequency)")
+
+    # current PI: crossover wc = Kp / L, limited by the loop delay of the slower control
+    wc_new = {}
+    cut = []
+    for ax, kl in (("d", "MCF_LD"), ("q", "MCF_LQ")):
+        kp, ki, ll = get(f"MCF_KP_I{ax.upper()}"), get(f"MCF_KI_I{ax.upper()}"), get(kl)
+        if not (kp and ki and ll and kp > 0 and ll > 0):
+            continue
+        wc = kp / ll
+        wc_new[ax] = wc
+        if r >= 1.0:
+            continue
+        cap = max(CURRENT_DELAY_PHASE / (CURRENT_DELAY_CYCLES * ts), wc * r)
+        if wc > cap:
+            k = cap / wc
+            out[f"MCF_KP_I{ax.upper()}"], out[f"MCF_KI_I{ax.upper()}"] = kp * k, ki * k
+            wc_new[ax] = cap
+            cut.append(f"{ax}: Kp {kp:.4g} -> {kp * k:.4g} V/A, Ki {ki:.4g} -> {ki * k:.4g} V/A/s, bandwidth "
+                       f"{wc / (2 * math.pi):.0f} -> {cap / (2 * math.pi):.0f} Hz")
+    if cut:
+        notes.append(f"current PI limited for the {CURRENT_DELAY_CYCLES:g}-cycle loop delay at {f / 1e3:.3f} kHz control rate "
+                     f"(phase lag <= {math.degrees(CURRENT_DELAY_PHASE):.0f} deg at the crossover): " + "; ".join(cut))
+
+    # speed PI: below the (limited) current loop
+    if cut and wc_new:
+        wci = min(wc_new.values())
+        kpw, kiw, ke, pp = get("MCF_KP_W"), get("MCF_KI_W"), get("MCF_KE_MECH"), get("MCF_POLE_PAIRS")
+        if math.isfinite(inertia) and inertia > 0 and kpw and kiw and ke and pp:
+            a = 1.5 * pp * ke / inertia                  # (rad/s el)/s per A:  1.5 pp^2 flux / J,  flux = Ke / pp
+            ws = kpw * a
+            if ws > wci / SPEED_TO_CURRENT_BW:
+                k = wci / SPEED_TO_CURRENT_BW / ws
+                out["MCF_KP_W"], out["MCF_KI_W"] = kpw * k, kiw * k * k
+                notes.append(f"speed PI limited to 1/{SPEED_TO_CURRENT_BW:g} of the current loop: bandwidth {ws / (2 * math.pi):.1f} -> "
+                             f"{ws * k / (2 * math.pi):.1f} Hz (Kp {kpw:.4g} -> {kpw * k:.4g}, Ki {kiw:.4g} -> {kiw * k * k:.4g})")
+        else:
+            notes.append("speed PI unchanged (no inertia measured): check that its bandwidth stays well below the limited current loop "
+                         f"({wci / (2 * math.pi):.0f} Hz)")
+
+    # estimator filters: the firmware clamps K * Ts to 0.5
+    for k in ("MCF_PLL_KFILT_ESDQ", "MCF_PLL_KFILT_VEL"):
+        v = get(k)
+        if v and v * ts > 0.5:
+            notes.append(f"{k} = {v:.0f} rad/s is above the limit 0.5 / Ts = {0.5 / ts:.0f} rad/s of the {f / 1e3:.1f} kHz filter: "
+                         "clamped in the firmware")
+
+    # HFI
+    if get("MCF_HFI_ENABLE") and get("MCF_HFI_ENABLE") > 0.5:
+        bw_i = min(wc_new.values()) / (2 * math.pi) if wc_new else float("nan")
+        sine = (get("MCF_HFI_INJ_MODE") or 0.0) > 0.5
+        if not sine and (abs(f - f_src) > 1.0 or new.div > 1):
+            # the square wave at half the control rate is demodulated from the first difference of the current, which the
+            # board's mid-period sampling attenuates by a rate-dependent amount: it is calibrated (and on the board found to
+            # work) at the source rate only.  The sine injection (high-pass + correlation) does not depend on it.
+            vh_sq, fh = get("MCF_HFI_VH") or 0.0, get("MCF_HFI_FH") or 3000.0
+            vh_s = min(20.0, vh_sq * math.pi * fh / f_src)  # square Vh at f_src/2 and sine at fh: about the same HF current
+            out["MCF_HFI_INJ_MODE"], out["MCF_HFI_VH"] = 1.0, vh_s
+            notes.append(f"HFI: the square-wave injection works at the {f_src / 1e3:.0f} kHz PWM / control rate only - the sine injection "
+                         f"at {fh:.0f} Hz is used instead, amplitude {vh_sq:.2f} V square -> {vh_s:.2f} V sine (about the same HF current)")
+            sine = True
+        if sine:
+            fh, vh = get("MCF_HFI_FH"), get("MCF_HFI_VH")
+            fmax = min(8000.0, 0.2 * f)
+            if fh and fh > fmax:
+                out["MCF_HFI_FH"], out["MCF_HFI_VH"] = fmax, vh * fmax / fh
+                notes.append(f"HFI sine carrier {fh:.0f} -> {fmax:.0f} Hz (at least 5 control cycles per period), amplitude "
+                             f"{vh:.2f} -> {vh * fmax / fh:.2f} V (same HF current)")
+                fh = fmax
+            if fh and math.isfinite(bw_i) and fh < 2.0 * bw_i:
+                notes.append(f"HFI carrier {fh:.0f} Hz is less than 2 x the current-loop bandwidth ({bw_i:.0f} Hz): the current loop "
+                             "suppresses the injected current - use a higher PWM frequency for HFI")
+        if new.div > 1 and 1.0 / fp < HFI_MIN_PWM_PERIOD:
+            notes.append(f"HFI at {fp / 1e3:.1f} kHz PWM: the control step (up to ~21 us) is longer than the PWM period "
+                         f"({1e6 / fp:.1f} us), so the moment a new duty takes effect varies - the HF injection becomes unreliable "
+                         f"(on the board: {1e-3 / HFI_MIN_PWM_PERIOD:.0f} kHz worked, 60 kHz failed or fell back to the I-f start). "
+                         f"Use at most {1e-3 / HFI_MIN_PWM_PERIOD:.0f} kHz with HFI")
+        if f < 8000.0:
+            notes.append(f"HFI at {f / 1e3:.1f} kHz control rate: the carrier is close to the current and PLL loops - verified at "
+                         f"{f_src / 1e3:.0f} kHz only, test the start carefully")
+
+    # sampling of the fastest electrical frequency
+    nmax, pp = get("MCF_SPEED_MAX_RPM"), get("MCF_POLE_PAIRS")
+    if nmax and pp:
+        fe = nmax / 60.0 * pp
+        if fe > 0 and f / fe < MIN_CYCLES_PER_EL_REV:
+            notes.append(f"only {f / fe:.1f} control cycles per electrical revolution at the maximum speed {nmax:.0f} rpm "
+                         f"({fe:.0f} Hz el): current loop and estimator need >= {MIN_CYCLES_PER_EL_REV:.0f} - raise the PWM "
+                         "frequency or lower the maximum speed")
+    return out, notes, new
+
+
+def _patch_hal_params(text: str, hal: PwmHal) -> str:
+    """hal_params.h of the generated project: the period and duty limits of its PWM frequency"""
+    note = f"set by the MC tuner export: PWM {hal.freq / 1e3:.3f} kHz"
+    for name, val, frac in (("HAL_PARAM_PWM_PERIOD_COUNTS", hal.period, None),
+                            ("HAL_PARAM_MIN_DUTY_COUNTS", hal.min_duty, None), ("HAL_PARAM_MAX_DUTY_COUNTS", hal.max_duty, None),
+                            ("HAL_PARAM_MIN_LOWER_DUTY_COUNTS", hal.min_lower, None),
+                            ("HAL_PARAM_MAX_LOWER_DUTY_COUNTS", hal.max_lower, None),
+                            ("HAL_PARAM_MIN_DUTY_Q15", int(round(hal.min_duty / hal.period * 32768)), hal.min_duty / hal.period),
+                            ("HAL_PARAM_MAX_DUTY_Q15", int(round(hal.max_duty / hal.period * 32768)), hal.max_duty / hal.period)):
+        pat = re.compile(rf"^(#define\s+{name}\s+)\d+[^\r\n]*", re.M)
+        text, n = pat.subn(lambda m, v=val: f"{m.group(1)}{v:<10d}// {note}", text, count=1)
+        if n != 1:
+            raise RuntimeError(f"hal_params.h: {name} not found")
+        for suffix, v in (("_NORM", float(val) if frac is None else frac),
+                          ("_ENG", val / hal.clk_hz if name == "HAL_PARAM_PWM_PERIOD_COUNTS" else
+                           (float(val) / hal.period if frac is None else frac))):
+            pat = re.compile(rf"^(#define\s+{name}{suffix}\s+)\S+", re.M)
+            text = pat.sub(lambda m, x=v: f"{m.group(1)}{x:.6e}", text, count=1)
+        if frac is None and name != "HAL_PARAM_PWM_PERIOD_COUNTS":     # duty counts: one count = 1 / period
+            pat = re.compile(rf"^(#define\s+{name}_SCALE\s+)\S+", re.M)
+            text = pat.sub(lambda m: f"{m.group(1)}{1.0 / hal.period:.10f}", text, count=1)
+    return text
+
+
+def _patch_pwm_driver(text: str, hal: PwmHal) -> str:
+    """pwm.c of the generated project: the master period of the initialisation (mcf_hw_m1.c Init sets it again)"""
+    word = (hal.period - 1) << 4
+    pat = re.compile(r"^([ \t]*)MPER = 0x(?!0+UL)[0-9A-Fa-f]+UL;[^\r\n]*", re.M)
+    text, n = pat.subn(lambda m: f"{m.group(1)}MPER = 0x{word:X}UL;            /* {word} = {hal.period - 1} counts << 4 "
+                                 f"({hal.freq / 1e3:.3f} kHz center-aligned, set by the MC tuner export) */", text, count=1)
+    if n != 1:
+        raise RuntimeError("pwm.c: MPER initialisation not found")
+    return text
+
+
+# Hardware overcurrent: comparator CMP3 compares OA3OUT - the internally amplified DC-link current IBUS, bipolar around mid
+# scale - with the window DACLOW ... DACDAT and drives the fault input of the PWM generators (latched).  The DC-link current
+# carries short spikes at the switching edges (diode recovery, charging of the cable / motor capacitances); without a filter
+# they trip a window below the rails, e.g. during the +-5 V pulses of the HFI start (seen on the MCLV-48V-300W: every HFI
+# start ended in fault 0x0008 with a 21.2 A window, the sampled currents below 8 A).  The export enables the comparator's
+# digital filter (an output change must last several filter clocks, filter clock = DAC clock / 8) and 45 mV hysteresis.
+# On the MCLV-48V-300W the DC-link current also carries transients of the bootstrap charging and the switching that reach
+# about 16 ... 21 A equivalent at real currents below 3 A (measured 2026-12-16 with the filter on: windows of +-8 ... 16 A
+# trip at the start of plain FOC, +-18 / 21 A during the HFI pulses; 400 ns leading-edge blanking of the PWM fault inputs did
+# not change it).  The window is therefore kept at the full scale of the IBUS sensing (short-circuit / saturation
+# detection, the 22 A that always worked); a lower overcurrent trip of the export is the software phase-peak fault
+# MCF_FAULT_I_PEAK (every control cycle).
+CMP_FILTER_CLKDIV = 7          # DACCTRL1.FCLKDIV: 1:8 (the slowest filter clock)
+CMP_HYSSEL = 3                 # 45 mV hysteresis
+CMP_WINDOW_FLOOR = 22.0 / 22.0441   # the narrowest window that never tripped, as a fraction of the IBUS full scale
+
+
+def hw_window_amps(oc_peak_a: float, ibus_fullscale: float) -> float:
+    """the CMP3 window [A of IBUS] for the overcurrent trip of the export: at least the floor near full scale"""
+    return max(float(oc_peak_a), CMP_WINDOW_FLOOR * float(ibus_fullscale))
+
+
+def _patch_comparator(cmp3_c: str, amps: float, ibus_fullscale: float = I_FULLSCALE_A) -> str:
+    """cmp3.c of a generated project: the window +-amps of the DC-link current (ibus_fullscale: IBUS at +-full scale),
+    the digital filter and the hysteresis (both register layouts: dsPIC33AK512MC510 DAC3CMP, dsPIC33AK128MC106 DAC3CON)"""
+    hi, lo, word = hw_comparator_dac(amps, ibus_fullscale)
+    new_line = (f"    DAC3DAT = 0x{word:07X}UL; //DACLOW {lo}; DACDAT {hi};  hardware overcurrent window +-{amps:.1f} A of the DC-link "
+                f"current IBUS (full scale +-{ibus_fullscale:.2f} A; set by the MC tuner export)")
     pattern = re.compile(r"^[ \t]*DAC3DAT = 0x[0-9A-Fa-f]+UL;[^\r\n]*", re.M)
     text, n = pattern.subn(lambda _m: new_line, cmp3_c, count=1)
     if n != 1:
         raise RuntimeError("cmp3.c: DAC3DAT line not found")
+
+    def init_reg(name):
+        """the first assignment of the register (CMP3_Initialize; CMP3_Deinitialize writes it again further down)"""
+        m = re.search(rf"^([ \t]*){name} = 0x([0-9A-Fa-f]+)UL;[^\r\n]*", text, re.M)
+        if not m:
+            raise RuntimeError(f"cmp3.c: {name} initialisation not found")
+        return m, int(m.group(2), 16)
+
+    def put(m, name, value, comment):
+        return text[:m.start()] + f"{m.group(1)}{name} = 0x{value:X}UL; //{comment}" + text[m.end():]
+    m, v = init_reg("DACCTRL1")
+    text = put(m, "DACCTRL1", (v & ~0x7) | CMP_FILTER_CLKDIV,
+               "FCLKDIV 1:8 (comparator filter clock, set by the MC tuner export); DNLADJ 0x0; SIDL disabled; ON disabled; "
+               "NEGINLADJ 127; POSINLADJ 63; RREN disabled;")
+    if re.search(r"^[ \t]*DAC3CMP = 0x", text, re.M):          # dsPIC33AK512MC510: comparator settings in DAC3CMP
+        m, v = init_reg("DAC3CMP")
+        text = put(m, "DAC3CMP", (v & ~0x30000) | 0x100 | (CMP_HYSSEL << 16),
+                   "INPSEL CMP3A (OA3OUT, internally amplified IBUS); INNSEL DAC3; CMPPOL non inverted; FLTREN digital filter "
+                   "enabled; HYSSEL 45 mV (set by the MC tuner export); CBE disabled (dsPIC33AK512MC510 layout)")
+    else:                                                         # dsPIC33AK128MC106: in DAC3CON
+        m, v = init_reg("DAC3CON")
+        text = put(m, "DAC3CON", (v & ~0x3) | 0x100 | CMP_HYSSEL,
+                   "HYSSEL 45 mV; FLTREN digital filter enabled (set by the MC tuner export); HYSPOL Rising Edge; INSEL CMP3A; "
+                   "CMPPOL Non Inverted; DACOEN disabled; CBE disabled; UPDTMDIS disabled; EXTUPD disabled; IRQM Interrupts are "
+                   "disabled; DACEN enabled; TMCB 0;")
     return text
+
+
+def board_ibus_fullscale(board: dict, default: float) -> float:
+    """the DC-link current full scale of the board the source project is built for: hardware.json (ibus_fullscale, written
+    by Apply), else its board file (characteristics.current.dcLink.fullscale), else the phase current full scale"""
+    v = board.get("ibus_fullscale")
+    if isinstance(v, (int, float)) and math.isfinite(v) and v > 0:
+        return float(v)
+    bf = board.get("board_file")
+    if bf:
+        try:
+            import hardware
+            b = hardware.load_board(bf if os.path.isabs(bf) else os.path.join(hardware.REPO, bf))
+            if math.isfinite(b.ibus_fullscale) and b.ibus_fullscale > 0:
+                return float(b.ibus_fullscale)
+        except Exception:                                         # noqa: BLE001
+            pass
+    return float(default)
 
 
 def valid_name(name: str) -> bool:
@@ -244,9 +593,14 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
     if ir is not None and ir >= 10.0 and "MCF_FAULT_I_MAG" not in updates:
         warn.append(f"rated current {ir:.1f} A is close to the fixed |idq| fault threshold MCF_FAULT_I_MAG (11 A) / "
                     f"MCF_FAULT_I_PEAK (15 A) in mcf_config.h - review the protection thresholds")
+    f_pwm = updates.get(PWM_MACRO)
+    if f_pwm is not None and not (PWM_MIN_HZ - 1e-6 <= f_pwm <= PWM_MAX_HZ + 1e-6):
+        raise ValueError(f"PWM frequency {f_pwm / 1e3:.3g} kHz: {PWM_MIN_HZ / 1e3:.0f} ... {PWM_MAX_HZ / 1e3:.0f} kHz")
+    ts = 1.0 / f_pwm if f_pwm else 5.0e-5
     for k in ("MCF_PLL_KFILT_ESDQ", "MCF_PLL_KFILT_VEL"):
-        if k in updates and updates[k] * 5.0e-5 > 0.5:
-            warn.append(f"{k} = {updates[k]:.0f} rad/s is above the stability limit of the 20 kHz filter; it is clamped in the firmware")
+        if k in updates and updates[k] * ts > 0.5:
+            warn.append(f"{k} = {updates[k]:.0f} rad/s is above the stability limit of the {1e-3 / ts:.1f} kHz filter; it is "
+                        "clamped in the firmware")
     return warn
 
 
@@ -285,9 +639,11 @@ def _config_header(src_cfg: str, updates: Dict[str, float], summary: Sequence[Tu
 
 def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequence[Tuple[str, str, str, str]],
                 motors: Optional[Sequence[dict]] = None, device: str = "dsPIC33AK128MC106",
-                linker_script: str = "p33AK128MC106.gld", i_fullscale: float = I_FULLSCALE_A) -> str:
+                linker_script: str = "p33AK128MC106.gld", i_fullscale: float = I_FULLSCALE_A,
+                pwm: Optional[PwmHal] = None, ibus_fullscale: Optional[float] = None) -> str:
     motors = list(motors) if motors else [dict(name="motor 1", macros=updates, rows=list(rows))]
     n = len(motors)
+    pwm = pwm or PwmHal()
     lines = [f"# {name}.X - sensorless FOC, {device} / MCLV-48V-300W, multi-motor structure ({n} motor{'s' if n > 1 else ''})",
              "",
              f"Generated by the MC tuner GUI on {_dt.datetime.now():%Y-%m-%d %H:%M}.",
@@ -301,7 +657,7 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              "   XC-DSC v4.00, DFP dsPIC33AK-MC_DFP 1.6.272). Without VS Code: `python MC_tuner/mplab_project.py <path>/" + name + ".X` (what the MC tuner GUI runs).",
              f"2. Build (optimisation level -O{opt_level}; if your XC-DSC licence does not allow it, the compiler falls back to the highest allowed level).",
              f"   The project is an *application for the boot loader* (`bootloader.X` of the repository, programmed once with a programmer): a production build also",
-             f"   writes the update image `out/{name}/{name}.bin` (post build step `mdfu/postBuild`; debug builds skip it). Load it into the board with the MC tuner GUI (menu *Settings > Boot loader*) or",
+             f"   writes the update image `out/{name}/{name}.bin` (post build step `mdfu/postBuild`; debug builds skip it). Load it into the board with the MC tuner GUI (tab *Boot loader*, or *Generate + build + program* on the export tab) or",
              f"   `pymdfu update --tool serial --image out/{name}/{name}.bin --port COMx --baudrate 460800`. Do **not** program the application hex with a programmer",
              "   (its reset vector at 0x800000 would replace the boot loader's), see *Boot loader* below.",
              "3. Run: button 1 enables/stops the selected motor, the potentiometer sets its speed and direction (centre = 0 rpm)"
@@ -316,7 +672,7 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              f"| application | flash 0x806000 - 0x81FFFF (`{linker_script}`: header at 0x806000, interrupt vector table at 0x806080 by `--ivt=0x806080`; `mdfu/`) |",
              "| entering the boot loader | `mcf.sys.bootRequest = 0xB007` over X2Cscope (the MC tuner GUI does this) - honoured when no motor runs, the device resets into the boot loader (LED1 on); also automatically when no valid application is present |",
              "| update | the GUI or `pymdfu update`, see step 2; the boot loader verifies the CRC and starts the application |",
-             "| first installation | program the unified hex (boot loader + this application) once with a programmer: GUI menu *Settings > Boot loader* or `python boot_image.py` + ipecmd (`MC_tuner/README.md`) |",
+             "| first installation | program the unified hex (boot loader + this application) once with a programmer: GUI menu *Options > First installation* (image of the Boot loader tab) or `python boot_update.py program <hex>` (`MC_tuner/README.md`) |",
              "| configuration bits | `mcc_generated_files/system/src/config_bits.c` is identical to the boot loader's: flash protection regions (PR0 boot loader, PR1 application) and the watchdog |",
              "",
              "## Structure",
@@ -332,10 +688,28 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              "| `mcf/mcf_app.c`, `mcf_app.h` | `MCF_Init` (board, then every motor's binding), main loop (X2Cscope), 1 ms tick (buttons, potentiometer, LEDs, remote commands); the global `mcf` with `mcf.motor[k]` |",
              "| `mcf/mcf_app_config.h` | `MCF_NUM_MOTORS` and the system-level settings |",
              "",
-             "## Motors in this project",
+             "## PWM frequency",
+             "",
+             f"PWM **{pwm.freq / 1e3:.3f} kHz** for every motor (centre aligned, period `HAL_PARAM_PWM_PERIOD_COUNTS` = "
+             f"{pwm.period} counts of {pwm.clk_hz / 1e6:.0f} MHz). Control (one current sample + one control step = one ADC "
+             f"interrupt): **{pwm.ctrl_freq / 1e3:.3f} kHz**, "
+             + ("every PWM period" if pwm.div == 1 else f"once per {pwm.div} PWM periods (ADC trigger postscaler `PG1EVT1bits.ADTR1PS`, "
+                f"`MCF_APP_CTRL_DIV` in `mcf/mcf_app_config.h`; above {CONTROL_MAX_HZ / 1e3:.0f} kHz the control step does not "
+                f"fit into one PWM period)") +
+             f"; `MCF_TS` = {1e6 / pwm.ctrl_freq:.2f} us, speed loop every `MCF_VEL_LOOP_DIV` control cycles.",
+             "X2Cscope: `pwm_frequency` / `control_frequency` [Hz] of the build; `cpu_load` is the share of the control period the",
+             "control step of motor 1 takes (last interrupt), `cpu_load_max` its peak (write 0 to restart it).",
+             "The values of the MC tuner are measured / tuned at the 20 kHz of the harness firmware; at another frequency the",
+             "export adapts them (the macros in `mcf_config_mK.h` are the adapted values, `parameters.json` keeps the tuned ones):",
              ""]
+    adapted = [w for w in (motors[0].get("pwm_notes") or [])]
+    lines += [f"* {w}" for w in adapted] if adapted else ["* none - the project runs at the rate of the tuning"]
+    lines += ["", "To change the frequency, generate the project again with another *PWM frequency* in the export table: the",
+              "period alone (`hal_params.h`) is not enough, the control constants depend on it.", "",
+              "## Motors in this project",
+              ""]
     for k, mo in enumerate(motors, start=1):
-        mac = mo["macros"]
+        mac = mo.get("fw_macros") or mo["macros"]
         def val(key, scale=1.0, fmt="{:.4g}"):
             v = mac.get(key)
             return fmt.format(v * scale) if isinstance(v, (int, float)) else "-"
@@ -452,8 +826,12 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
               "",
               "## Safety",
               "",
-              f"Overcurrent of motor 1: phase-peak fault `MCF_FAULT_I_PEAK` = {updates.get('MCF_FAULT_I_PEAK', 0):.1f} A (software, every ISR) and the hardware window comparator CMP3 (-> PWM fault, "
-              f"`mcc_generated_files/cmp/src/cmp3.c`, `DAC3DAT`) are set to the same level; {i_fullscale:.2f} A is the full scale of the board's current sensing.",
+              f"Overcurrent of motor 1: phase-peak fault `MCF_FAULT_I_PEAK` = {updates.get('MCF_FAULT_I_PEAK', 0):.1f} A (software, every control cycle; "
+              f"{i_fullscale:.2f} A is the full scale of the board's phase current sensing) and the hardware window comparator CMP3 "
+              f"on the DC-link current IBUS (OA3OUT -> latched PWM fault, `mcc_generated_files/cmp/src/cmp3.c`): window "
+              f"+-{hw_window_amps(updates.get('MCF_FAULT_I_PEAK', 0), ibus_fullscale or i_fullscale):.1f} A, digital filter (clock 1:8) and 45 mV hysteresis. "
+              "The window stays near the full scale of the IBUS sensing (short-circuit / saturation detection): the DC-link current "
+              "carries transients of the bootstrap charging and the switching that trip a narrower window (MC tuner README, section 10).",
               "The other protection thresholds (`MCF_FAULT_I_MAG`, `MCF_VDC_*`, stall, overspeed) are those of the source project; review them for your motor and supply.",
               "Every further motor needs its own hardware overcurrent protection (comparator -> fault input of its PWM generators).",
               "First run with the shaft free, current-limited supply.",
@@ -520,12 +898,16 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
                    opt_level: str = "2", overwrite: bool = False, oc_peak_a: float = DEFAULT_OC_PEAK_A,
                    rows: Sequence[Tuple[str, str, str, str]] = (), log: Callable[[str], None] = print,
                    more_motors: Sequence[dict] = (),
-                   motor1_name: str = "motor 1", i_fullscale: Optional[float] = None) -> ExportResult:
+                   motor1_name: str = "motor 1", i_fullscale: Optional[float] = None,
+                   inertia: float = float("nan")) -> ExportResult:
     """more_motors: parameter sets of motors 2 ... (each {"name", "macros", "rows"}); up to 4 motors in total.
     Motor 1 is bound to the board, the others get skeleton hardware bindings.
     The device files, the linker script and the board values come from the source project (rewritten for the selected
     hardware by hardware.py); i_fullscale: current full scale of the board (default: the source project's hardware.json,
-    else the MCLV-48V-300W 22.04 A)."""
+    else the MCLV-48V-300W 22.04 A).
+    PWM frequency: updates[MCF_PWM_FREQ_HZ] (default: the source project's) for the whole project (one PWM time base);
+    every motor's values are adapted to it (pwm_adapt; inertia: motor 1's, for the speed PI).  parameters.json keeps the
+    values of the table (at the source rate), the configuration headers get the adapted ones."""
     if not valid_name(name):
         raise ValueError("project name: letters, digits and _ only, starting with a letter")
     if opt_level not in ("1", "2", "3", "s"):
@@ -554,6 +936,7 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
         pass
     if i_fullscale is None:
         i_fullscale = float(board.get("i_fullscale", I_FULLSCALE_A))
+    ibus_fullscale = board_ibus_fullscale(board, i_fullscale)
     src_data = mplab_project.load(src_project)
     device = mplab_project.device(src_project) or "dsPIC33AK128MC106"
     linker_script = mplab_project.linker_script(src_project, data=src_data) or "p33AK128MC106.gld"
@@ -561,13 +944,27 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
         raise ValueError(f"overcurrent trip {oc_peak_a} A must be 1 ... {i_fullscale:.2f} A (full scale of the board's current sensing)")
     updates = dict(updates)
     updates["MCF_FAULT_I_PEAK"] = float(oc_peak_a)
+    src_cfg = fw_source.FirmwareSource(cfg_src)
+    hal = read_pwm_hal(src_project)
+    f_req = float(updates.get(PWM_MACRO) or src_cfg.value(PWM_MACRO) or hal.freq)
+    updates[PWM_MACRO] = f_req
     warnings = check_updates(updates)
     motors = [dict(name=motor1_name, macros=updates, rows=list(rows))]
     for k, mo in enumerate(more_motors, start=2):
         mac = dict(mo["macros"])
         mac.setdefault("MCF_FAULT_I_PEAK", float(oc_peak_a))
+        f_k = mac.get(PWM_MACRO)
+        if f_k is not None and abs(float(f_k) - f_req) > 1.0:
+            warnings.append(f"motor {k}: its parameter set has PWM {float(f_k) / 1e3:.1f} kHz - the project runs every motor at "
+                            f"{f_req / 1e3:.1f} kHz (one PWM time base)")
+        mac[PWM_MACRO] = f_req
         warnings += [f"motor {k}: {w}" for w in check_updates(mac)]
         motors.append(dict(name=mo.get("name") or f"motor {k}", macros=mac, rows=list(mo.get("rows") or [])))
+    # the values of every motor at the project's PWM frequency (the table holds them at the source rate)
+    for k, mo in enumerate(motors, start=1):
+        mo["fw_macros"], notes, pwm_hal = pwm_adapt(mo["macros"], f_req, src_cfg, hal, inertia if k == 1 else float("nan"))
+        mo["pwm_notes"] = notes
+        warnings += notes if k == 1 else [f"motor {k}: {w}" for w in notes[1:]]
     n_motors = len(motors)
     proj = os.path.abspath(os.path.join(out_dir, name + ".X"))
     if os.path.normcase(proj).startswith(os.path.normcase(src_project) + os.sep) or os.path.normcase(proj) == os.path.normcase(src_project):
@@ -624,7 +1021,23 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     with open(cmp3, encoding="utf-8", errors="surrogateescape", newline="") as fh:
         ctext = fh.read()
     with open(cmp3, "w", encoding="utf-8", errors="surrogateescape", newline="") as fh:
-        fh.write(_patch_comparator(ctext, oc_peak_a, i_fullscale))
+        fh.write(_patch_comparator(ctext, hw_window_amps(oc_peak_a, ibus_fullscale), ibus_fullscale))
+    if hw_window_amps(oc_peak_a, ibus_fullscale) > oc_peak_a + 0.05:
+        warnings.append(f"overcurrent trip {oc_peak_a:.1f} A: the software phase-peak fault (every control cycle); the hardware "
+                        f"comparator CMP3 on the DC-link current stays at +-{hw_window_amps(oc_peak_a, ibus_fullscale):.1f} A "
+                        "(full scale: short-circuit detection - the switching / bootstrap transients of the DC-link current "
+                        "trip a narrower window)")
+
+    # PWM period and duty limits of the project's PWM frequency (motorBench HAL parameters, MCC PWM initialisation)
+    if pwm_hal.period != hal.period:
+        for rel, patch in ((HAL_PARAMS_FILE, _patch_hal_params), (PWM_DRIVER_FILE, _patch_pwm_driver)):
+            p = os.path.join(proj, rel)
+            with open(p, encoding="utf-8", errors="surrogateescape", newline="") as fh:
+                text = fh.read()
+            with open(p, "w", encoding="utf-8", errors="surrogateescape", newline="") as fh:
+                fh.write(patch(text, pwm_hal))
+        log(f"PWM {pwm_hal.freq / 1e3:.3f} kHz: period {pwm_hal.period} counts, duty {pwm_hal.min_duty} ... {pwm_hal.max_duty}, "
+            f"control {pwm_hal.ctrl_freq / 1e3:.3f} kHz")
 
     # 2. application: motor-independent code, one configuration + binding per motor, system level
     os.makedirs(os.path.join(proj, "mcf"), exist_ok=True)
@@ -648,16 +1061,18 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     def write(rel, text):
         with open(os.path.join(proj, rel), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
-    src_cfg = fw_source.FirmwareSource(cfg_src)
     pod = src_cfg.value("MCF_POWER_ON_DELAY_MS")
     hfi_build = int(any(mo["macros"].get("MCF_HFI_ENABLE", 0.0) > 0.5 for mo in motors))
     hall_build = int(any(mo["macros"].get("MCF_HALL_ENABLE", 0.0) > 0.5 for mo in motors))
     qei_build = int(any(mo["macros"].get("MCF_QEI_ENABLE", 0.0) > 0.5 for mo in motors))
     fw_build = int(any(mo["macros"].get("MCF_FW_ENABLE", 0.0) > 0.5 for mo in motors))
+    m1 = motors[0]["fw_macros"]
+    ls_decim = int(round(m1.get("MCF_PLL_LS_DECIM") or src_cfg.value("MCF_PLL_LS_DECIM") or 8))
     write("mcf/mcf_app_config.h", _fill(tpl("mcf_app_config.h.in"), N=n_motors, POWER_ON_DELAY_MS=int(pod if pod else 50),
-                                        HFI_BUILD=hfi_build, HALL_BUILD=hall_build, QEI_BUILD=qei_build, FW_BUILD=fw_build))
+                                        HFI_BUILD=hfi_build, HALL_BUILD=hall_build, QEI_BUILD=qei_build, FW_BUILD=fw_build,
+                                        PWM_KHZ=f"{pwm_hal.freq / 1e3:.3f}", CTRL_DIV=pwm_hal.div, LS_DECIM=ls_decim))
     for k, mo in enumerate(motors, start=1):
-        write(f"mcf/mcf_config_m{k}.h", _config_header(cfg_src, mo["macros"], mo["rows"], motor=k, motor_name=mo["name"]))
+        write(f"mcf/mcf_config_m{k}.h", _config_header(cfg_src, mo["fw_macros"], mo["rows"], motor=k, motor_name=mo["name"]))
         write(f"mcf/mcf_cfg_m{k}.c", _fill(tpl("mcf_cfg_mK.c.in"), K=k, IDX=k - 1))
         n_copy += 2
         if k >= 2:
@@ -673,12 +1088,13 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     # 4. documentation + machine readable parameter list
     with open(os.path.join(proj, "README.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(readme_text(name, opt_level, updates, rows, motors, device=device, linker_script=linker_script,
-                             i_fullscale=i_fullscale))
+                             i_fullscale=i_fullscale, pwm=pwm_hal, ibus_fullscale=ibus_fullscale))
     if board:                                                            # the hardware the project is built for
         with open(os.path.join(proj, "hardware.json"), "w", encoding="utf-8", newline="\n") as fh:
             json.dump(board, fh, indent=1)
     with open(os.path.join(proj, "parameters.json"), "w", encoding="utf-8") as fh:
         json.dump(dict(generated=_dt.datetime.now().isoformat(timespec="seconds"), optimisation=opt_level,
+                       pwm_hz=pwm_hal.freq, control_hz=pwm_hal.ctrl_freq,
                        motors=[dict(name=mo["name"], macros=mo["macros"], rows=[list(r) for r in mo["rows"]]) for mo in motors]),
                   fh, indent=1)
     with open(os.path.join(proj, ".gitignore"), "w", encoding="utf-8", newline="\n") as fh:

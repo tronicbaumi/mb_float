@@ -344,6 +344,8 @@ async function x2cInfo() {
   return info;
 }
 
+let autoTs = false;                                       // xs.ts came from the firmware (pwm_frequency)
+
 /** the target changed (connect / disconnect): new variable list, re-describe the rows (_x2c_new_session) */
 function setSession(s) {
   xs.sess = s && s.mode !== 'none' ? { mode: s.mode, kind: s.kind, elf: s.elf, port: s.port, device: s.device ?? '' } : null;
@@ -352,6 +354,17 @@ function setSession(s) {
   if (!xs.sess) { xs.scope = 'idle'; return; }
   raw.lists = { vars: s.vars ?? [], sfrs: s.sfrs ?? [] };
   fillList();
+  // scope time base: the control period the firmware tells (control_frequency of a generated project); back to 50 us for a
+  // firmware that does not tell it, unless the time base was set by hand / a set-up file
+  if (Number.isFinite(s.ts_us)) {
+    const ts = Math.round(s.ts_us * 1000) / 1000;
+    if (Math.abs(ts - xs.ts) > 1e-6) log(`pyX2Cscope tab: scope time base ${ts} us (control rate ${(1e3 / ts).toFixed(3)} kHz of the firmware)`);
+    xs.ts = ts;
+    autoTs = true;
+  } else if (autoTs) {
+    xs.ts = TS_US;
+    autoTs = false;
+  }
   if (xs.scope === 'wait') xs.scope = 'arm';
 }
 

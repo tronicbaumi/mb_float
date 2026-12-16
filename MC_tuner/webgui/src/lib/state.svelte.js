@@ -11,6 +11,7 @@ export const app = $state({
   live: false,                    // the live mode that runs: 'i' current loop, 'w' speed loop, 'e' estimator ... or false
   monitor: '',                    // connected to a firmware without the tuner harness (ELF): pyX2Cscope tab only
   harnessBuild: false,            // the engine builds the tuner harness mb_float.X (it was not built, and is needed)
+  connecting: false,              // connect() runs (Connect button, autoconnect, turnkey ...)
   sim: false,                     // --sim: simulated motor instead of the board
   status: { text: 'not connected', tone: 'idle' },
   log: [],                        // {t, text, kind}
@@ -43,6 +44,7 @@ on('log', (line) => {
   if (app.log.length > 1000) app.log.splice(0, app.log.length - 1000);
 });
 on('stderr', (line) => {
+  if (/Error parsing DWARF expression/.test(line)) return;          // pyx2cscope's ELF parser: harmless, one per variable
   if (/Traceback|Error|Exception|^\s+File /.test(line)) log(line, 'stderr');
 });
 on('busy', (b) => { app.busy = b; });
@@ -75,12 +77,22 @@ export function onLoad(fn) { loadHooks.push(fn); }
 /** a tab adds its keys to the settings file: fn() -> {key: value}; it reads reactive state, so App saves on a change */
 export function onSave(fn) { saveHooks.push(fn); }
 
+const dirOf = (p) => String(p || '').replace(/[\\/][^\\/]*$/, '').replace(/\//g, '\\').toLowerCase();
+
+/** an ELF of the self-commissioning firmware: mb_float.elf, or in the folder of the default harness build */
+export function isHarnessElf(path) {
+  const p = String(path || '');
+  return /(^|[\\/])mb_float\.elf$/i.test(p) || (!!app.defaultElf && dirOf(p) === dirOf(app.defaultElf));
+}
+
 export async function loadSettings() {
   const s = await call('settings.load');
   for (const [k, w] of [['v', 'v'], ['i', 'i'], ['n', 'n'], ['kv', 'kv']]) if (typeof s[k] === 'number') motor[w] = s[k];
   if (typeof s.pp === 'number') motor.pp = Math.round(s.pp);
   if (typeof s.port === 'string' && s.port) conn.port = s.port;
-  if (typeof s.elf === 'string' && s.elf) conn.elf = s.elf;
+  // the ELF of the self-commissioning firmware (harness mb_float.X); an older version also saved the ELF of a generated
+  // project here after connecting to it - that one is not taken (the default harness build is used instead)
+  if (typeof s.elf === 'string' && s.elf && isHarnessElf(s.elf)) conn.elf = s.elf;
   for (const fn of loadHooks) {
     try { fn(s); } catch (e) { log(`settings: ${e.message}`, 'error'); }
   }
@@ -132,11 +144,23 @@ const connectHooks = [];
 export function onConnected(fn) { connectHooks.push(fn); }
 
 export async function connect() {
+  if (app.connecting) return false;
+  app.connecting = true;
+  try {
+    return await connectNow();
+  } finally {
+    app.connecting = false;
+  }
+}
+
+async function connectNow() {
   await saveSettings();
   try {
     const res = await call('connect', { port: conn.port, baud: conn.baud, elf: conn.elf || app.defaultElf, sim: app.sim,
                                         motor: motorParams() });
-    if (res.elf && !res.sim) conn.elf = res.elf;
+    // the harness: its ELF is the one of the connection; a generated project (monitor) keeps its ELF in app.monitor / the
+    // pyX2Cscope session - the self-commissioning ELF stays mb_float.elf
+    if (res.elf && !res.sim && !res.monitor) conn.elf = res.elf;
     if (res.monitor) {                                  // a firmware without the tuner harness: pyX2Cscope tab only
       app.monitor = res.elf;
       for (const fn of connectHooks) fn(res);

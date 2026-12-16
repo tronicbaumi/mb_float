@@ -1,5 +1,6 @@
-// Boot loader tab: state and actions (the page is Boot.svelte); PyQt: boot_tab.py (a Settings window there, a tab here)
-//   Update firmware over the UART (MDFU, the boot loader on the board) and the first installation with the programmer.
+// Boot loader tab: state and actions (the page is Boot.svelte); ported from boot_tab.py of the removed PyQt GUI
+//   Update firmware over the UART (MDFU, the boot loader on the board); the first installation with the programmer is
+//   the window of the menu Options (panels/Install.svelte, its state / actions are here too).
 import { call, on, openFile } from '../lib/engine.js';
 import { confirmBox, messageBox } from '../lib/dialog.svelte.js';
 import { app, conn, connect, exportCtx, job, log, onExportCtx, onLoad, onSave } from '../lib/state.svelte.js';
@@ -145,7 +146,28 @@ on('boot_progress', (f) => {
   if (boot.running === 'update') boot.progress = f;
 });
 
-// --------------------------------------------------------------------------------------- programmer
+// --------------------------------------------------------------------------------------- programmer (menu Options)
+// First installation / recovery with the programmer (PKoB4, MPLAB X IPE): the window panels/Install.svelte, opened from
+// the menu Options of the header.  Default: boot loader + the mb_float firmware (tuner harness); the engine builds
+// whichever of the two is missing first.
+export const install = $state({
+  open: false,
+  source: 'harness',             // 'harness' (mb_float firmware, default) | 'tab' (the image of the Boot loader tab)
+  harness: '',                   // the harness image ('' = not built yet: built when programming)
+});
+
+export async function openInstall() {
+  install.source = 'harness';
+  install.open = true;
+  refreshHex();
+  try { install.harness = await call('boot.harness_image'); } catch { install.harness = ''; }
+}
+
+export function closeInstall() {
+  if (boot.running === 'build' || boot.running === 'program') return;      // it waits for the programmer / the build
+  install.open = false;
+}
+
 export async function buildBootloader() {
   boot.running = 'build';
   boot.prog = { tone: '', text: 'building ...', lines: [] };
@@ -162,17 +184,29 @@ export async function buildBootloader() {
   }
 }
 
-export async function programBoth() {
-  if (!(await checkImage())) { await messageBox('Boot loader', 'Select a valid application image first.'); return false; }
+/** programs boot loader + application with MPLAB X IPE; source 'harness': the mb_float firmware, 'tab': the image of the
+ *  Boot loader tab */
+export async function programBoth(source = install.source) {
+  const tab = source === 'tab';
+  if (tab && !(await checkImage())) {
+    await messageBox('First installation', 'Select a valid application image on the Boot loader tab first.');
+    return false;
+  }
   await refreshHex();
-  if (!boot.hex.built) { await messageBox('Boot loader', "The boot loader is not built yet: press 'Build boot loader'."); return false; }
-  const yes = await confirmBox('Program boot loader + application', 'This ERASES the chip and programs the boot loader and the '
-    + 'application image with the programmer (PKoB4).\n\nThe motor power must be off. Continue?');
+  if (!tab) { try { install.harness = await call('boot.harness_image'); } catch { /* engine not up */ } }
+  const todo = [!boot.hex.built && 'the boot loader bootloader.X', !tab && !install.harness && 'the mb_float firmware']
+    .filter(Boolean);
+  const what = tab ? `the application image\n${boot.image.trim()}` : 'the mb_float firmware (tuner harness mb_float.X)';
+  const yes = await confirmBox('Program boot loader + application', (todo.length ? `Not built yet: ${todo.join(' and ')} - `
+    + 'built first (a minute or two).\n\n' : '') + `This ERASES the chip and programs the boot loader and ${what}\nwith the `
+    + 'programmer (PKoB4, MPLAB X IPE).\n\nThe motor power must be off. Continue?');
   if (!yes) return false;
   boot.running = 'program';
-  boot.prog = { tone: '', text: 'programming ...', lines: [] };
+  boot.prog = { tone: '', text: todo.length ? 'building and programming ...' : 'programming ...', lines: [] };
   try {
-    const r = await call('boot.program', { image: boot.image.trim() });
+    const r = await call('boot.program', { image: tab ? boot.image.trim() : '' });
+    if (r.hex) boot.hex = r.hex;
+    if (!tab && r.image) install.harness = r.image;
     boot.prog = r.ok
       ? { tone: 'good', text: 'programmed - the application runs behind the boot loader (press Connect)', lines: r.lines }
       : { tone: 'bad', text: 'programming FAILED', lines: r.lines };

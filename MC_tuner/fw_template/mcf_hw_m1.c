@@ -117,6 +117,8 @@ static void Init(void)
     HAL_PWM_SetPeriodIdentical(HAL_PARAM_PWM_PERIOD_COUNTS);
     HAL_PWM_SetDeadtimeIdentical_Motor1(HAL_PARAM_DEADTIME_COUNTS);
     HAL_PWM_SetADCTrigger();
+    /* one ADC trigger (current sample + control step) every MCF_APP_CTRL_DIV PWM periods */
+    PG1EVT1bits.ADTR1PS = (uint8_t)(MCF_APP_CTRL_DIV - 1u);
     HAL_PWM_DutyCycle_SetIdentical(HAL_PARAM_MIN_DUTY_COUNTS);
     HAL_PWM_Outputs_Disable();
     HAL_OpAmpsEnable();
@@ -149,9 +151,14 @@ const MCF_MOTOR_HW mcfHwM1 = {
 };
 
 /* CPU load of the motor control algorithm [%]: duration of the ADC interrupt (profiling timer read at its start and
- * end) in percent of the PWM period (= time between two interrupts).  Instantaneous value of the last interrupt;
- * watch it with X2Cscope. */
+ * end) in percent of the control period (= time between two interrupts).  Instantaneous value of the last interrupt;
+ * cpu_load_max holds the peak (write 0 to restart it).  Watch them with X2Cscope. */
 volatile float cpu_load = 0.0f;
+volatile float cpu_load_max = 0.0f;
+/* PWM frequency and control (ISR = X2Cscope sampling) rate [Hz] of this build, read only (the MC tuner's pyX2Cscope tab
+ * takes its scope time base from control_frequency) */
+volatile float pwm_frequency = MCF_APP_PWM_HZ;
+volatile float control_frequency = MCF_APP_PWM_HZ / (float)MCF_APP_CTRL_DIV;
 
 /* motor 1's own interrupt: end of its phase-current conversion */
 void __attribute__((interrupt, auto_psv)) HAL_ADC_ISR(void)
@@ -166,7 +173,10 @@ void __attribute__((interrupt, auto_psv)) HAL_ADC_ISR(void)
     m->sys.isrPeriodTicks = (uint16_t)(t0 - tLast);                   /* = one ISR period in the same ticks      */
     tLast = t0;
     if (m->sys.isrPeriodTicks != 0u)
+    {
         cpu_load = 100.0f * (float)m->sys.isrTicks / (float)m->sys.isrPeriodTicks;
+        if (cpu_load > cpu_load_max) cpu_load_max = cpu_load;
+    }
     MCAF_DiagnosticsStepIsr();            /* X2Cscope sampling (motor 1's interrupt only) */
     HAL_WATCHDOG_Timer_Clear();
     HAL_TestpointGp1_Deactivate();

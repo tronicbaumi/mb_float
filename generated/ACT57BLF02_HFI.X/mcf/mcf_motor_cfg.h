@@ -60,6 +60,7 @@ typedef struct
     float    pwmPeriodCounts;
     float    dutyMin, dutyMax;
     float    vlimPerVdc;         /* phase-voltage limit / Vdc                        */
+    uint16_t modulation;         /* start value of ctl.modulation (MCF_MOD_*)         */
     /* analog front end */
     float    iPerCount;          /* A per ADC count                                  */
     float    iSign;              /* +1 / -1: polarity of the current channels        */
@@ -128,6 +129,12 @@ typedef struct
     float    qeiSpeedFilt;                   /* speed low-pass per measurement 0.02 ... 1                           */
     float    qeiAlignI;                      /* d current of the alignment after power-up [A]                       */
     uint32_t qeiAlignTicks;                  /* duration of each of the two alignment steps [ISRs]                  */
+    /* field weakening (MCF_FW_BUILD): start values of fw.*, writable over X2Cscope */
+    float    fwEnable;                       /* 1 = negative d current above the voltage limit                       */
+    float    fwVoltRatio;                    /* |vdq| / voltage limit held by the field weakening                    */
+    float    fwBw;                           /* crossover of the voltage loop [rad/s]                                */
+    float    fwIdMax;                        /* largest negative d current (magnitude) [A]                           */
+    float    fwLd;                           /* d inductance of the gain schedule [H]                                */
     /* protection / supervision */
     float    faultIPeak, faultIMag;
     uint32_t faultIMagTicks;
@@ -209,6 +216,23 @@ typedef struct
 #ifndef MCF_QEI_ALIGN_TIME
 #define MCF_QEI_ALIGN_TIME   0.3f
 #endif
+/* configurations written before the modulation choice existed: SVM */
+#ifndef MCF_MODULATION
+#define MCF_MODULATION       0.0f
+#endif
+/* configurations written before the field weakening existed: off */
+#ifndef MCF_FW_ENABLE
+#define MCF_FW_ENABLE        0.0f
+#endif
+#ifndef MCF_FW_VOLT_RATIO
+#define MCF_FW_VOLT_RATIO    0.92f
+#endif
+#ifndef MCF_FW_BW
+#define MCF_FW_BW            157.0796f
+#endif
+#ifndef MCF_FW_ID_MAX
+#define MCF_FW_ID_MAX        (0.5f * MCF_IQ_MAX)
+#endif
 /* time constant of the power / torque filters (pwr.*) */
 #ifndef MCF_POWER_TAU
 #define MCF_POWER_TAU        0.1f
@@ -220,7 +244,7 @@ typedef struct
     .ts = MCF_TS, .velTs = MCF_VEL_TS, .velDiv = MCF_VEL_LOOP_DIV,                                   \
     .initPhaseTicks = MCF_CFG_TICKS_(0.005f),                                                        \
     .pwmPeriodCounts = MCF_PWM_PERIOD_COUNTS, .dutyMin = MCF_DUTY_MIN, .dutyMax = MCF_DUTY_MAX,      \
-    .vlimPerVdc = MCF_VLIM_PER_VDC,                                                                  \
+    .vlimPerVdc = MCF_VLIM_PER_VDC, .modulation = (uint16_t)(MCF_MODULATION + 0.5f),                  \
     .iPerCount = MCF_I_PER_COUNT, .iSign = MCF_I_SIGN, .vPerCount = MCF_V_PER_COUNT,                 \
     .adcRefNominal = MCF_ADC_REF_NOMINAL * MCF_ADC_COUNTS,                                           \
     .offsetCalSamples = MCF_OFFSET_CAL_SAMPLES, .offsetCalRange = MCF_OFFSET_CAL_RANGE,              \
@@ -265,6 +289,8 @@ typedef struct
     .hallSeq = { (uint16_t)MCF_HALL_SEQ0, (uint16_t)MCF_HALL_SEQ1, (uint16_t)MCF_HALL_SEQ2,                                  \
                  (uint16_t)MCF_HALL_SEQ3, (uint16_t)MCF_HALL_SEQ4, (uint16_t)MCF_HALL_SEQ5 },                                \
     .hallEdge = { MCF_HALL_EDGE0, MCF_HALL_EDGE1, MCF_HALL_EDGE2, MCF_HALL_EDGE3, MCF_HALL_EDGE4, MCF_HALL_EDGE5 },              .qeiEnable = MCF_QEI_ENABLE, .qeiCpr = (uint32_t)MCF_QEI_CPR, .qeiDir = (MCF_QEI_DIR < 0.0f) ? -1 : 1,                        .qeiSwapAB = (uint16_t)MCF_QEI_SWAP_AB, .qeiOffset = MCF_QEI_OFFSET,                                                          .qeiSpeedCycles = (uint16_t)MCF_QEI_SPEED_CYCLES, .qeiSpeedFilt = MCF_QEI_SPEED_FILT,                                        .qeiAlignI = MCF_QEI_ALIGN_I, .qeiAlignTicks = MCF_CFG_TICKS_(MCF_QEI_ALIGN_TIME),                                       \
+    .fwEnable = MCF_FW_ENABLE, .fwVoltRatio = MCF_FW_VOLT_RATIO, .fwBw = MCF_FW_BW, .fwIdMax = MCF_FW_ID_MAX,   \
+    .fwLd = MCF_LD,                                                                                  \
     .faultIPeak = MCF_FAULT_I_PEAK, .faultIMag = MCF_FAULT_I_MAG,                                    \
     .faultIMagTicks = MCF_CFG_TICKS_(MCF_FAULT_I_MAG_TIME),                                          \
     .overspeedRpm = MCF_FAULT_OVERSPEED_RPM, .stallRatio = MCF_STALL_RATIO,                          \
@@ -279,7 +305,8 @@ typedef struct
 
 /* checks of the motor configuration (in the including mcf_cfg_mK.c) */
 #define MCF_MOTOR_CFG_CHECKS                                                                         \
-    _Static_assert(MCF_PLL_LS_DECIM == MCF_LS_DECIM, "MCF_PLL_LS_DECIM must be 8 (fixed history size)"); \
+    _Static_assert(MCF_PLL_LS_DECIM == MCF_LS_DECIM, "MCF_PLL_LS_DECIM must equal MCF_LS_DECIM of mcf_app_config.h"); \
+    _Static_assert((MCF_LS_DECIM & (MCF_LS_DECIM - 1u)) == 0u, "MCF_LS_DECIM must be a power of 2");          \
     _Static_assert(MCF_VEL_LOOP_DIV >= 1u, "MCF_VEL_LOOP_DIV must be >= 1");
 
 #endif /* MCF_MOTOR_CFG_H */

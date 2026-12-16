@@ -41,9 +41,12 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "mcf_app_config.h"         /* MCF_LS_DECIM: the same history length in every translation unit */
 
 #define MCF_NUM_MOTORS_MAX  4u      /* motor instances one core can host in this structure     */
+#ifndef MCF_LS_DECIM
 #define MCF_LS_DECIM        8u      /* estimator: di/dt over 8 samples at low speed (power of 2) */
+#endif
 #define MCF_COG_NH          12      /* cogging compensation: harmonics of the electrical angle   */
 #define MCF_COG_MAGIC       0xC06Au
 

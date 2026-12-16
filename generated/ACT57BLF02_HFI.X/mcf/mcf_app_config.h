@@ -42,6 +42,14 @@
 #define MCF_HFI_BUILD           1u            /* 1: initial position detection + high-frequency injection start is compiled in */
 #define MCF_HALL_BUILD          0u            /* 1: Hall-sensor commutation (mcf.motor[k].hall, MCF_HALL_ENABLE) is compiled in */
 #define MCF_QEI_BUILD           0u            /* 1: encoder commutation (mcf.motor[k].qei, MCF_QEI_ENABLE) is compiled in */
+#define MCF_FW_BUILD            0u            /* 1: field weakening (mcf.motor[k].fw, MCF_FW_ENABLE) is compiled in */
+
+/* PWM frequency of every motor (one PWM time base; the period is in hal_params.h) and PWM periods per control cycle (one
+ * ADC trigger / current sample / control step every MCF_APP_CTRL_DIV periods: PG1EVT1bits.ADTR1PS = MCF_APP_CTRL_DIV - 1).
+ * The control constants in mcf_config_mK.h belong to these values - generate the project again to change them. */
+#define MCF_APP_PWM_HZ          (20.000f * 1000.0f)
+#define MCF_APP_CTRL_DIV        1u
+#define MCF_LS_DECIM            8u            /* estimator: low-speed di/dt over this many samples (power of 2, = MCF_PLL_LS_DECIM) */
 
 #define MCF_POWER_ON_DELAY_MS   50u            /* before the peripherals are set up */
 #define MCF_DEBOUNCE_MS         7u             /* buttons                           */

@@ -207,6 +207,11 @@ class Gui:
             node[key] = t
 
     # ---------------------------------------------------------------- settings file (the keys of the web / PyQt GUI)
+    def is_harness_elf(self, path: str) -> bool:
+        """an ELF of the self-commissioning firmware: mb_float.elf, or in the folder of the default harness build"""
+        d = lambda p: os.path.normcase(os.path.dirname(os.path.abspath(p)))      # noqa: E731
+        return os.path.basename(path).lower() == "mb_float.elf" or bool(self.default_elf and d(path) == d(self.default_elf))
+
     def load_settings(self, s: dict):
         v = self.v
         m = v["motor"]
@@ -217,7 +222,8 @@ class Gui:
             m["pp"] = int(round(s["pp"]))
         if isinstance(s.get("port"), str) and s["port"]:
             v["conn"]["port"] = s["port"]
-        if isinstance(s.get("elf"), str) and s["elf"]:
+        # the self-commissioning ELF (harness) only - as the web GUI (state.svelte.js isHarnessElf)
+        if isinstance(s.get("elf"), str) and s["elf"] and self.is_harness_elf(s["elf"]):
             v["conn"]["elf"] = s["elf"]
         for k in ("bw", "os", "delay"):
             if isinstance(s.get(k), (int, float)):

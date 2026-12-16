@@ -13,7 +13,7 @@ Contents
 3. [Measurement algorithms](#3-measurement-algorithms)
    (resistance, inductance, back-EMF / flux, inertia, friction, cogging, motor setup)
 4. [Tuning algorithms](#4-tuning-algorithms)
-   (current loop, speed loop, estimator, cogging compensation, turnkey, high-frequency injection)
+   (current loop, speed loop, estimator, cogging compensation, turnkey, high-frequency injection, PWM frequency of a generated project)
 5. [Safety concept](#5-safety-concept)
 6. [Results](#6-results)
 7. [Accuracy, limits and failure modes](#7-accuracy-limits-and-failure-modes)
@@ -453,6 +453,40 @@ the HFI phase is limited to 1.15 x the handover speed, otherwise a free rotor pa
 sine 1.2 ... 2.5 deg rms (blocked rotor 8 A, speed loop, free rotor to the speed limit), square wave 4 ... 8 deg rms.
 With the idealised model first used (2-cycle delay, 6 mA noise) the square wave looked far better - that model did not show the problem the board showed.
 
+### 4.7 PWM frequency of a generated project
+
+Everything above is measured and tuned in the harness at 20 kHz (one current sample and one control step per PWM period).
+A generated project can run its PWM at 2 ... 60 kHz (export table row *PWM frequency*); `fw_export.pwm_adapt` converts the
+tuned values to its timing:
+
+* **Control rate**: one control step per PWM period up to 30 kHz, above it one per two periods (ADC trigger postscaler
+  `ADTR1PS`). The control step takes up to ~21 us on the dsPIC33AK (12.5 us plus ~8 us in speed-loop cycles), longer than
+  the 16.7 us period of 60 kHz: without the divider every speed-loop cycle overran (124 % load, a lost control step every
+  millisecond); with it the peak load at 30 kHz control is 63 %. `Ts` below is the control period.
+* **Timing constants**: `MCF_TS`, the PWM period counts and duty limits (the minimum pulses keep their duration, so the duty
+  window shrinks with the period: 80 % of the 20 kHz voltage at 60 kHz), the speed loop every round(f / 1 kHz) cycles, the
+  low-speed di/dt of the estimator over a power-of-2 number of samples of about the same duration. Values counted in control
+  cycles keep their duration (QEI speed window, HFI pulse / settle lengths; a pulse rounded to whole cycles keeps its
+  volt-seconds), the I-f ramp per cycle keeps its rate, the dead-time voltage scales with the PWM frequency.
+* **Current PI**: the loop delay is about 1.5 Ts (computation + zero-order hold). Its phase lag at the crossover
+  `wc = Kp / L` (pole-zero design, section 4.1) is `1.5 Ts wc`. At a lower control rate wc is limited to
+  `max(30 deg / (1.5 Ts), wc_tuned * f / 20 kHz)` - a phase margin of at least 60 deg, or the margin the tuned loop had -
+  with Kp and Ki scaled together (the PI zero stays at R/L): a 1 kHz loop becomes 556 Hz at 10 kHz, 278 Hz at 5 kHz,
+  111 Hz at 2 kHz. Faster control keeps the tuned gains (more margin).
+* **Speed PI** (inertia measured): crossover `Kp_w * 1.5 pp^2 flux / J` at most 1/5 of the limited current loop.
+* **HFI**: the sine carrier at most f / 5 (amplitude scaled with it: the same HF current `Vh / (wh L)`). The square-wave
+  injection is demodulated from the first difference of the current, which the mid-period sampling attenuates by an amount
+  that depends on the PWM timing; on the board it failed at 10 kHz and at 60 kHz, so at any timing other than the harness's
+  the sine injection is used (`Vh_sine = Vh_square * pi * fh * Ts_20k`, about the same HF current). Above 40 kHz with the
+  divider the control step is longer than the PWM period and the moment a new duty takes effect varies by up to 1.5 PWM
+  periods: plain FOC is not affected, the HF injection is (warning).
+* **Warnings**: fewer than 10 control cycles per electrical revolution at the maximum speed, HFI below 8 kHz control rate,
+  a PWM frequency outside the range of the board file.
+
+**Board** (`test_hw_pwm_export.py`, MCLV-48V-300W, dsPIC33AK512MC510, ACT57-type motor, measured R / L / flux, 1 kHz current
+loop design): closed loop at 1000 rpm and stop at 2, 5, 10, 20, 30, 45 and 60 kHz (speed within 1 %), the ISR period follows
+the control rate exactly; HFI start (scan, polarity, handover to the estimator) at 10, 20, 30 and 40 kHz.
+
 ---
 
 ## 5. Safety concept
@@ -469,7 +503,9 @@ Every test runs under `_watch()` (called while waiting and between captures):
 | guard | the harness only accepts override writes with the guard key; on exit `safe_state()` clears all overrides, perturbations and the run command |
 
 The firmware never brakes on a stop (it coasts, with the estimator tracking until the rotor is slow) and blocks braking current
-when the bus voltage is high. A rotor that loses synchronism during the I-f drag trips the current limit; the tool then keeps
+when the bus voltage is high. Generated firmware: software phase-peak fault every control cycle at the export's overcurrent
+trip; hardware comparator CMP3 on the DC-link current (filtered, 45 mV hysteresis) with its window near the full scale of the
+IBUS sensing - the bootstrap / switching transients of the DC-link current trip any narrower window (user guide, section 10). A rotor that loses synchronism during the I-f drag trips the current limit; the tool then keeps
 the points measured so far.
 
 ---
@@ -539,8 +575,9 @@ is a real capture with the final gains (rise time about 1 ms).
 | `python test_est_sim.py` | flux calibration and PLL filter scan |
 | `python test_cog_sim.py` | cogging identification, A/B comparison, live switch |
 | `python test_wide_sim.py` | six motors with very different parameters |
-| `python test_gui_*_sim.py` | the GUI tabs headless against the simulator |
-| `python test_fw_source.py`, `test_gui_export_sim.py` | firmware source editing, project export and build |
+| `python test_server_*_sim.py`, `npm run selftest` (in `webgui/`) | the engine of the GUI and its tabs against the simulator |
+| `python test_fw_source.py`, `test_server_export_sim.py` | firmware source editing, project export and build |
+| `python test_pwm_export.py`, `test_hw_pwm_export.py COM3 [--run 1000]` | PWM frequency of a generated project: adaptation and builds; on the board |
 | `python docs/make_algorithm_figures.py` | all figures of this document |
 
 Real data used in the figures: `hw_out/autotune_d_*.csv` (current step), `dev/logs/*turnkey.log` (DC ramp, friction),

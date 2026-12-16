@@ -1,4 +1,4 @@
-// self-test of the Board editor tab (src/selftest.js runs it; npm run selftest -- --only board)
+// self-test of the Board editor window, menu Options (src/selftest.js runs it; npm run selftest -- --only board)
 // New board, edit fields through the inputs / selection lists, checks + YAML preview follow, a refused number, the discard
 // question, save to a temporary file, Use in Hardware tab, load it back. Nothing in hardware/boards is written.
 import { call } from '../lib/engine.js';
@@ -9,6 +9,15 @@ import { hw, hwRemove, hwSelect } from './hardware.svelte.js';
 
 export default async function selftest(t) {
   const { check, click, until, sleep } = t;
+  // a window of the menu Options, no main tab
+  showTab('turnkey');
+  await sleep(100);
+  check(![...document.querySelectorAll('.tabs button, [role="tab"]')].some((b) => b.textContent.trim() === 'Board editor'),
+        'no Board editor tab');
+  await click('Options');
+  await sleep(100);
+  await click('Board editor');
+  check(await until(() => nav.board, 2000), 'Options > Board editor opens the window');
   const root = await t.scope('board');
   check(await until(() => !!view.value, 15000), 'board editor loaded');
   if (!view.value) return;
@@ -142,6 +151,9 @@ export default async function selftest(t) {
   await hwSelect(view.value.path);
   await hwRemove();
   check(!hw.custom.length, 'temporary board removed from the Hardware list');
+  await t.scope('board');
+  await click('Close');
+  check(await until(() => !nav.board, 2000), 'Close hides the window');
   showTab('top', 'motor');
 }
 

@@ -1,10 +1,11 @@
-// self-test of the Boot loader tab (src/selftest.js runs it; npm run selftest -- --only boot)
+// self-test of the Boot loader tab and of the window Options > First installation (src/selftest.js runs it;
+// npm run selftest -- --only boot)
 // The image check of the harness build (when mb_float.X is built) and of missing / empty images, the lookups, the enabling
-// of the buttons; Update is refused in the simulation, Program is answered No / OK - nothing is sent, built or programmed.
+// of the buttons; Update is refused in the simulation, Program is answered No - nothing is sent, built or programmed.
 import { call } from '../lib/engine.js';
 import { closeDialog, dlg } from '../lib/dialog.svelte.js';
-import { conn } from '../lib/state.svelte.js';
-import { boot } from './boot.svelte.js';
+import { conn, isHarnessElf } from '../lib/state.svelte.js';
+import { boot, install } from './boot.svelte.js';
 
 export default async function selftest(t) {
   const { app, check, click, until, sleep, button } = t;
@@ -12,8 +13,10 @@ export default async function selftest(t) {
   check(await until(() => boot.loaded, 10000), 'boot loader tab loaded');
   const shown = (f) => root.querySelector(`[data-field="${f}"]`);
   check(shown('elf')?.value === conn.elf && !!conn.elf, `ELF of the connection shown (${conn.elf})`);
+  check(/[\\/]mb_float\.elf$/i.test(conn.elf) && isHarnessElf(conn.elf), 'self-commissioning ELF: mb_float.elf by default');
+  check(!isHarnessElf('C:\\x\\generated\\p.X\\out\\p\\p.elf'), "a generated project's ELF is not taken as the self-commissioning ELF");
   check(boot.baud === 460800 && boot.request, `boot loader baud ${boot.baud}, request ticked`);
-  check(shown('hex')?.textContent.includes('boot loader hex:'), `boot loader hex: ${boot.hex.path} (built: ${boot.hex.built})`);
+  check(!shown('hex') && !button('Program boot loader'), 'no programmer group on the tab (it is in the menu Options)');
 
   const harness = await call('boot.harness_image');
   const saved = boot.image;
@@ -24,7 +27,7 @@ export default async function selftest(t) {
   } else {
     check(true, 'mb_float.X is not built here: no harness image to check');
   }
-  for (const b of ['Update firmware', 'Build boot loader', 'Program boot loader + application', 'Harness build', 'Generated project']) {
+  for (const b of ['Update firmware', 'Harness build', 'Generated project']) {
     check(button(b) && !button(b).disabled, `"${b}" enabled`);
   }
 
@@ -47,12 +50,28 @@ export default async function selftest(t) {
   await sleep(100);
   check(!boot.running && boot.progress === 0, 'no update started');
 
-  // Program: a question / a warning first - answered No / OK
+  // Options > First installation: default boot loader + mb_float firmware; Program asks first - answered No
+  await click('Options');
+  await sleep(100);
+  await click('First installation');
+  check(await until(() => install.open, 3000), 'Options > First installation opens the window');
+  await sleep(200);
+  const win = document.querySelector('[data-tab="install"]');
+  const f = (n) => win?.querySelector(`[data-field="${n}"]`);
+  check(install.source === 'harness' && f('src-harness')?.checked, 'default: boot loader + the mb_float firmware');
+  check(f('hex')?.textContent.includes('boot loader hex:'), `boot loader hex: ${boot.hex.path} (built: ${boot.hex.built})`);
+  check(f('harness')?.textContent === (harness || 'mb_float.X not built yet (built when programming)'),
+        `mb_float firmware: ${f('harness')?.textContent}`);
+  for (const b of ['Build boot loader', 'Program boot loader + application', 'Close']) {
+    check(button(b) && !button(b).disabled, `"${b}" enabled`);
+  }
   await click('Program boot loader + application');
-  check(await until(() => dlg.open, 5000), `Program asks first: ${dlg.title}`);
+  check(await until(() => dlg.open, 5000) && dlg.text.includes('mb_float firmware'), `Program asks first: ${dlg.title}`);
   closeDialog(false);
   await sleep(200);
   check(!boot.running && !boot.prog.text, 'nothing programmed');
+  await click('Close');
+  check(await until(() => !install.open, 2000), 'window closed');
 
   // while connected: the buttons stay usable (the update closes the connection itself)
   await click('Connect');

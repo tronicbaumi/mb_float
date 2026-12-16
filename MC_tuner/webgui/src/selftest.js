@@ -19,9 +19,12 @@ import * as x2c from './tabs/x2c.selftest.js';
 import * as boot from './tabs/boot.selftest.js';
 import * as board from './tabs/board.selftest.js';
 import * as hardware from './tabs/hardware.selftest.js';
+import * as autoconnect from './lib/autoconnect.selftest.js';
+import * as optionsTest from './lib/options.selftest.js';
+import { setAdvanced } from './lib/options.svelte.js';
 
-export const TESTS = { currentLoop, turnkey, ident, speed, rotorSelect, estimator, hfi, hall, qei, export: exportTab, x2c, boot,
-                       board, hardware };
+export const TESTS = { options: optionsTest, currentLoop, turnkey, ident, speed, rotorSelect, estimator, hfi, hall, qei, export: exportTab, x2c, boot,
+                       board, hardware, autoconnect };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,6 +72,7 @@ export async function selftest(only) {
   const out = [];
   const names = only ? String(only).split(',').map((s) => s.trim()).filter(Boolean) : Object.keys(TESTS);
   for (const name of names) {
+    setAdvanced(true);                                  // the tests use every tab (options switches it itself)
     const mod = TESTS[name];
     if (!mod) { out.push(`FAIL  unknown test ${name}`); continue; }
     const t = helpers(out, `${name}: `);
@@ -89,5 +93,6 @@ export async function selftest(only) {
 export async function demo(name) {
   const mod = TESTS[name];
   if (!mod?.demo) throw new Error(`no demo "${name}"`);
+  if (name !== 'options') setAdvanced(true);           // the demos may show the tuning tab
   await mod.demo(helpers([]));
 }

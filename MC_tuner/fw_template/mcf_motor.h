@@ -84,6 +84,7 @@ typedef struct
     struct
     {
         float delta, wh, kHp, kLp, kInv, kp, ki, accelEl;
+        float kSqLp, kSqDen;  /* square wave: demodulation low-pass coefficients per cycle */
         uint16_t k, c, hoCount, fault, hold;
         uint32_t retCount;        /* ISRs the estimator speed has been below the return speed */
         int16_t  sq;

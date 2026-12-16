@@ -33,9 +33,9 @@ characteristics:
       timeConstant: 200.0e-9
   pwm:
     frequency:
-      minimum: 20000                # mb_float runs its current loop at 20 kHz (fixed in the firmware)
-      maximum: 20000
-      default: 20000
+      minimum: 2000                 # generated projects: 2 ... 60 kHz (MC tuner export table, PWM frequency)
+      maximum: 60000
+      default: 20000                # the harness mb_float.X (tuning) runs at 20 kHz
     deadTime:
       minimum: 250.0e-9
       maximum: 2.0e-6

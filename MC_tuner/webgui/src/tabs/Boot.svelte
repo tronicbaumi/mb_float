@@ -1,11 +1,9 @@
 <script>
-  // Boot loader tab (PyQt: boot_tab.py, window Settings > Boot loader): firmware update over the X2Cscope UART (MDFU) and
-  // the first installation with a programmer
+  // Boot loader tab (ported from boot_tab.py of the removed PyQt GUI): firmware update over the X2Cscope UART (MDFU);
+  // the first installation with a programmer is in the menu Options (panels/Install.svelte)
   import { app, conn } from '../lib/state.svelte.js';
   import NumField from '../lib/NumField.svelte';
-  import {
-    boot, browseElf, browseImage, buildBootloader, checkImage, programBoth, updateFirmware, useGenerated, useHarness,
-  } from './boot.svelte.js';
+  import { boot, browseElf, browseImage, checkImage, updateFirmware, useGenerated, useHarness } from './boot.svelte.js';
 
   // the image is checked while it is typed (boot_tab: textChanged)
   let timer = null;
@@ -60,17 +58,6 @@
 
   <div class="col">
     <fieldset class="group">
-      <legend>First installation / recovery with the programmer (PKoB4, MPLAB X IPE)</legend>
-      <div class="hex" data-field="hex">boot loader hex: {boot.hex.path}{#if !boot.hex.built}&nbsp; - <span class="warn">not built yet</span>{/if}</div>
-      <button class="wide" onclick={buildBootloader} disabled={running}>Build boot loader (bootloader.X)</button>
-      <button class="wide program" onclick={programBoth} disabled={running}
-              title="erases the chip and programs the boot loader and the application image above (one hex, configuration words of the boot loader)">
-        Program boot loader + application</button>
-      <div class="info {boot.prog.tone}" data-field="prog">{boot.prog.text}
-        {#each boot.prog.lines as l, i (i)}<br /><span class="plain">{l}</span>{/each}</div>
-    </fieldset>
-
-    <fieldset class="group">
       <legend>How it works</legend>
       <div class="how">
         <p><b>Memory map</b> (dsPIC33AK128MC106 and dsPIC33AK512MC510, device of bootloader.X: Hardware tab): boot loader
@@ -78,9 +65,10 @@
         <p><b>Update</b>: the application is asked over X2Cscope (<code>mcf.sys.bootRequest = 0xB007</code>, only while no
           motor runs) to reset into the boot loader. The MDFU protocol then transfers the image over the same UART (460800
           baud, about 4 s); the boot loader programs it, checks the CRC and starts it. The connection of this program is
-          closed for the update - press <i>Connect</i> afterwards.</p>
+          closed for the update - <i>Auto</i> connects again afterwards (or press <i>Connect</i>).</p>
         <p><b>First installation</b>: the boot loader itself has to be programmed once with the programmer, together with an
-          application (one hex, erases the chip). Do not program an application hex of mb_float.X / a generated project with
+          application (one hex, erases the chip): menu <i>Options &gt; First installation</i> (default: boot loader + the
+          mb_float firmware with MPLAB X IPE). Do not program an application hex of mb_float.X / a generated project with
           the programmer on its own: it would replace the boot loader's reset vector.</p>
         <p><b>A board without valid application</b> stays in the boot loader (LED1 on) and waits for an image: untick the
           request box and press <i>Update firmware</i>.</p>
@@ -105,16 +93,11 @@
   .update { width: 100%; background: #2a7a3a; color: white; font-weight: bold; font-size: 13px; padding: 8px;
             border-color: #1f5f2c; }
   .update:disabled { background: #8fb79a; color: #eef; }
-  .program { background: #9a5a2a; color: white; font-weight: bold; padding: 8px; border-color: #7a4520; }
-  .program:disabled { background: #c9a78f; color: #eee; }
-  .wide { width: 100%; margin-top: 5px; }
   .bar { position: relative; height: 16px; border: 1px solid var(--border); border-radius: 3px; background: var(--field);
          margin-top: 6px; overflow: hidden; }
   .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #6fb37c; }
   .bar span { position: relative; display: block; text-align: center; font-size: 11px; line-height: 16px; }
   .info { margin-top: 5px; min-height: 1.3em; user-select: text; word-break: break-word; }
-  .hex { color: var(--dim); word-break: break-all; user-select: text; }
-  .plain { color: var(--fg); font-family: Consolas, monospace; font-size: 11px; }
   .how p { margin: 0 0 8px; line-height: 1.35; }
   .how code { background: var(--field); padding: 0 3px; border-radius: 2px; }
   .good { color: #2f8a2f; }

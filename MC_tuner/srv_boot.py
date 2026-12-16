@@ -5,8 +5,9 @@ srv_boot.py -- engine methods of the tab(s) Boot loader
   * Update firmware: requests the boot loader from the running firmware (X2Cscope), sends the application image with the
     MDFU protocol (460800 baud), the boot loader verifies and starts it.  The tuner connection is closed for it (event
     connected false); progress: event boot_progress (0 ... 1).  Runs as THE job (it uses the serial line).
-  * Build boot loader / Program boot loader + application (programmer, MPLAB X IPE): no serial line, they run beside the
-    tuner jobs (one boot operation at a time), as in the PyQt GUI.
+  * Build boot loader / Program boot loader + application (programmer, MPLAB X IPE; web GUI: menu Options > First
+    installation): no serial line, they run beside the tuner jobs (one boot operation at a time), as in the PyQt GUI.
+    Program without an image = boot loader + the mb_float firmware (each built first when it is missing).
 """
 from __future__ import annotations
 
@@ -187,17 +188,30 @@ class BootMixin:
         finally:
             self._boot_lock.release()
 
-    def m_boot_program(self, image: str):
-        """Program boot loader + application: erases the chip, programs one hex with the programmer (PKoB4, ipecmd)
-        -> {ok, lines} (the last lines of the programmer output)"""
+    def m_boot_program(self, image: str = ""):
+        """Program boot loader + application (first installation, GUI menu Options): erases the chip, programs one hex with
+        the programmer (PKoB4, MPLAB X IPE ipecmd).  image '' = the mb_float firmware (tuner harness; built first when it
+        is missing); a boot loader that is not built yet is built first.
+        -> {ok, lines (the last lines of the programmer output), image, hex}"""
+        image = (image or "").strip()
+        if not image and hasattr(self, "ensure_harness"):
+            image = self.ensure_harness("the first installation programs it")
         img, _chk = self._boot_image(image)
         if img is None:
             raise RpcError("Select a valid application image first.")
-        if not os.path.exists(boot_update.bootloader_hex()):
-            raise RpcError("The boot loader is not built yet: press 'Build boot loader'.")
         if not self._boot_lock.acquire(blocking=False):
             raise RpcError("busy - a boot loader operation runs")
         try:
+            if not os.path.exists(boot_update.bootloader_hex()):
+                self.log("the boot loader bootloader.X is not built - building it first ...")
+                try:
+                    good, out = boot_update.build_bootloader(self.log)
+                except Exception as exc:                               # noqa: BLE001
+                    raise RpcError(_err_text(exc)) from None
+                if not good:
+                    errs = [ln for ln in out.splitlines() if "error" in ln.lower()][:4] or [out[-300:]]
+                    self.log("boot loader build FAILED")
+                    return {"ok": False, "lines": ["boot loader build FAILED"] + errs, "image": image, "hex": self._boot_hex()}
             work_dir = os.path.join(tempfile.gettempdir(), "mc_tuner_boot")
             try:
                 good, out = boot_update.program_boot_and_app(img, work_dir, self.log)
@@ -207,6 +221,6 @@ class BootMixin:
                 self.log("boot loader + application programmed")
             else:
                 self.log("programming FAILED: " + out[-300:])
-            return {"ok": bool(good), "lines": out.splitlines()[-3:]}
+            return {"ok": bool(good), "lines": out.splitlines()[-3:], "image": image, "hex": self._boot_hex()}
         finally:
             self._boot_lock.release()

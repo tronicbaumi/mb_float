@@ -2,10 +2,8 @@
 test_server_sensors_sim.py -- the Hall sensors / Encoder (QEI) part of the web GUI engine (srv_sensors.py):
 
   1. over the protocol against the simulator (it has no Hall sensors / encoder): the requests are refused, the settings keys
-     "hall" / "qei" get the types of the PyQt GUI;
-  2. in-process with a fake tuner that returns Hall / encoder results: the result JSON, the partial sector table of a failure;
-  3. the export rows and the export warnings against the PyQt GUI (MC_tuner.py hall_export_rows / qei_export_rows /
-     _export_prepare) with the same values.
+     "hall" / "qei" get the types the settings file had (int / float, also for the old PyQt GUI);
+  2. in-process with a fake tuner that returns Hall / encoder results: the result JSON, the partial sector table of a failure.
 
     python test_server_sensors_sim.py
 """
@@ -219,84 +217,7 @@ def part_fake_tuner():
         check("busy" in str(exc), "refused while a job runs")
 
 
-# ------------------------------------------------------------------------------------------------ 3. export rows vs PyQt
-def part_export_vs_pyqt():
-    os.environ["QT_QPA_PLATFORM"] = "offscreen"
-    from types import SimpleNamespace
-
-    from PyQt5 import QtWidgets
-    import MC_tuner as g
-    import srv_sensors
-
-    g.SETTINGS_FILE = os.path.join(TMP, "pyqt_settings.json")
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    seen = []
-    QtWidgets.QMessageBox.warning = staticmethod(lambda *a, **k: seen.append(a[2] if len(a) > 2 else ""))
-    win = g.MainWindow(SimpleNamespace(sim=True, port=None, elf=None))
-    app.processEvents()
-    s = srv_sensors.SensorsMixin()
-
-    def ctx():
-        sel = "hall" if win.rs_hall.isChecked() else "qei" if win.rs_qei.isChecked() else "est"
-        st = win._settings()                   # the settings keys = the export context of the web GUI
-        return {"rotor": {"sel": sel}, "hall": st["hall"], "qei": st["qei"]}
-
-    check(s.export_rows_hall(ctx()) == win.hall_export_rows() == [], "estimator selected: no Hall rows")
-    check(s.export_check_hall(ctx()) is None and s.export_check_qei(ctx()) is None, "estimator selected: no export warning")
-    win.rs_hall.setChecked(True)
-    app.processEvents()
-    win.x_dir.setText(TMP)
-    win.x_name.setText("sens")
-    win.hw_board = None
-    seen.clear()
-    win._export_prepare()
-    check(seen and s.export_check_hall(ctx()) == seen[-1], "Hall without a table: the warning of _export_prepare")
-    check(s.export_rows_hall(ctx()) == [], "Hall without a table: no rows")
-    win.hall_table = (SEQ, EDGE)
-    win.hl_inv.setValue(2)
-    win.hl_off.setValue(5.0)
-    win.hl_pa.setValue(4)
-    win.hl_pb.setValue(5)
-    win.hl_pc.setValue(6)
-    win.hl_interp.setChecked(False)
-    rows = s.export_rows_hall(json.loads(json.dumps(ctx())))
-    check(rows == win.hall_export_rows() and len(rows) == 19, f"Hall rows equal to the PyQt GUI ({len(rows)})")
-    check(s.export_check_hall(ctx()) is None and s.export_rows_qei(ctx()) == [], "Hall with a table: no warning, no encoder rows")
-
-    win.rs_qei.setChecked(True)
-    app.processEvents()
-    seen.clear()
-    win._export_prepare()
-    check(seen and s.export_check_qei(ctx()) == seen[-1], "encoder without a calibration: the warning of _export_prepare")
-    win.qei_cal = (1234, -1)
-    win.q_lines.setValue(500)
-    win.q_swap.setChecked(True)
-    win.q_off.setValue(-4.0)
-    win.q_ical.setValue(1.5)
-    win.q_win.setValue(250)
-    win.q_filt.setValue(0.3)
-    rows = s.export_rows_qei(json.loads(json.dumps(ctx())))
-    check(rows == win.qei_export_rows() and len(rows) == 9, f"encoder rows equal to the PyQt GUI ({len(rows)})")
-    check(s.export_rows_hall(ctx()) == [] and s.export_check_qei(ctx()) is None, "encoder calibrated: no Hall rows, no warning")
-    check(s.export_rows_qei({"rotor": "qei", "qei": ctx()["qei"]}) == rows, "rotor selection also as a plain string")
-
-    # a settings file written by the web GUI engine is read by the PyQt GUI
-    vals = {"hall": {"table": [[5.0, 4, 6, 2, 3, 1], EDGE], "pins": [4, 5, 6], "invert": 2.0, "offset_deg": 5, "interp": False},
-            "qei": {"cal": [1234.0, -1], "lines": 500.0, "swap": True, "offset_deg": -4, "win": 250.0, "filt": 0.3, "ical": 1.5},
-            "rotor": "qei"}
-    s.settings_fix_sensors(vals)
-    with open(g.SETTINGS_FILE, "w") as fh:
-        json.dump(vals, fh)
-    win2 = g.MainWindow(SimpleNamespace(sim=True, port=None, elf=None))
-    app.processEvents()
-    check(win2.hall_table is not None and list(win2.hall_table[0]) == SEQ and win2.hl_inv.value() == 2
-          and abs(win2.hl_off.value() - 5.0) < 1e-9 and not win2.hl_interp.isChecked(), "PyQt GUI reads the hall key of the engine")
-    check(win2.qei_cal == (1234, -1) and win2.q_lines.value() == 500 and win2.q_win.value() == 250 and win2.q_swap.isChecked(),
-          "PyQt GUI reads the qei key of the engine")
-
-
 part_protocol()
 part_fake_tuner()
-part_export_vs_pyqt()
 print("SENSORS SERVER TEST:", "PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

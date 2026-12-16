@@ -169,7 +169,7 @@
             </span>
             <span>Update period</span>
             <NumField bind:value={xs.ts} min={0.1} max={100000} decimals={2} step={1} suffix=" us" width={70}
-                      title="period of the X2Cscope update call in the firmware (control ISR, 20 kHz = 50 us)" />
+                      title="period of the X2Cscope update call in the firmware = its control period: 50 us for the harness (20 kHz); a generated project tells its own (control_frequency), set at connect" />
             <span>Trigger</span>
             <select bind:value={xs.trig}>{#each trigOptions() as o (o)}<option value={o}>{o}</option>{/each}</select>
             <span>Mode</span>

@@ -1,7 +1,7 @@
 """
 test_server_rotor_sim.py -- the rotor position tabs of the web GUI engine (srv_rotor.py) against the simulator:
 estimator read / write / capture / live / flux calibration / PLL tune, HFI suggest / pulses / closed loop / spin-up,
-the firmware export rows of the HFI start (compared with the PyQt GUI when PyQt5 is installed).
+the firmware export rows of the HFI start.
 
     python test_server_rotor_sim.py          (about 2 min)
 """
@@ -19,7 +19,7 @@ HP = dict(ld=102e-6, lq=132.5e-6, mode=0, vh=4.8, fh=3000.0, pll_bw_hz=20.0, zet
 
 
 def export_rows_check(check):
-    """export_rows_hfi of the mixin (in-process) and, if PyQt5 is there, the same rows as hfi_export_rows of MC_tuner.py"""
+    """export_rows_hfi of the mixin (in-process)"""
     from srv_rotor import RotorMixin
     ctx = dict(motor=MOTOR, current=dict(ld_uh=102.0, lq_uh=132.5), hfi=dict(en=False, pct=15, params=dict(HP, mode=1)))
     m = RotorMixin()
@@ -31,33 +31,6 @@ def export_rows_check(check):
           f"export rows: {len(rows)} rows, handover {d.get('MCF_HFI_HANDOVER_RPM')} rpm, sine mode")
     low = dict(ctx, hfi=dict(ctx["hfi"], params=dict(HP, ld=100e-6, lq=105e-6)))
     check(m.export_rows_hfi(low) == [], "export rows: none for a motor without saliency")
-    try:
-        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        import tempfile
-        from types import SimpleNamespace
-        from PyQt5 import QtWidgets
-        import MC_tuner as g
-    except Exception as exc:                                   # noqa: BLE001
-        print(f"(PyQt comparison skipped: {exc})")
-        return
-    g.SETTINGS_FILE = os.path.join(tempfile.mkdtemp(), "settings.json")
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-    win = g.MainWindow(SimpleNamespace(sim=True, port=None, elf=None))
-    win.n_rated.setValue(MOTOR["rated_speed_rpm"])
-    win.ld_spin.setValue(102.0)
-    win.lq_spin.setValue(132.5)
-    win.h_mode.setCurrentIndex(1)
-    for w, v in ((win.h_vh, HP["vh"]), (win.h_fh, HP["fh"]), (win.h_bw, HP["pll_bw_hz"]), (win.h_zeta, HP["zeta"]),
-                 (win.h_cs, HP["cs_deg_per_a"]), (win.h_pv, HP["pulse_v"]), (win.h_polv, HP["pol_v"]), (win.h_imax, HP["pulse_imax"])):
-        w.setValue(v)
-    win.h_pn.setValue(HP["pulse_cycles"])
-    win.h_poln.setValue(HP["pol_cycles"])
-    win.h_enable.setChecked(True)
-    win.h_pct.setValue(15)
-    app.processEvents()
-    ref = win.hfi_export_rows()
-    win.close()
-    check([tuple(r) for r in rows] == [tuple(r) for r in ref], f"export rows equal to the PyQt GUI ({len(ref)} rows)")
 
 
 def main():

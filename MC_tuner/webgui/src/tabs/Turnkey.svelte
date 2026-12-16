@@ -17,7 +17,8 @@
       controller (Id + Iq), speed controller, sensorless estimator (flux + PLL filters). The motor is held with current and
       then spins up to the highest identification speed (shaft free, no load). If a stage fails or STOP is pressed, the
       motor stops and all controller / estimator values return to the state before the run. Speeds / repeats:
-      Identification and Tuning &gt; Motor identification; test speeds: Identification and Tuning &gt; Speed loop.
+      Identification and Tuning &gt; Motor identification; test speeds: Identification and Tuning &gt; Speed loop (that tab:
+      menu Options &gt; Advanced).
     </div>
 
     <fieldset class="group">

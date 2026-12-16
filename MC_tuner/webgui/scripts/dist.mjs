@@ -1,0 +1,59 @@
+// npm run dist: the MC tuner as a Windows program, MC_tuner/app/MC_tuner.exe (no Node.js or Python needed to run it)
+//   1. the renderer (vite build -> dist/)
+//   2. the Python engine frozen with PyInstaller (mc_tuner_server.py -> build/engine/mc_tuner_engine/, one folder)
+//   3. Electron packaged with @electron/packager, the engine as a resource (resources/mc_tuner_engine/)
+//   4. copied to MC_tuner/app/ (replaces an earlier build there)
+// The program works on the firmware projects of the repository: keep app/ inside the MC_tuner folder (main.cjs finds it
+// above the executable; elsewhere set MC_TUNER_HOME). Settings: MC_tuner/mc_tuner_settings.json, as with npm start.
+//   npm run dist                      MC_TUNER_PYTHON=C:\path\python.exe npm run dist   (Python with requirements.txt + pyinstaller)
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { packager } from '@electron/packager';
+
+const WEBGUI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MC_TUNER = path.resolve(WEBGUI, '..');
+const BUILD = path.join(WEBGUI, 'build');
+const OUT = path.join(MC_TUNER, 'app');
+const MARK = '.mc_tuner_app';                                   // an app folder made by this script (safe to replace)
+const python = process.env.MC_TUNER_PYTHON || 'python';
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', ...opts });
+
+console.log('1/4 renderer (vite build)');
+run(process.execPath, [path.join(WEBGUI, 'node_modules', 'vite', 'bin', 'vite.js'), 'build'], { cwd: WEBGUI });
+
+console.log('2/4 engine (PyInstaller)');
+// pyx2cscope without its own Qt GUI; the engine needs no Qt / matplotlib
+const pyx = ['x2cscope', 'parser', 'variable', 'utils'].flatMap((m) => ['--collect-submodules', `pyx2cscope.${m}`]);
+const excl = ['PyQt5', 'PyQt6', 'PySide6', 'pyqtgraph', 'pyx2cscope.gui', 'matplotlib', 'tkinter', 'IPython', 'pandas']
+  .flatMap((m) => ['--exclude-module', m]);
+run(python, ['-m', 'PyInstaller', '--noconfirm', '--onedir', '--console', '--name', 'mc_tuner_engine',
+  '--distpath', path.join(BUILD, 'engine'), '--workpath', path.join(BUILD, 'pyi'), '--specpath', BUILD,
+  '--collect-data', 'pyx2cscope', ...pyx, '--collect-all', 'mchplnet', '--collect-all', 'pymdfu', '--copy-metadata', 'pymdfu',
+  ...excl, '--log-level', 'WARN', path.join(MC_TUNER, 'mc_tuner_server.py')], { cwd: MC_TUNER });
+const engineDir = path.join(BUILD, 'engine', 'mc_tuner_engine');
+if (!fs.existsSync(path.join(engineDir, 'mc_tuner_engine.exe'))) throw new Error('PyInstaller did not write the engine');
+
+console.log('3/4 Electron (@electron/packager)');
+const keep = new Set(['', '/package.json', '/electron', '/dist']);
+const [appDir] = await packager({
+  dir: WEBGUI, out: path.join(BUILD, 'pack'), name: 'MC_tuner', executableName: 'MC_tuner', platform: 'win32', arch: 'x64',
+  overwrite: true, asar: true, prune: true, extraResource: [engineDir],
+  tmpdir: false,                                               // no rename of a temp copy (Windows: the virus scanner locks it)
+  appCopyright: 'Microchip Technology Inc.', win32metadata: { FileDescription: 'MC tuner - motor control commissioning',
+                                                               ProductName: 'MC tuner' },
+  // only the main process and the built renderer go into the archive
+  ignore: (p) => !(keep.has(p) || [...keep].some((k) => k && p.startsWith(k + '/'))),
+});
+
+console.log(`4/4 -> ${OUT}`);
+if (fs.existsSync(OUT)) {
+  if (!fs.existsSync(path.join(OUT, MARK))) throw new Error(`${OUT} exists and was not made by npm run dist - remove it first`);
+  fs.rmSync(OUT, { recursive: true, force: true });
+}
+fs.cpSync(appDir, OUT, { recursive: true });
+// the GUI is in English: Chromium's other UI translations are not needed (it falls back to en-US) - about 45 MB
+for (const f of fs.readdirSync(path.join(OUT, 'locales'))) if (f !== 'en-US.pak') fs.rmSync(path.join(OUT, 'locales', f));
+fs.writeFileSync(path.join(OUT, MARK), `made by MC_tuner/webgui/scripts/dist.mjs ${new Date().toISOString()}\n`);
+console.log(`done: ${path.join(OUT, 'MC_tuner.exe')} (keep the folder inside MC_tuner)`);

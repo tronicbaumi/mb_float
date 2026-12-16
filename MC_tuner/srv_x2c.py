@@ -134,6 +134,15 @@ class X2cMixin:
             except Exception as exc:                    # noqa: BLE001
                 out["vars"], out["sfrs"] = [], []
                 self.log(f"pyX2Cscope tab: variable list failed: {exc}")
+            # the scope samples once per control cycle: a generated project tells its control rate
+            name = next((n for n in ("control_frequency", "pwm_frequency") if n in out["vars"]), None)
+            if name:
+                try:
+                    f = float(sess.read(name, False))
+                    if 1000.0 <= f <= 100000.0:
+                        out["ts_us"] = 1e6 / f
+                except Exception:                       # noqa: BLE001
+                    pass
         finally:
             self.serial_lock.release()
         return out

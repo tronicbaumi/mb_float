@@ -55,7 +55,7 @@ ACTIONS: List[Act] = [
     Act("status", "a_status", "state, DC-link voltage and faults (status poll of the engine)", timeout=10),
     Act("stop", "a_stop", "STOP / SAFE STATE", timeout=30),
     Act("clear-fault", "a_clear_fault", "acknowledge a fault of the firmware", **C, timeout=30),
-    Act("ports", "a_ports", "the COM ports"),
+    Act("ports", "a_ports", "the COM ports (Microchip tools marked); not connected: the port whose firmware answers (as Auto in the GUI)"),
     Act("wait", "a_wait", "pause", arg="SECONDS"),
     # ---- motor data, identification, turnkey
     Act("derived", "a_derived", "values derived from the motor data: nameplate guess, the automatic test settings"),
@@ -159,8 +159,9 @@ ACTIONS: List[Act] = [
     Act("boot-update", "a_boot_update", "firmware update over the UART with the boot loader (default: the tab's image)",
         arg="[FILE|harness|generated]", **F, timeout=1800),
     Act("boot-build", "a_boot_build", "build the boot loader bootloader.X", timeout=1800),
-    Act("boot-program", "a_boot_program", "first installation: boot loader + application with the programmer (erases the chip)",
-        arg="[FILE]", **F, timeout=900),
+    Act("boot-program", "a_boot_program", "first installation: boot loader + application with the programmer, MPLAB X IPE "
+        "(erases the chip; default: the mb_float firmware; missing builds are made first)",
+        arg="[FILE|harness|generated]", **F, timeout=2400),
     # ---- pyX2Cscope
     Act("x2c-session", "a_x2c_session", "the pyX2Cscope connection (shared / own)"),
     Act("vars", "a_vars", "firmware variables (filter: text or wildcards * ?)", arg="[FILTER]"),
@@ -199,7 +200,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("actions", nargs="*", metavar="ACTION")
     g = ap.add_argument_group("connection")
     g.add_argument("--sim", action="store_true", help="simulated motor instead of the board")
-    g.add_argument("--port", help="COM port (default: the settings)")
+    g.add_argument("--port", help="COM port (default: the settings); auto: the port whose firmware answers (the saved port, "
+                                  "then every Microchip tool port such as the PKoB4 - as Auto in the GUI)")
     g.add_argument("--baud", type=int, help="X2Cscope baud rate (default 115200)")
     g.add_argument("--elf", help="ELF of the firmware (default: found by the code CRC / the settings)")
     g = ap.add_argument_group("motor data (nameplate)")
@@ -227,7 +229,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--level", type=float, default=0.0, help="trigger level (raw value)")
     g.add_argument("--edge", choices=["rising", "falling"], default="rising")
     g.add_argument("--pre", type=float, default=20.0, help="pre-trigger [%%]")
-    g.add_argument("--factor", type=int, default=1, help="sample time factor (1 = every 50 us)")
+    g.add_argument("--factor", type=int, default=1, help="sample time factor (1 = every control cycle: 50 us for the harness, "
+                                                           "the control period of a generated project)")
     g.add_argument("--normal", action="store_true", help="trigger mode normal (wait for the trigger; default auto)")
     g.add_argument("--csv", help="scope: write the capture to this CSV file")
     g = ap.add_argument_group("session")
@@ -355,7 +358,30 @@ class Cli(TuningActions, ToolActions):
         if not self.gui.v["export"]["dir"]:
             self.gui.v["export"]["dir"] = x.get("dir", "")
         self.apply_options()
+        if (self.gui.v["conn"]["port"] or "").lower() == "auto":
+            self.find_port()
         return EXIT_OK
+
+    def find_port(self):
+        """--port auto: the port whose firmware answers (the port of the settings first, then every Microchip tool port)"""
+        c = self.gui.v["conn"]
+        if self.args.sim:
+            c["port"] = "COM3"
+            return
+        try:
+            with open(self.settings_path, encoding="utf-8") as fh:
+                prefer = str(json.load(fh).get("port") or "")
+        except (OSError, ValueError):
+            prefer = ""
+        r = self.call("ports.scan", timeout=120, prefer=prefer, baud=int(c["baud"]), probe=True)
+        if r.get("found"):
+            c["port"] = r["found"]
+            self.out(f"  --port auto: {r['found']} answers ({os.path.basename(r['elf']) if r.get('elf') else 'unknown build'})")
+        else:
+            c["port"] = prefer or "COM3"
+            busy = f" ({', '.join(r['busy'])} used by another program, e.g. the GUI)" if r.get("busy") else ""
+            self.out(f"  --port auto: no firmware answers on {', '.join(p['device'] for p in r['ports'] if p['microchip']) or 'any Microchip tool port'}"
+                     f"{busy} - using {c['port']}")
 
     def apply_options(self):
         a, v = self.args, self.gui.v

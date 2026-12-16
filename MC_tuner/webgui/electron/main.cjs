@@ -8,6 +8,8 @@
 //   MC_TUNER_PYTHON=C:\path\python.exe npm start       (default: python on the PATH)
 //   MC_TUNER_DIST=dist-x electron . ...                  (the renderer built into another folder: vite build --outDir dist-x)
 //   MC_TUNER_SETTINGS=file                               (the engine: another settings file - the self-test uses a temporary one)
+//   MC_TUNER_HOME=<repo>\MC_tuner                        (the MC_tuner folder; packaged: found above the executable)
+// Packaged (npm run dist -> MC_tuner/app/MC_tuner.exe): the same arguments, the engine is the bundled frozen one.
 'use strict';
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const { spawn } = require('child_process');
@@ -15,8 +17,21 @@ const path = require('path');
 const fs = require('fs');
 const readline = require('readline');
 
-const MC_TUNER_DIR = path.resolve(__dirname, '..', '..');
-const SERVER = path.join(MC_TUNER_DIR, 'mc_tuner_server.py');
+// The MC_tuner folder of the repository (the tool works on its firmware projects): MC_TUNER_HOME, else - packaged
+// (MC_tuner/app/MC_tuner.exe, npm run dist) - the first folder above the executable that holds fw_template/ and a
+// ../mb_float.X; in development the folder above webgui/.
+function findMcTunerDir() {
+  if (process.env.MC_TUNER_HOME) return path.resolve(process.env.MC_TUNER_HOME);
+  if (!app.isPackaged) return path.resolve(__dirname, '..', '..');
+  for (let d = path.dirname(process.execPath), i = 0; i < 6; i++, d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, 'fw_template')) && fs.existsSync(path.join(d, '..', 'mb_float.X'))) return d;
+  }
+  return null;
+}
+const MC_TUNER_DIR = findMcTunerDir();
+const SERVER = MC_TUNER_DIR ? path.join(MC_TUNER_DIR, 'mc_tuner_server.py') : '';
+// packaged: the engine frozen with PyInstaller (resources/mc_tuner_engine/), no Python needed; MC_TUNER_PYTHON wins
+const ENGINE_EXE = app.isPackaged ? path.join(process.resourcesPath, 'mc_tuner_engine', 'mc_tuner_engine.exe') : '';
 
 function parseArgs(argv) {
   const out = { sim: false, port: null, elf: null, screenshot: null, selftest: false, only: null, demo: 'current',
@@ -49,8 +64,9 @@ function toRenderer(msg) {
 }
 
 function startEngine() {
-  const py = process.env.MC_TUNER_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
-  const env = { ...process.env };
+  const frozen = !process.env.MC_TUNER_PYTHON && ENGINE_EXE && fs.existsSync(ENGINE_EXE);
+  const py = frozen ? ENGINE_EXE : (process.env.MC_TUNER_PYTHON || (process.platform === 'win32' ? 'python' : 'python3'));
+  const env = { ...process.env, MC_TUNER_HOME: MC_TUNER_DIR };
   if ((args.selftest || args.screenshot) && !env.MC_TUNER_SETTINGS) {
     // the self-test and the screenshot demos change values: they must not write the user's settings file
     // (a screenshot starts from a copy of it, the self-test from an empty one)
@@ -58,7 +74,7 @@ function startEngine() {
     const user = path.join(MC_TUNER_DIR, 'mc_tuner_settings.json');
     if (args.screenshot && fs.existsSync(user)) fs.copyFileSync(user, env.MC_TUNER_SETTINGS);
   }
-  engine = spawn(py, ['-u', SERVER], { cwd: MC_TUNER_DIR, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  engine = spawn(py, frozen ? [] : ['-u', SERVER], { cwd: MC_TUNER_DIR, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   engineAlive = true;
   readline.createInterface({ input: engine.stdout }).on('line', (line) => {
     let msg;
@@ -175,6 +191,12 @@ ipcMain.handle('save-file', async (_ev, opts) => {
 ipcMain.handle('open-path', (_ev, p) => shell.openPath(p));
 
 app.whenReady().then(() => {
+  if (!MC_TUNER_DIR) {
+    dialog.showErrorBox('MC tuner', 'The MC_tuner folder of the repository was not found.\n\nKeep the app folder inside '
+      + 'MC_tuner (MC_tuner\\app\\MC_tuner.exe) or set MC_TUNER_HOME to the MC_tuner folder.');
+    app.quit();
+    return;
+  }
   startEngine();
   createWindow();
 });

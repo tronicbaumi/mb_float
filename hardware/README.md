@@ -11,8 +11,8 @@ and one device at a time. This folder has everything needed to switch between th
 
 ## Board files
 
-New board files can be written with the **Board editor** of the MC tuner (menu *Settings*; any dsPIC33A device, see
-`../MC_tuner/README.md`, section 10d). Its device data is `devices_db/dspic33a.json`.
+New board files can be written with the **Board editor** of the MC tuner (menu *Options > Board editor*; any dsPIC33A device,
+see `../MC_tuner/README.md`, section 10d). Its device data is `devices_db/dspic33a.json`.
 
 The board files use the motorBench(R) **custom board** format (YAML, schema of motorBench 2.55: identification,
 characteristics, peripherals). Files exported from motorBench can be added in the Hardware tab. They are validated
@@ -33,8 +33,10 @@ The values below are applied to the firmware:
 | `characteristics.pwm.deadTime.default` | `HAL_PARAM_DEADTIME_COUNTS` (`hal_params.h`, 5 ns counts) |
 | DC-link minimum / maximum, current ratings | GUI limits (supply voltage, rated current, overcurrent trip) |
 
-The PWM frequency of mb_float is fixed at 20 kHz. If a board's range excludes 20 kHz, the file is refused. A
-different default only gives a warning, and so do other duty-cycle limits. Time constants, sampling time and
+The harness mb_float.X runs its PWM at 20 kHz: if a board's range excludes 20 kHz, the file is refused; a different
+default only gives a warning, and so do other duty-cycle limits. Generated projects take their PWM frequency from the export
+table (2 ... 60 kHz, `MC_tuner/README.md` section 10); the export warns when it is outside the board's
+`characteristics.pwm.frequency` range (the two MCLV-48V-300W files allow 2 ... 60 kHz). Time constants, sampling time and
 temperature-sensor gain are carried for motorBench but are not used by mb_float.
 
 ## Devices (`devices/<device>/`)
@@ -113,7 +115,7 @@ Verified on the board (2026-12-01):
 - phase-current offsets near mid-scale
 - IBUS / IC_EXT at mid-scale
 - boot loader: boot request, update, refusal of a corrupted image, recovery (`test_hw_boot_negative.py`)
-- a generated project programmed through the boot loader, then the harness restored (`test_gui_hw_export_boot.py`)
+- a generated project programmed through the boot loader, then the harness restored (`test_gui_hw_export_boot.py`, removed with the PyQt GUI; now `MC_tuner/test_hw_pwm_export.py`)
 
 Not verified yet:
 

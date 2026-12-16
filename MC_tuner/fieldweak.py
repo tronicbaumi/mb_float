@@ -1,7 +1,7 @@
 """
 fieldweak.py -- field weakening of the generated firmware: its parameters from the identified motor (self-commissioning),
 the export rows (macros MCF_FW_*) and the plausibility of the speed range.  No GUI code: used by the web GUI engine
-(srv_export.py, srv_rotor.py) and by the PyQt GUI (MC_tuner.py).
+(srv_export.py, srv_rotor.py).
 
 The firmware (fw_template/mcf_motor.c FwStep) holds |vdq| = MCF_FW_VOLT_RATIO x the voltage limit with a negative d
 current; its integrator gain is scheduled with the speed and Ld, so only these values are needed - all follow from the

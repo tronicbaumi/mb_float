@@ -456,7 +456,75 @@ static void ControlInit(MCF_MOTOR *m)
     m->ctl.piW.kp = c->kpW;   m->ctl.piW.ki = c->kiW;
     m->ctl.piW.outMax =  c->iqMax;
     m->ctl.piW.outMin = -c->iqMax;
+    m->ctl.modulation = (c->modulation < MCF_MOD_COUNT) ? c->modulation : MCF_MOD_SVM;
 }
+
+#if MCF_FW_BUILD
+/* ------------------------------------------------------------------ */
+/* Field weakening (voltage feedback, see MCF_FW_DATA)                 */
+/* ------------------------------------------------------------------ */
+#define FW_U_RATE        2000.0f  /* [1/s] low-pass of u: coefficient rate x Ts per control cycle (0.1 at 20 kHz) */
+#define FW_LOW_SPEED     0.3f     /* below this fraction of the base speed idRef returns to 0            */
+#define FW_W_MIN         0.5f     /* gain schedule: |omega| taken as at least this fraction of the base speed */
+#define FW_ID_MAX_REL    0.95f    /* idMax at most this fraction of iqMax (some torque current is left)  */
+
+static void FwInit(MCF_MOTOR *m)
+{
+    const MCF_MOTOR_CFG *c = m->cfg;
+    m->fw.enable    = (c->fwEnable > 0.5f) ? 1u : 0u;
+    m->fw.voltRatio = c->fwVoltRatio;
+    m->fw.bw        = c->fwBw;
+    m->fw.idMax     = c->fwIdMax;
+    m->fw.ld        = c->fwLd;
+    m->fw.iqLim     = c->iqMax;
+}
+
+static void FwReset(MCF_MOTOR *m)
+{
+    m->fw.idRef  = 0.0f;
+    m->fw.u      = 0.0f;
+    m->fw.active = 0u;
+    m->fw.iqLim  = m->cfg->iqMax;
+}
+
+/* every control cycle, from the current-loop output (without the HFI injection) */
+static inline void FwMeasure(MCF_MOTOR *m, float vlim)
+{
+    const float v = sqrtPos(m->ctl.vdq.d * m->ctl.vdq.d + m->ctl.vdq.q * m->ctl.vdq.q);
+    const float u = (vlim > 0.1f) ? (v / vlim) : 0.0f;
+    m->fw.u += minf(FW_U_RATE * m->cfg->ts, 0.5f) * (u - m->fw.u);
+}
+
+/* every speed-loop period while the angle is closed loop (RUNNING, or the coast of a stop) */
+static void FwStep(MCF_MOTOR *m, float omega)
+{
+    const MCF_MOTOR_CFG *c = m->cfg;
+    MCF_FW_DATA *f = &m->fw;
+    const float vlim = m->ctl.vLimit;
+    const float wBase = vlim * c->invFlux;                       /* no-load base speed [rad/s el] */
+    const float w = absf(omega);
+    float id = f->idRef;
+    f->wBase = wBase;
+
+    if ((f->enable != 0u) && (f->ld > 0.0f) && (wBase > 0.0f))
+    {
+        const float idMax = clampf(f->idMax, 0.0f, FW_ID_MAX_REL * c->iqMax);
+        const float ratio = clampf(f->voltRatio, 0.5f, 0.99f);
+        /* low speed: the voltage is mostly R i - weakening would not help: back to 0 at the full rate */
+        const float err = (w < FW_LOW_SPEED * wBase) ? 1.0f : (ratio - f->u);
+        const float wSched = (w > FW_W_MIN * wBase) ? w : (FW_W_MIN * wBase);
+        const float gain = f->bw * vlim / (wSched * f->ld) * c->velTs;    /* A per unit of u error and period */
+        id = clampf(id + gain * err, -idMax, 0.0f);
+    }
+    else
+    {
+        id = 0.0f;
+    }
+    f->idRef  = id;
+    f->active = (id < -0.01f) ? 1u : 0u;
+    f->iqLim  = sqrtPos(c->iqMax * c->iqMax - id * id);
+}
+#endif /* MCF_FW_BUILD */
 
 static void ControlReset(MCF_MOTOR *m)
 {
@@ -468,6 +536,9 @@ static void ControlReset(MCF_MOTOR *m)
     m->ctl.velDiv   = 0u;
     m->ctl.vabApplied.alpha = m->ctl.vabApplied.beta = 0.0f;
     m->meas.pElec = 0.0f;
+#if MCF_FW_BUILD
+    FwReset(m);
+#endif
 }
 
 static void VelocityLoop(MCF_MOTOR *m, float omegaFb, float accelElMax, float cmdLimitRpm)
@@ -483,12 +554,22 @@ static void VelocityLoop(MCF_MOTOR *m, float omegaFb, float accelElMax, float cm
     if ((accelElMax > 0.0f) && (lim > accelElMax)) lim = accelElMax;
     m->ctl.omegaCmd   += clampf(delta, -lim, lim);
 
-    /* braking current only while the bus can absorb it, otherwise the motor coasts */
-    const float brakeMax = m->sys.regenBlock ? 0.0f : c->iqMax;
-    m->ctl.piW.outMax = (m->ctl.direction > 0) ? c->iqMax : brakeMax;
-    m->ctl.piW.outMin = (m->ctl.direction > 0) ? -brakeMax : -c->iqMax;
+    /* braking current only while the bus can absorb it, otherwise the motor coasts; with field weakening the torque
+     * current gets what the negative d current leaves of the current limit */
+#if MCF_FW_BUILD
+    const float iqLim = m->fw.iqLim;
+#else
+    const float iqLim = c->iqMax;
+#endif
+    const float brakeMax = m->sys.regenBlock ? 0.0f : iqLim;
+    m->ctl.piW.outMax = (m->ctl.direction > 0) ? iqLim : brakeMax;
+    m->ctl.piW.outMin = (m->ctl.direction > 0) ? -brakeMax : -iqLim;
     m->ctl.idqRef.q = PiStep(&m->ctl.piW, m->ctl.omegaCmd, omegaFb, c->velTs);
+#if MCF_FW_BUILD
+    m->ctl.idqRef.d = m->fw.idRef;
+#else
     m->ctl.idqRef.d = 0.0f;
+#endif
 }
 
 static void CurrentLoop(MCF_MOTOR *m)
@@ -512,6 +593,9 @@ static void CurrentLoop(MCF_MOTOR *m)
     if (m->sys.coastTracking)
     {
         idRef = iqRef = 0.0f;                                /* zero torque: no drive, no braking */
+#if MCF_FW_BUILD
+        idRef = m->fw.idRef;                                 /* a fast rotor: the back-EMF stays below the voltage limit */
+#endif
     }
     else if (m->sys.regenBlock && (m->sys.state == MCF_ST_RUNNING))
     {
@@ -528,12 +612,57 @@ static void CurrentLoop(MCF_MOTOR *m)
     m->ctl.piQ.outMax =  vqMax;
     m->ctl.piQ.outMin = -vqMax;
     m->ctl.vdq.q = PiStep(&m->ctl.piQ, iqRef, m->meas.idq.q, c->ts);
+#if MCF_FW_BUILD
+    FwMeasure(m, vlim);                         /* voltage usage of the current loop (before the HF injection) */
+#endif
 #if MCF_HFI_BUILD
     m->ctl.vdq.d += m->hfi.vInj;                /* HF voltage in the estimated d axis */
 #endif
 }
 
-/* inverse Park, SVM and PWM duty output */
+/* zero-sequence voltage of the modulation scheme (ctl.modulation): duty = 0.5 + (v_phase - vcm) / Vdc.  The line-to-line
+ * voltages do not depend on it.  Clamped phases go to the limits of the duty window (cfg->dutyMin / dutyMax). */
+static float ZeroSequence(const MCF_MOTOR *m, float va, float vb, float vc, float vmax, float vmin, float vdc)
+{
+    const MCF_MOTOR_CFG *c = m->cfg;
+    const float vTop = (c->dutyMax - 0.5f) * vdc;          /* phase voltage at the upper duty limit */
+    const float vBot = (c->dutyMin - 0.5f) * vdc;          /* ... at the lower duty limit           */
+    switch (m->ctl.modulation)
+    {
+    case MCF_MOD_FLAT_TOP:
+        return vmax - vTop;
+    case MCF_MOD_FLAT_BOTTOM:
+        return vmin - vBot;
+    case MCF_MOD_THI:
+    {
+        /* sine + 1/6 third harmonic: va - vcm = V (cos x - cos 3x / 6); va vb vc = V^3 cos 3x / 4 */
+        const float v2 = m->ctl.vab.alpha * m->ctl.vab.alpha + m->ctl.vab.beta * m->ctl.vab.beta;
+        return (v2 > 1e-6f) ? ((2.0f / 3.0f) * va * vb * vc / v2) : 0.0f;
+    }
+    case MCF_MOD_FLAT60:
+        /* the phase with the largest magnitude is clamped to the rail of its sign (60 deg around each peak) */
+        return (vmax >= -vmin) ? (vmax - vTop) : (vmin - vBot);
+    case MCF_MOD_SCHOERNER:
+    {
+        /* as 60 deg flat, but the clamped phase is chosen on the voltages rotated by -30 deg: each phase is clamped from
+         * its peak to 60 deg after it (inside that interval it is still the largest phase, so the others stay in range) */
+        const float a2 = MCF_K_SQRT3_2 * m->ctl.vab.alpha + 0.5f * m->ctl.vab.beta;     /* (alpha, beta) rotated by -30 deg */
+        const float b2 = MCF_K_SQRT3_2 * m->ctl.vab.beta - 0.5f * m->ctl.vab.alpha;
+        const float xa = a2;
+        const float xb = -0.5f * a2 + MCF_K_SQRT3_2 * b2;
+        const float xc = -0.5f * a2 - MCF_K_SQRT3_2 * b2;
+        float x = xa, v = va;
+        if (absf(xb) > absf(x)) { x = xb; v = vb; }
+        if (absf(xc) > absf(x)) { x = xc; v = vc; }
+        return (x >= 0.0f) ? (v - vTop) : (v - vBot);
+    }
+    case MCF_MOD_SVM:
+    default:
+        return 0.5f * (vmax + vmin);                       /* min/max centring = SVM with symmetrical zero vectors */
+    }
+}
+
+/* inverse Park, modulation (zero sequence) and PWM duty output */
 static void OutputStage(MCF_MOTOR *m)
 {
     const MCF_MOTOR_CFG *c = m->cfg;
@@ -550,10 +679,11 @@ static void OutputStage(MCF_MOTOR *m)
     if (vb < vmin) vmin = vb;
     if (vc < vmin) vmin = vc;
 
-    /* zero-sequence injection: min/max centering; DC link compensation with the measured bus voltage */
-    const float vcm    = 0.5f * (vmax + vmin);
+    /* zero-sequence voltage of the modulation scheme; DC link compensation with the measured bus voltage */
     const float vdc    = (m->meas.vdc > 5.0f) ? m->meas.vdc : 5.0f;
     const float invVdc = 1.0f / vdc;
+    const float vcm    = ZeroSequence(m, va, vb, vc, vmax, vmin, vdc);
+    m->ctl.vZero = vcm;
 
     const float da = clampf(0.5f + (va - vcm) * invVdc, c->dutyMin, c->dutyMax);
     const float db = clampf(0.5f + (vb - vcm) * invVdc, c->dutyMin, c->dutyMax);
@@ -586,8 +716,8 @@ static void OutputStage(MCF_MOTOR *m)
  * frame the whole time) takes over: STARTING -> RUNNING.  Scan / polarity failure: the I-f startup is used instead.
  * Timing: the current sampled in control cycle k contains the voltage commanded in cycle k-2.                          */
 #define HFI_POL_REPEAT   8u
-#define HFI_SQ_K_LP      0.08f    /* square wave: demodulation low-pass per cycle                       */
-#define HFI_SQ_K_DEN     0.01f    /* square wave: low-pass of the d-axis amplitude (normalisation only) */
+#define HFI_SQ_R_LP      1600.0f  /* [1/s] square wave: demodulation low-pass, x Ts per cycle (0.08 at 20 kHz)    */
+#define HFI_SQ_R_DEN     200.0f   /* [1/s] square wave: low-pass of the d-axis amplitude (normalisation only)   */
 #define HFI_SQ_DEN_MIN   0.003f   /* [A] smallest usable d-axis HF current                              */
 
 /* 1 kHz: everything that needs divisions and only depends on the parameters */
@@ -606,8 +736,13 @@ static void HfiParUpdate(MCF_MOTOR *m)
     h->x.kLp  = minf(0.25f * h->x.wh * c->ts, 0.5f);             /* demodulation low-pass = carrier / 4  */
     h->x.kInv = (absf(h->x.delta) > 1.0e-3f) ? (1.0f / (2.0f * h->x.delta * ld)) : 0.0f;
 
-    /* the demodulation filters sit inside the PLL loop: keep the loop well below the carrier */
-    const float wn = clampf(h->pllBw, 20.0f, (h->injMode == 1u) ? (0.03f * h->x.wh) : 1000.0f);
+    /* square wave: the demodulation low-passes keep their time constants at every PWM frequency */
+    h->x.kSqLp  = minf(HFI_SQ_R_LP  * c->ts, 0.5f);
+    h->x.kSqDen = minf(HFI_SQ_R_DEN * c->ts, 0.5f);
+
+    /* the demodulation filters sit inside the PLL loop: keep the loop well below the carrier (square wave: below its
+     * demodulation low-pass, 1000 rad/s at 20 kHz) */
+    const float wn = clampf(h->pllBw, 20.0f, (h->injMode == 1u) ? (0.03f * h->x.wh) : minf(1000.0f, 0.625f * h->x.kSqLp / c->ts));
     const float z  = clampf(c->hfiZeta, 0.3f, 3.0f);
     h->x.kp = 2.0f * z * wn;
     h->x.ki = wn * wn;
@@ -790,8 +925,8 @@ static void HfiTrack(MCF_MOTOR *m)
         const float db = i0.beta  - h->x.i1.beta;
         const float yd = ( da * h->x.scOld.cos + db * h->x.scOld.sin) * s;
         const float yq = (-da * h->x.scOld.sin + db * h->x.scOld.cos) * s;
-        h->x.num += HFI_SQ_K_LP  * (yq - h->x.num);
-        h->x.den += HFI_SQ_K_DEN * (yd - h->x.den);
+        h->x.num += h->x.kSqLp  * (yq - h->x.num);
+        h->x.den += h->x.kSqDen * (yd - h->x.den);
         h->iqHf = h->x.num;
         epsN    = (absf(h->x.den) > HFI_SQ_DEN_MIN) ? (2.0f * h->x.num / h->x.den * h->x.kInv) : 0.0f;
         h->vInj = s * vh;
@@ -1065,7 +1200,7 @@ static void HallTrack(MCF_MOTOR *m)
     const MCF_MOTOR_CFG *c = m->cfg;
     const float ts = c->ts;
 
-    if ((h->active == 0u) && (++h->x.div >= 20u))        /* tables (writable over X2Cscope) at 1 kHz while not in use */
+    if ((h->active == 0u) && (++h->x.div >= c->velDiv))  /* tables (writable over X2Cscope) at ~1 kHz while not in use */
     {
         h->x.div = 0u;
         (void)HallBuildTables(m);
@@ -1520,6 +1655,10 @@ static void ActiveStep(MCF_MOTOR *m)
     {
         m->ctl.velDiv = 0u;
         CogSlowUpdate(m);
+#if MCF_FW_BUILD
+        if (!openLoop && (running || m->sys.coastTracking))
+            FwStep(m, m->ctl.omegaEst);              /* field weakening: d current for the speed loop / the coast */
+#endif
 #if MCF_QEI_BUILD
         if (qeiCtl)
         {
@@ -1954,6 +2093,9 @@ void MCF_MotorInit(MCF_MOTOR *m, const MCF_MOTOR_CFG *cfg, const MCF_MOTOR_HW *h
     m->cal.gainA   = m->cal.gainB = 1.0f;
     m->cal.offsetA = m->cal.offsetB = 32768.0f;
     ControlInit(m);
+#if MCF_FW_BUILD
+    FwInit(m);
+#endif
     m->pwr.tau = cfg->powerTau;
     PowerTick(m);                                 /* filter coefficient */
     m->pwr.energyWh = 0.0f;

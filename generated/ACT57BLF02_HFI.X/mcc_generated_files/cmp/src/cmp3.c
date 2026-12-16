@@ -73,13 +73,13 @@ const struct CMP_INTERFACE MCC_CMP = {
 void CMP3_Initialize(void)
 {           
     // Comparator Register settings
-    DACCTRL1 = 0x3F7F0000UL; //FCLKDIV 1:1; DNLADJ 0x0; SIDL disabled; ON disabled; NEGINLADJ 127; POSINLADJ 63; RREN disabled; 
+    DACCTRL1 = 0x3F7F0007UL; //FCLKDIV 1:8 (comparator filter clock, set by the MC tuner export); DNLADJ 0x0; SIDL disabled; ON disabled; NEGINLADJ 127; POSINLADJ 63; RREN disabled;
     DACCTRL2 = 0x0UL; //TMODTIME 0; SSTIME 0; 
     DAC3CON = 0x800CUL; //DACEN enabled; UPDTRG any write to DACDAT/SLPDAT updates immediately; IRQM interrupts disabled; DACOEN disabled
-    DAC3CMP = 0x0UL;    //INPSEL CMP3A (OA3OUT, internally amplified IBUS); INNSEL DAC3; CMPPOL non inverted; no hysteresis; FLTREN, CBE disabled (dsPIC33AK512MC510 layout)
+    DAC3CMP = 0x30100UL; //INPSEL CMP3A (OA3OUT, internally amplified IBUS); INNSEL DAC3; CMPPOL non inverted; FLTREN digital filter enabled; HYSSEL 45 mV (set by the MC tuner export); CBE disabled (dsPIC33AK512MC510 layout)
 
     //Slope Settings
-    DAC3DAT = 0xFB1004EUL; //DACLOW 78; DACDAT 4017;  hardware overcurrent window +-21.2 A (set by the MC tuner export)
+    DAC3DAT = 0xFFB0004UL; //DACLOW 4; DACDAT 4091;  hardware overcurrent window +-22.0 A of the DC-link current IBUS (full scale +-22.04 A; set by the MC tuner export)
     DAC3SLPCON = 0x0UL; //SLPSTRT None; SLPSTOPB None; SLPSTOPA None; HCFSEL None; FFSEN disabled; PSE Negative; TWME disabled; HME disabled; SLOPEN disabled; 
     DAC3SLPDAT = 0x0UL; //DAC3SLPDAT 0; 
     

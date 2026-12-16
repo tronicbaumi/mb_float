@@ -68,7 +68,7 @@ class TuningActions:
         c = g.v["conn"]
         res = self.call("connect", timeout=300, port=c["port"], baud=int(c["baud"]), elf=c["elf"] or g.default_elf,
                         sim=bool(self.args.sim), motor=g.motor_params())
-        if res.get("elf") and not res.get("sim"):
+        if res.get("elf") and not res.get("sim") and not res.get("monitor"):     # the harness ELF stays (as the GUI)
             c["elf"] = res["elf"]
         if res.get("monitor"):
             self.monitor = res["elf"]
@@ -120,10 +120,18 @@ class TuningActions:
         return ""
 
     def a_ports(self, arg):
-        ports = self.call("ports.list")
-        for p in ports:
-            self.out(f"  {p['device']:<8} {p['description']}")
-        return f"{len(ports)} ports"
+        """the COM ports; not connected (and not --sim): the saved port and every Microchip tool port are asked which firmware
+        runs (as the GUI's Auto)"""
+        probe = not (self.connected or self.monitor or self.args.sim)
+        r = self.call("ports.scan", timeout=120, prefer=self.gui.v["conn"]["port"], baud=int(self.gui.v["conn"]["baud"]),
+                      probe=probe)
+        for p in r["ports"]:
+            tag = "  <- firmware answers" + (f" ({os.path.basename(r['elf'])})" if r.get("elf") else " (unknown build)") \
+                if p["device"] == r.get("found") else ""
+            tag = tag or ("  <- used by another program" if p["device"] in (r.get("busy") or []) else "")
+            self.out(f"  {p['device']:<8} {p['description']}{'  [Microchip tool]' if p.get('microchip') else ''}{tag}")
+        found = f", the board on {r['found']}" if r.get("found") else (", no firmware answers" if probe else "")
+        return f"{len(r['ports'])} ports{found}"
 
     def a_wait(self, arg):
         time.sleep(_seconds(arg, "wait"))

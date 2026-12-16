@@ -305,7 +305,8 @@ typedef struct
 
 /* checks of the motor configuration (in the including mcf_cfg_mK.c) */
 #define MCF_MOTOR_CFG_CHECKS                                                                         \
-    _Static_assert(MCF_PLL_LS_DECIM == MCF_LS_DECIM, "MCF_PLL_LS_DECIM must be 8 (fixed history size)"); \
+    _Static_assert(MCF_PLL_LS_DECIM == MCF_LS_DECIM, "MCF_PLL_LS_DECIM must equal MCF_LS_DECIM of mcf_app_config.h"); \
+    _Static_assert((MCF_LS_DECIM & (MCF_LS_DECIM - 1u)) == 0u, "MCF_LS_DECIM must be a power of 2");          \
     _Static_assert(MCF_VEL_LOOP_DIV >= 1u, "MCF_VEL_LOOP_DIV must be >= 1");
 
 #endif /* MCF_MOTOR_CFG_H */

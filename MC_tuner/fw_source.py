@@ -17,14 +17,17 @@ from typing import Dict, List, Optional
 
 import sys
 
-# folder of this script, or of the executable when frozen with PyInstaller (keep the .exe inside MC_tuner/)
-HERE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+# the MC_tuner folder: MC_TUNER_HOME (set by the packaged GUI for its frozen engine), else the folder of this script /
+# of the executable when frozen with PyInstaller
+HERE = os.path.abspath(os.environ.get("MC_TUNER_HOME") or os.path.dirname(os.path.abspath(
+    sys.executable if getattr(sys, "frozen", False) else __file__)))
 DEFAULT_CONFIG = os.path.normpath(os.path.join(HERE, "..", "mb_float.X", "mcf", "mcf_config.h"))
 BACKUP_DIR = os.path.join(HERE, "backups")
 LOG_FILE = os.path.join(HERE, "firmware_updates.log")
 
 _DEFINE = re.compile(r"^(?P<head>\s*#define\s+(?P<name>[A-Za-z_]\w*)(?P<gap>\s+))(?P<expr>.*?)(?P<tail>\s*(?:/\*.*\*/)?\s*)$")
 _NUM_F = re.compile(r"(?<![\w.])(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)[fF]\b")
+_NUM_U = re.compile(r"(?<![\w.])(\d+)[uU]\b")
 _IDENT = re.compile(r"\b[A-Za-z_]\w*\b")
 
 
@@ -67,7 +70,7 @@ class FirmwareSource:
         d = self.defs.get(name)
         if d is None or _depth > 8:
             return None
-        expr = _NUM_F.sub(r"\1", d["expr"])
+        expr = _NUM_U.sub(r"\1", _NUM_F.sub(r"\1", d["expr"]))
 
         def sub(m):
             ident = m.group(0)
@@ -97,7 +100,12 @@ class FirmwareSource:
                 out.append(Change(name, d["expr"], None, float(sum(abs(v) for v in vals)), new_expr, d["line"] + 1,
                                   cm.group(1).strip() if cm else ""))
                 continue
-            new_expr = fmt_c_float(float(new))
+            if re.fullmatch(r"\d+[uU]", d["expr"]):                       # unsigned integer macro (e.g. MCF_VEL_LOOP_DIV 20u)
+                if abs(float(new) - round(float(new))) > 1e-9 or float(new) < 0:
+                    raise ValueError(f"{name} is an unsigned integer, not {new}")
+                new_expr = f"{int(round(float(new)))}u"
+            else:
+                new_expr = fmt_c_float(float(new))
             cm = re.search(r"/\*(.*)\*/", m.group("tail") or "")
             out.append(Change(name, d["expr"], old, float(new), new_expr, d["line"] + 1, cm.group(1).strip() if cm else ""))
         return out

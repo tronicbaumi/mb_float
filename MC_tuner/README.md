@@ -2,7 +2,7 @@
 
 *(called "PI tuner" up to December 2026: the folder was `pi_tuner/`, the program `pi_tuner_gui.py` / `pi_tuner_gui.exe`; settings of an earlier installation, `pi_tuner_settings.json`, are taken over automatically)*
 
-A desktop tool (PyQt5 + pyX2Cscope) that measures the motor and tunes the **floating-point MCAF firmware**
+A desktop tool (Electron + Svelte GUI in `webgui/`, Python engine with pyX2Cscope) that measures the motor and tunes the **floating-point MCAF firmware**
 (`mb_float.X`, dsPIC33AK128MC106 on the **MCLV-48V-300W** board, ACT57BLF02 motor at 24 V) over the X2Cscope UART:
 
 * **motor parameters** - phase resistance, Ld / Lq, BEMF constant, inertia, friction and damping - of **any** motor the
@@ -18,7 +18,10 @@ Everything can be done with **one click** on the *Turnkey* tab, or step by step 
 The tuned values are written to the controller RAM; to keep them, the GUI generates a separate firmware project with them
 ([section 10](#10-keeping-the-results-separate-project)).
 
-![Turnkey tab after a run](docs/img/tab_0.png)
+![Turnkey tab after a run](docs/img/webgui_turnkey.png)
+
+*The screenshots of the tab sections below show the tabs of the earlier PyQt version of the GUI; the web GUI has the same tabs,
+fields and buttons (its own screenshots: `docs/img/webgui_*.png`). The PyQt program itself has been removed.*
 
 ---
 
@@ -35,9 +38,9 @@ The tuned values are written to the controller RAM; to keep them, the GUI genera
 9. [Sensorless estimator tab](#9-sensorless-estimator-tab)
    (+ [HFI tab (standstill)](#9b-hfi-tab-standstill), with the Hall sensors and encoder (QEI) tabs)
 10. [Keeping the results: separate project](#10-keeping-the-results-separate-project)
-    (+ [Boot loader window: firmware update](#10b-boot-loader-window-firmware-update),
+    (+ [Boot loader tab: firmware update](#10b-boot-loader-tab-firmware-update),
     [pyX2Cscope tab: watch and scope](#10c-pyx2cscope-tab-watch-and-scope),
-    [Board editor window: custom board files](#10d-board-editor-window-custom-board-files))
+    [Board editor (menu Options): custom board files](#10d-board-editor-menu-options-custom-board-files))
 11. [Safety](#11-safety)
 12. [Troubleshooting](#12-troubleshooting)
 12b. [Command line (CLI)](#12b-command-line-cli) - every GUI function as an action, scriptable
@@ -50,63 +53,43 @@ The tuned values are written to the controller RAM; to keep them, the GUI genera
 
 ## 1. Quick start
 
-1. Program the board with the boot loader and the harness firmware `mb_float.X/out/mb_float/mb_float.hex` (GUI menu
-   *Settings > Boot loader* -> *Program boot loader + application*, onboard PKoB4, MPLAB X IPE's `ipecmd`). Power the board with 24 V, shaft free, no load.
-2. Start **`MC_tuner/MC_tuner.exe`** (no Python needed) - or `python MC_tuner.py`.
-3. Port `COM3` (the PKoB4 virtual COM port) and the ELF (*Settings > Boot loader*) are preset; press **Connect**.
-   The status line turns green: `state STOPPED   Vdc 24.0 V`.
+1. Program the board once with the boot loader and the harness firmware: GUI menu **Options > First installation** ->
+   *Program boot loader + application* (onboard PKoB4, MPLAB X IPE's `ipecmd`; builds `bootloader.X` / `mb_float.X` first
+   when they are not built). Power the board with 24 V, shaft free, no load.
+2. Start the GUI: `cd MC_tuner/webgui`, `npm install` (once), `npm start`.
+3. With **Auto** ticked (default) the GUI finds the board (the saved port, else the PKoB4's port) and connects by itself;
+   otherwise choose the port and press **Connect**. The status line turns green: `state STOPPED   Vdc 24.0 V`.
 4. On the **Turnkey** tab press **Run turnkey tuning**: a **Motor data** popup asks for rated voltage, rated speed, rated peak
    current, pole pairs and (optional) Kv - confirm with OK (Cancel aborts), then wait about 3 minutes.
 5. Look at the before / after table. To keep the values after a reset: tab **Parameters / firmware export**,
    **Generate + build + program (boot loader)** - a separate project with the values is generated, built and loaded into the
    board. The values are never written into the self-commissioning project (`mb_float.X`).
 
-No hardware at hand? Start with `--sim` and everything works against a simulated motor.
+No hardware at hand? `npm start -- --sim` and everything works against a simulated motor.
 
 ## 2. Installation
 
-### Installer (recommended for users)
-
-`installer/output/MC_Tuner_Setup.exe` (built with `python installer/build_installer.py`, needs `MC_tuner.exe` from `build_exe.py` / `build_exe.ps1`
-and XC-DSC for the firmware) is a self-extracting setup (Windows IExpress). It installs for the current user - no administrator rights - into
-`%LOCALAPPDATA%\Programs\MC Tuner` (or a folder you choose; `MC_Tuner_Setup.exe /Q` installs silently): the GUI, this guide and the
-algorithm documentation, the harness firmware (`mb_float.X` source project **and** the built `out\mb_float\*.hex / *.elf / *.bin`)
-and the motor files, with Start menu and desktop shortcuts and an entry in *Apps & features* (uninstaller keeps your reports,
-settings and generated projects if you ask it to). The folder layout is the one of the repository, which the tool relies on.
-
-### Executable (from the repository)
-
-`MC_tuner/MC_tuner.exe` is a single Windows executable that contains Python and all libraries.
-
-* Keep it **inside the `MC_tuner` folder** of this repository: it finds the firmware ELF
-  (`../mb_float.X/out/mb_float/mb_float.elf`), `mcf_config.h`, its settings file and the
-  backup folder relative to its own location. Elsewhere it still runs, but you have to choose the ELF by hand
-  (*Settings > Boot loader*).
-* The first start takes a few seconds (the exe unpacks itself to a temporary folder).
-* There is no console window; error tracebacks go to `MC_tuner.log` next to the exe.
-* Command-line options work as for the script: `MC_tuner.exe --sim`, `--port COM5`, `--elf path\to\file.elf`.
-* Rebuild it after code changes: `python build_exe.py` (or `powershell -ExecutionPolicy Bypass -File build_exe.ps1`; needs
-  `pip install -r requirements.txt pyinstaller`). The exe also takes the command line of section 12b (`MC_tuner.exe --help`); its output goes to
-  the console it was started from or to a redirected stdout (`MC_tuner.exe ... > log.txt`).
-
-### From source (for development)
-
 ```
-pip install -r requirements.txt        # Python 3.10+, pyX2Cscope 0.7, PyQt5, pyqtgraph, numpy, scipy, pyserial, pymdfu
-python MC_tuner.py                 # board
-python MC_tuner.py --sim           # simulator
+pip install -r requirements.txt        # Python 3.10+, pyX2Cscope 0.7, numpy, scipy, pyserial, pymdfu (matplotlib for hw_check.py)
+cd webgui
+npm install                            # Node.js 20+, once
+npm start                              # board;  npm start -- --sim: simulator;  -- --port COM22: port
 ```
 
-### New GUI (Electron + Svelte)
+**Executable:** `cd webgui`, `npm run dist` writes `MC_tuner/app/MC_tuner.exe` (Electron with the engine frozen by PyInstaller -
+no Node.js or Python needed to run it; keep the `app` folder inside `MC_tuner`, it works on the firmware projects of the
+repository). Details: [webgui/README.md](webgui/README.md#executable).
 
-`webgui/` is the next GUI: Electron + Svelte in front of a headless Python engine (`mc_tuner_server.py` with its tab
-modules `srv_*.py`, the same tuner code). It has every tab of the PyQt GUI; the Boot loader and the Board editor, Settings
-windows in the PyQt GUI, are tabs there. Both GUIs share `mc_tuner_settings.json`. See [webgui/README.md](webgui/README.md). Its command line: `python mc_tuner_webcli.py [options] ACTION ...` (every function of the web GUI's tabs, same engine and settings; see [webgui/README.md](webgui/README.md), section *Command line*).
+The GUI (`webgui/`, Electron + Svelte) starts the Python engine `mc_tuner_server.py` (tab modules `srv_*.py`, the tuner
+code of `mc_tuner_core.py`) as a child process; `MC_TUNER_PYTHON` selects another interpreter. The command line
+`python mc_tuner_webcli.py [options] ACTION ...` runs every function of the tabs without a window (same engine and settings).
+Details, tests and the engine protocol: [webgui/README.md](webgui/README.md).
 
 ### Also needed
 
 * **Firmware**: the harness build of `mb_float.X` (contains the test harness `mcf.test.*` and the run-time
-  estimator parameters `mcf.estPar.*`). The GUI checks this at connect and refuses firmware that does not match the ELF.
+  estimator parameters `mcf.estPar.*`). The GUI checks this at connect and refuses firmware that does not match the ELF;
+  it builds the harness itself when it is needed and not built yet.
 * **XC-DSC v4.00 + dsPIC33AK-MC_DFP 1.6.272** for building the firmware projects (they are MPLAB VS Code projects,
   `<project>.X/.vscode/<name>.mplab.json`: VS Code with the MPLAB extensions builds them, the GUI builds them without VS Code with
   `mplab_project.py`; the DFP is searched in `~/.mchp_packs` of VS Code and in the MPLAB X `packs` folders), and **MPLAB X IPE**
@@ -115,13 +98,14 @@ windows in the PyQt GUI, are tabs there. Both GUIs share `mc_tuner_settings.json
 
 ## 3. Connecting to the board
 
-![Menu bar, connection and motor data strip (here above the Motor identification tab)](docs/img/tab_1.png)
+![Connection and motor data strip (here above the Motor identification tab)](docs/img/tab_1.png)
 
-The menu bar and the strip below it are the same on every tab.
+The strip at the top (connection, motor data / hardware, menu **Options**, **Documentation**) is the same on every tab.
 
 | Field | Meaning |
 |---|---|
-| **Port** | Virtual COM port of the PKoB4 on the MCLV-48V-300W (usually `COM3`; the list shows all ports found; **Refresh** rescans, e.g. after plugging in the board) |
+| **Port** | Virtual COM port of the PKoB4 on the MCLV-48V-300W (the list shows all ports found; **Refresh** rescans, e.g. after plugging in the board) |
+| **Auto** | COM autoconnect (default on): while not connected, the saved port and every port of a Microchip tool (PKoB4, USB VID 0x04D8) are asked for the running firmware every 5 s, and the GUI connects when one answers - also to a generated project (pyX2Cscope tab). Other serial devices are never probed. **Disconnect** pauses it until the board is unplugged or the box is ticked again; off in the simulation |
 | **Baud** | 115200 (as in the firmware) |
 | **Connect / Disconnect** | Connects, checks the firmware, reads all gains and estimator parameters into the GUI. Disconnect (and closing the window) applies the safe state first |
 | **Status line** | Firmware state, DC bus voltage and the active faults in plain text (overcurrent, overvoltage, undervoltage, hardware fault, calibration, stall, overspeed), refreshed every second; red on a fault |
@@ -147,7 +131,7 @@ motorBench custom board format (`*.yaml`, `../hardware/boards`). Supported:
 |---|---|
 | **Board** | Selects the board file. The line below shows the device, DC-link range, current and voltage full scale, current rating and dead time, followed by the check result. Errors are red, warnings orange. |
 | **Add... / Remove** | Adds a custom file exported from motorBench, or takes it off the list (the file stays on disk). It is checked against the schema of the installed motorBench. A custom file may change the **scaling and the limits only**: its device must be supported and its pins / ADC channels must be those of that device's DIM. Any other file is listed, but cannot be applied. |
-| **Apply to firmware** | Rewrites the self-commissioning project `mb_float.X` and the boot loader `bootloader.X` for the board (device files, linker script, current / voltage full scale, current polarity, dead time) and builds both (**Apply and build**). After a device change, program the boot loader + harness once with the programmer (*Settings > Boot loader*), then update over the UART as usual. |
+| **Apply to firmware** | Rewrites the self-commissioning project `mb_float.X` and the boot loader `bootloader.X` for the board (device files, linker script, current / voltage full scale, current polarity, dead time) and builds both (**Apply and build**). After a device change, program the boot loader + harness once with the programmer (menu *Options > First installation*), then update over the UART as usual. |
 
 The status line says whether `mb_float.X` and `bootloader.X` are built for the selected board. The board also sets:
 
@@ -158,11 +142,9 @@ The status line says whether `mb_float.X` and `bootloader.X` are built for the s
 The generated projects take the device and the board values from `mb_float.X`. The export tab refuses to generate a
 project while `mb_float.X` is built for another board. Details: `../hardware/README.md`.
 
-The GUI uses a compact 8 pt font and Qt high-DPI scaling, so it fits a Full HD screen at 125 - 175 % Windows scaling.
+The built-in motor simulator replaces the board when the GUI is started with `--sim` (`npm start -- --sim`).
 
-The built-in motor simulator replaces the board when the program is started with `--sim`.
-
-Settings (motor data, targets, port, ELF) are saved to `mc_tuner_settings.json` when you connect and when you close the window.
+Settings (motor data, targets, port, ELF, the values of every tab) are saved to `mc_tuner_settings.json` one second after a change.
 
 ## 4. The main window
 
@@ -170,8 +152,9 @@ Settings (motor data, targets, port, ELF) are saved to `mc_tuner_settings.json` 
 |---|---|
 | Top strip | Connection, motor data |
 | Tabs | **Turnkey (one click)**; **Identification and Tuning** with the sub-tabs *Motor identification*, *Current loop (Id / Iq)*, *Speed loop*; **Rotor position** with *Selection* (estimator / HFI / Hall sensors / encoder for the generated firmware), *Sensorless estimator*, *HFI (standstill)* (only usable when Ld and Lq differ by at least 10 %), *Hall sensors*, *Encoder (QEI)*; **Parameters / firmware export**; **pyX2Cscope** |
-| Menu | **File** (open firmware ELF, exit); **Settings** (**Boot loader**, **Board editor**, each in its own window); **Help** (documentation, about) |
-| Window title | *MC tuner* (the tool was called "PI tuner" before) |
+| Tabs (continued) | **Boot loader** (firmware update over the UART) |
+| Menu **Options** | **First installation** (boot loader + firmware with the programmer, MPLAB X IPE), **Board editor** (each a window); **Advanced: Identification and Tuning tab** (checkbox, off by default: the tab is greyed out and the tuning is done on the *Turnkey* tab; tick it for the motor identification, current and speed loop step by step) |
+| **Documentation** | opens this guide |
 | Log (bottom) | Every step, measured value and decision with a time stamp - read it when something is unclear |
 
 Common rules on all tabs:
@@ -233,6 +216,9 @@ Speeds and repeats of the measurement are taken from the *Motor identification* 
 the speed tuning from the *Speed loop* tab.
 
 ## 6. Motor identification tab
+
+*Sections 6 - 8 are the sub-tabs of **Identification and Tuning**. The tab is off by default; enable it with the menu
+**Options > Advanced: Identification and Tuning tab** (the Turnkey tab runs the same steps in one go without it).*
 
 ![Motor identification tab](docs/img/tab_1.png)
 
@@ -356,7 +342,7 @@ What the test does (details and equations: [docs/ALGORITHMS.md, section 4.6](doc
 
 | Control | Meaning |
 |---|---|
-| **Signal** | *Square wave at half the PWM frequency* (+Vh, -Vh in successive 50 us cycles = 10 kHz; the current is sampled mid-period, so only ~10 % of it is seen: use the largest amplitude, 4.8 V, and a low PLL bandwidth) or *sine wave* of adjustable frequency (default 3 kHz, 100 Hz ... 8 kHz) |
+| **Signal** | *Square wave at half the PWM frequency* (+Vh, -Vh in successive 50 us cycles = 10 kHz; the current is sampled mid-period, so only ~10 % of it is seen: use the largest amplitude, 4.8 V, and a low PLL bandwidth) or *sine wave* of adjustable frequency (default 3 kHz, 100 Hz ... 8 kHz). A generated project at another PWM frequency than the 20 kHz of the harness uses the sine (the square wave works at that timing only; section 10, *PWM frequency*) |
 | **Amplitude Vh** | injected voltage in the estimated d axis (both signals). About 5 % of the rated current as HF ripple is a good start (**Suggest settings**) |
 | **PLL bandwidth / damping** | square wave: noise limited, 20 Hz works on the board (firmware limit 160 Hz); sine: 40 Hz, the firmware limits it to 3 % of the carrier frequency (the demodulation filters are inside the loop) |
 | **Cross-saturation** | the saliency axis moves with the q current; angle offset subtracted per ampere of iq (0 = none; find it by comparing the torque / speed with and without) |
@@ -457,8 +443,8 @@ hand over to the sensorless estimator above a few percent of the rated speed.
 ## 10. Keeping the results: separate project
 
 All values are written to RAM. To make them permanent, use the tab **Parameters / firmware export**. It holds the motorBench
-motor files (**Load motor...**) and the generated project; the ELF of the firmware on the chip is selected under
-*Settings > Boot loader*. The configuration of the self-commissioning project is read (template of the generated project)
+motor files (**Load motor...**) and the generated project; the ELF of the firmware on the chip is that of the connection
+(Boot loader tab). The configuration of the self-commissioning project is read (template of the generated project)
 but not shown. The tuned values are never written into the self-commissioning project (`mb_float.X`); only the *Hardware*
 tab rewrites it, for another board (section 4).
 
@@ -468,7 +454,7 @@ table), builds it, runs the boot
 loader compatibility check, and loads it into the board over the serial port of the connection (MDFU, about 4 s). The firmware that
 runs is identified by the code CRC in its image header and asked to enter the boot loader; a board that waits in the boot loader
 already is programmed directly. At the end the GUI reads the code CRC of the new firmware back over X2Cscope (*programmed and running*).
-The motor must be stopped. The generated firmware has no test harness: to tune again, load `mb_float.X` with *Settings > Boot loader*.
+The motor must be stopped. The generated firmware has no test harness: to tune again, load `mb_float.X` on the Boot loader tab (*Harness build* -> *Update firmware*).
 Below: *Open folder*, *Refresh values*, *Reset edited values*.
 
 Every generated project also gets, without asking:
@@ -498,6 +484,16 @@ Typing the original value back, or **Reset edited values**, returns to the ident
 generated project (`parameters.json`, `motor_m1.xml`); they stay until reset (also when a new measurement changes the others),
 but are not kept after the GUI is closed. The overcurrent trip is set with its own field above the table.
 
+**Overcurrent protection of the generated firmware**: the *overcurrent trip* is the software phase-peak fault
+`MCF_FAULT_I_PEAK`, checked in every control cycle. In hardware, comparator CMP3 watches the **DC-link current** (OA3OUT,
+amplified IBUS) and latches the PWM fault input. It runs with its digital filter (clock 1:8) and 45 mV hysteresis, and its
+window stays near the full scale of the IBUS sensing (+-22.0 A on the MCLV-48V-300W): short-circuit / saturation
+detection. The DC-link current carries transients of the bootstrap charging and of the switching that reach about
+16 ... 21 A equivalent at real currents below 3 A (measured on the board: narrower windows trip at the start of plain FOC
+and during the HFI pulses, 400 ns leading-edge blanking of the PWM fault inputs did not help). Before this, an overcurrent
+trip below 22 A narrowed the unfiltered window and every HFI start ended in a hardware fault (0x0008) during the polarity
+pulses.
+
 **Run-time limits** (rows *Run: ...*): the measurement limits the motor to its test envelope (back-EMF at most 75 % of the voltage
 limit, 1 kHz electrical, the abort current); the generated project instead runs the motor in its application, so
 
@@ -507,6 +503,27 @@ limit, 1 kHz electrical, the abort current); the generated project instead runs 
 | `MCF_FAULT_OVERSPEED_RPM` | 1.3 x the rated speed |
 | `MCF_IQ_MAX` | the **rated current** (at most 90 % of the overcurrent trip) |
 | `MCF_FAULT_I_MAG` | 1.2 x that current (at least +0.5 A), at most the overcurrent trip - instead of the fixed 11 A of `mcf_config.h` |
+
+**PWM frequency** (row *PWM frequency*, web GUI and command line `export-set:MCF_PWM_FREQ_HZ=<kHz>`): 2 ... 60 kHz for the
+generated project, default 20 kHz (the rate of the harness, at which everything is measured and tuned). The frequency is
+rounded to whole counts of the 200 MHz PWM clock (60 kHz -> 59.988 kHz). The control (one current sample + one control step =
+one ADC interrupt) runs once per PWM period up to 30 kHz and once per 2 PWM periods above (ADC trigger postscaler): the
+control step takes up to ~21 us on the dsPIC33AK (speed-loop cycles), so a 60 kHz period (16.7 us) is too short for it -
+the peak `cpu_load_max` is 63 % at 30 kHz control. The export adapts the table values to the control rate:
+
+| what | how |
+|---|---|
+| timing | `MCF_TS` (control period), `MCF_PWM_PERIOD_COUNTS`, `MCF_DUTY_MIN/MAX` and `hal_params.h` (the minimum pulses keep their duration: the duty window, and with it the top speed, shrinks at high frequencies - 80 % of the 20 kHz voltage at 60 kHz), speed loop every round(f / 1 kHz) control cycles, estimator low-speed di/dt over about the same time (`MCF_LS_DECIM`) |
+| values in control cycles | QEI speed window, HFI pulse and settle lengths keep their duration (the pulse voltage keeps the volt-seconds when the length is rounded), I-f current ramp per ISR keeps its rate, dead-time compensation scales with the PWM frequency |
+| current PI | the 1.5-cycle loop delay grows at a low control rate: the crossover Kp/L is limited to a 30 deg delay lag (or that of the tuned loop) - 1 kHz becomes 556 Hz at 10 kHz, 111 Hz at 2 kHz; Kp and Ki are scaled together (the zero stays at R/L). Higher frequencies keep the tuned gains |
+| speed PI | limited to 1/5 of the limited current loop when the inertia is measured |
+| HFI | the square-wave injection works at the 20 kHz timing only: at any other control timing the sine injection is used (same HF current); the sine carrier is at most 1/5 of the control rate. Above 40 kHz PWM the control step is longer than the PWM period and the injection becomes unreliable (warning) |
+| warnings | fewer than 10 control cycles per electrical revolution at the maximum speed, HFI below 8 kHz control rate, PWM outside the range of the board file |
+
+The warnings before generating list every adaptation; the generated `README.md` repeats them, `mcf_config_m1.h` holds the
+adapted values, `parameters.json` the table values (so a parameter set loaded into another project is adapted again).
+Verified on the MCLV-48V-300W (dsPIC33AK512MC510, ACT57 motor, `test_hw_pwm_export.py`): 2, 5, 10, 20, 30, 45 and 60 kHz,
+closed loop at 1000 rpm, HFI start at 10, 20, 30 and 40 kHz. All motors of a project share the PWM frequency.
 
 Before generating, the GUI warns if the rated speed is above the no-load speed the rated voltage allows (back-EMF = voltage
 limit; the firmware has no field weakening, the motor simply stops accelerating there) and if there is no measured motor setup
@@ -538,7 +555,9 @@ the CPU load of one motor step (`mcf.motor[k].sys.isrTicks` / `isrPeriodTicks`).
 
 | Variable | Meaning |
 |---|---|
-| `cpu_load` (global, float) | CPU load of the motor-1 control algorithm in %: duration of the ADC interrupt (profiling timer read at its start and end) relative to the PWM period (time between two interrupts); value of the last interrupt |
+| `cpu_load` (global, float) | CPU load of the motor-1 control algorithm in %: duration of the ADC interrupt (profiling timer read at its start and end) relative to the control period (time between two interrupts); value of the last interrupt |
+| `cpu_load_max` (global, float) | peak of `cpu_load` since power-up; write 0 to restart it |
+| `pwm_frequency`, `control_frequency` (global, float) | PWM frequency and control (interrupt, X2Cscope sampling) rate of the build in Hz; the pyX2Cscope tab of the web GUI takes its scope time base from `control_frequency` |
 | `mcf.motor[k].meas.pElec` (float) | instantaneous electrical power in W: `1.5 (v_alpha i_alpha + v_beta i_beta)` from the alpha/beta currents and the applied (duty-derived) alpha/beta voltage of the previous cycle; negative when braking, 0 with the inverter off |
 | `mcf.motor[k].pwr.pElec` (float) | the same, low-pass filtered with `pwr.tau` (writable, default `MCF_POWER_TAU` = 0.1 s): readable in the watch |
 | `mcf.motor[k].pwr.pCu` (float) | copper loss in W: `1.5 Rs (id^2 + iq^2)` |
@@ -558,21 +577,26 @@ loaded with **Load...** (a generated project's `parameters.json`, its motor 1; o
 copy of motor 1. Measure the motors one after the other, generate a project for each, then combine their `parameters.json`. `parameters.json` of the
 generated project lists every motor's macros. Size: 38.4 kB flash / 6.4 kB RAM with one motor (as the single-motor layout before),
 about +0.8 kB RAM and +0.7 kB flash per further motor.
-The template of the production firmware is in `fw_template/`, the generator is `fw_export.py`, test: `python test_gui_export_sim.py`
-(exports and builds a 1-motor and a 3-motor project).
+The template of the production firmware is in `fw_template/`, the generator is `fw_export.py`, test: `python test_server_export_sim.py`
+(generates and builds a project over the engine protocol), `python test_qei_export.py` (also a two-motor project).
 
-## 10b. Boot loader window: firmware update
+## 10b. Boot loader tab: firmware update
 
-![Boot loader window](docs/img/tab_boot.png)
+![Boot loader tab (screenshot of the PyQt version, where it was a window)](docs/img/tab_boot.png)
 
 Both firmware projects (the harness `mb_float.X` and the projects generated on the export tab) run behind a boot loader
 (`../bootloader.X`, Microchip's MDFU boot loader, see its README): the firmware is replaced **over the same USB serial port that X2Cscope
 uses**, without a programmer.
 
-**One-time installation** (needs the PKoB4 programmer, MPLAB X IPE): *Settings > Boot loader* -> *Build boot loader* (or use the prebuilt hex of the
-installation), select the application image, *Program boot loader + application*. This erases the chip and programs the boot loader
-together with the application as one hex. *Do not* program an application hex with a programmer on its own (it would replace the
+**One-time installation** (needs the PKoB4 programmer, MPLAB X IPE): menu *Options > First installation* -> *Program boot loader +
+application* (default: the boot loader and the harness firmware `mb_float.X`, each built first when needed; or the image of the
+Boot loader tab). This erases the chip and programs the boot loader together with the application as one hex. *Do not* program an application hex with a programmer on its own (it would replace the
 boot loader's reset vector); `dev/flash.sh` and `hw_hfi_export.py` already do it the right way.
+
+**Self-commissioning firmware ELF** (top of the tab, read only): the ELF of the tuner harness, by default
+`mb_float.X/out/mb_float/mb_float.elf`. The GUI connects to the harness with it; a generated project on the chip is
+identified by its code CRC and connected with its own ELF (pyX2Cscope tab), which does not replace this one. *...* chooses
+another harness ELF (only an `mb_float.elf` is kept for the next start).
 
 **Update**:
 
@@ -583,21 +607,21 @@ boot loader's reset vector); `dev/flash.sh` and `hw_hfi_export.py` already do it
 2. *Update firmware* (boot loader baud rate 460800, fixed in the boot loader). The running firmware is asked over X2Cscope to restart into the
    boot loader (`mcf.sys.bootRequest = 0xB007`; ignored while a motor runs - the update then ends with *no answer from the boot loader*),
    the image is transferred with the MDFU protocol (about 4 s), the boot loader verifies the CRC and starts the new firmware.
-   The connection of the GUI is closed for the update: press **Connect** afterwards (the ELF must be that of the new firmware).
+   The connection of the GUI is closed for the update: *Auto* connects again afterwards (or press **Connect**).
    When the GUI is not connected, the running firmware is first identified by the code CRC of its image (read from flash at 0x806018
-   over X2Cscope) among the ELF selected in this window, the firmware loaded last, the harness build and `generated/*.X`; the request goes to
+   over X2Cscope) among the ELF of the connection, the firmware loaded last, the harness build and `generated/*.X`; the request goes to
    *its* `mcf.sys.bootRequest` (the address differs between the projects). Unknown firmware is not written to. After the transfer
    the code CRC of the new firmware is read back.
 3. A board that has no valid application stays in the boot loader (LED1 on): untick *Request the boot loader ...* and press *Update firmware*.
 4. After loading a **generated project** (*Update firmware* here or *Generate + build + program* on the export tab), the GUI switches to the
-   *pyX2Cscope* tab and connects by itself (the firmware is identified and its ELF loaded). After loading the harness, press *Connect* as usual.
+   *pyX2Cscope* tab and connects by itself (the firmware is identified and its ELF loaded). After loading the harness, *Auto* connects again (or press *Connect*).
 
 Command line: `python boot_update.py update <app.hex|.bin> --port COM3 [--elf <app.elf>]`, `python boot_update.py program <app.hex>`
 (boot loader + application with the programmer), `python boot_update.py image <app.hex> <out.bin>`; or with Microchip's tool
 `pymdfu update --tool serial --image <app>.bin --port COM3 --baudrate 460800`.
-Test on the board: `python test_gui_hw_boot.py` (the harness updates itself), `python test_gui_hw_export_boot.py COM3` (export tab one
-click, then the harness back); no hardware: `python test_boot_image.py` (image builder), `python test_boot_compat.py [--export]`
-(boot loader compatibility of `mb_float.X`, `generated/*.X` and fresh exports, `boot_compat.py`).
+Test on the board: `python test_hw_boot_negative.py` (a corrupted image is refused, recovery), `python test_hw_pwm_export.py COM3`
+(generated projects loaded and checked); no hardware: `python test_boot_image.py` (image builder), `python test_boot_compat.py [--export]`
+(boot loader compatibility of `mb_float.X`, `generated/*.X` and fresh exports, `boot_compat.py`), `npm run selftest -- --only boot`.
 
 ## 10c. pyX2Cscope tab: watch and scope
 
@@ -623,7 +647,8 @@ A general X2Cscope front end for **any variable of the firmware**, next to the t
   scale + offset) and a format (auto: enums by name, dec, hex, bin). Type into *Set value* and press Enter to write. The value is in
   display units; enum names and `0x..` / `0b..` raw integers also work. It is range-checked against the C type and read back.
   *Trend* plots the value over time (tab *Watch trend*).
-* **Scope**: up to 8 channels. *Sample time factor*: 1 = a sample at every X2Cscope update call (control ISR, *Update period* 50 us),
+* **Scope**: up to 8 channels. *Sample time factor*: 1 = a sample at every X2Cscope update call (control ISR, *Update period*: 50 us
+  for the harness; a generated project reports its control period through `control_frequency`, the tab takes it at connect),
   N = every N-th call. The resulting sample time and record length are shown below it. The target reports the factor it actually uses
   after arming; the time axis, cursors and CSV use that value. Trigger on a channel
   (edge, level in raw units, pre-trigger in % of the record). *Normal* waits for the trigger event. *Auto* takes one free-running
@@ -635,20 +660,19 @@ A general X2Cscope front end for **any variable of the firmware**, next to the t
 one user at a time: while a tuner operation runs (measurement, live mode, ...) the tab pauses, and the scope re-arms afterwards
 (the tuner's captures reconfigure the scope).
 
-Tests: `python test_gui_x2c_sim.py` (simulator), `python test_gui_hw_x2c.py COM3` (board, read only, with the firmware that is on
-the chip - harness or generated project: identification, watch, scope free running / Normal trigger with pre-trigger / Auto).
+Tests: `python test_server_x2c_sim.py` (engine), `npm run selftest -- --only x2c` (the tab, simulator).
 
-## 10d. Board editor window: custom board files
+## 10d. Board editor (menu Options): custom board files
 
 Creates and edits motorBench **custom board files** (`*.yaml`, schema of motorBench 2.55) for boards with **any dsPIC33A
 device**: all 60 parts of the dsPIC33AK-MC and dsPIC33AK-MP (MPS) device family packs.
 
-![Board editor window (reference board of the firmware, dsPIC33AK512MC510 DIM)](docs/img/tab_board.png)
+![Board editor (reference board of the firmware, dsPIC33AK512MC510 DIM)](docs/img/tab_board.png)
 
 | Control | Meaning |
 |---|---|
 | **New** | A new board for the selected device: the required entries, PWM defaults and generators; the scaling of the power stage and the pins are still to be entered. |
-| **Load... / Save / Save as...** | Loads and saves YAML board files. The tab starts with a copy of the reference board of the firmware; the two reference files in `../hardware/boards` are always opened as copies and are not overwritten. Entries the editor has no field for are kept. Comments at the top of the file are kept, comments between the entries are **not**. |
+| **Load... / Save / Save as...** | Loads and saves YAML board files. The editor starts with a copy of the reference board of the firmware; the two reference files in `../hardware/boards` are always opened as copies and are not overwritten. Entries the editor has no field for are kept. Comments at the top of the file are kept, comments between the entries are **not**. |
 | **Use in Hardware tab** | Adds the saved file to the board list of the *Hardware* tab. |
 | **Device** | The target device. Package, number of I/O pins, ADCs, PWM generators, UARTs, QEIs, comparators and op-amps are shown below. |
 | Sub tabs | **Board** (identification, clock source, debugger channel), **Power stage** (DC link, phase / DC-link current sensing, gain correction, PWM frequency, dead time, duty cycle), **ADC** (current, voltage, potentiometer, temperature, reference channels, sampling time), **PWM / protection** (generator per phase, gate polarity, fault, comparator, op-amps), **Interfaces** (UART, QEI, smart gate driver), **GPIO / custom ADC** |
@@ -714,202 +738,124 @@ the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of
 | Speed values / inertia look wrong by a fixed factor | pole pairs in the motor data: they cannot be measured. With Kv entered the log says which pole-pair number the measured back-EMF constant corresponds to |
 | Estimator buttons greyed out / "measure only" | the firmware has no run-time estimator parameters - build and flash the current firmware |
 | Values gone after a reset | they were only in RAM - see [section 10](#10-keeping-the-results-separate-project) |
-| The exe shows nothing / closes | look into `MC_tuner.log` next to the exe |
+| *auto: COMx is used by another program* | a second MC tuner (also `MC_tuner.exe`), the command line, a terminal or MPLAB Data Visualizer holds the port: close it, *Auto* connects then by itself |
+| `MC_tuner.exe`: *the MC_tuner folder of the repository was not found* | the program folder `app` must stay inside `MC_tuner` (it works on the firmware projects of the repository), or set `MC_TUNER_HOME` to the `MC_tuner` folder |
+| The GUI window stays empty / *the Python engine stopped* | the engine could not start: run `python mc_tuner_server.py` in `MC_tuner/` to see the error (missing package: `pip install -r requirements.txt`), or set `MC_TUNER_PYTHON` |
 | Speed ripple at the electrical frequency | known board effect (current offset / gain mismatch), not a speed-loop problem - see the reference below |
 
 ## 12b. Command line (CLI)
 
-Every function of the GUI also runs from the command line: give **actions** after the options and the GUI runs them without a
-window, one after the other, in one session (the results of one action are there for the next). Without an action the window
-opens as before.
+Every function of the GUI's tabs also runs from the command line: `mc_tuner_webcli.py` starts the same engine as the GUI and
+sends it what the tabs send, with the same field defaults and settings keys. The **actions** run one after the other in one
+session (the results of one action are there for the next).
 
 ```
-python MC_tuner.py [options] ACTION [ACTION:ARG ...]           (MC_tuner.exe takes the same arguments)
-python MC_tuner.py --help                                      options and actions
-python MC_tuner.py actions                                     the actions
-python MC_tuner.py fields[:FILTER]                             every field that --set can change, with its value
+python mc_tuner_webcli.py [options] ACTION[:ARG] [ACTION[:ARG] ...]     (or in webgui/: npm run cli -- ...)
+python mc_tuner_webcli.py --help                                       options
+python mc_tuner_webcli.py actions                                      the actions (about 100: connect, measure, tune-current, turnkey,
+                                                                        export, flash, boot-update, boot-program, hw-*, board-*, read, scope ...)
+python mc_tuner_webcli.py fields[:FILTER]                              every field that --set can change, with its value
 ```
 
-The actions are the buttons of the GUI (same code, same safety limits, same checks): a turnkey run, a measurement, an export or a
-firmware update from the command line does exactly what the button does. The log of the GUI goes to stdout (`--quiet`: only the
-action results), each action ends with `OK` / `FAIL`, and the exit code is 0 when every action succeeded, 1 when one failed (the run
-stops there unless `--keep-going`; a failed action that moved the motor is followed by STOP) and 2 for a usage error.
+The engine's log goes to stdout (`--quiet`: only the action results `== action: ok / FAILED - ...`). The exit code is 0 when every
+action succeeded, 1 when one failed (the run stops there unless `--keep-going`) and 2 for a usage error.
 
-**Safety:** actions that turn the motor / hold current, program firmware or write firmware variables are **refused without `--yes`** (the GUI's own
-confirmations are answered with `--yes` as well; nothing is ever confirmed without it). In the simulation (`--sim`) no `--yes` is
-needed. Ctrl+C stops the motor (STOP) and ends the run.
+**Safety:** actions that turn the motor / hold current, program firmware, overwrite files or write firmware variables are **refused
+without `--yes`** (nothing is confirmed without it). Ctrl+C stops the motor (STOP) and ends the run.
 
-**Saved settings:** the session starts from the GUI's `mc_tuner_settings.json` (port, ELF, motor data, export settings, Hall / encoder
+**Saved settings:** the session starts from `mc_tuner_settings.json` (port, ELF, motor data, export settings, Hall / encoder
 calibration ...) but works on a copy: the file is not changed unless `--save` is given. `--settings FILE` starts from another file.
 
-**Options** (they set the GUI fields before the first action):
-
-| Option | GUI field |
-|---|---|
-| `--sim`, `--port COMx`, `--elf FILE` | connection bar |
-| `--pole-pairs N`, `--rated-voltage V`, `--rated-current A`, `--rated-speed RPM`, `--kv RPM/V` | motor data (nameplate) |
-| `--motor-xml FILE` | *Load motor...* (motorBench motor file) |
-| `--board FILE\|NAME` | Hardware tab: board (built-in by a part of its name, e.g. `ak512`, or a custom YAML file) |
-| `--rotor estimator\|hfi\|hall\|qei` | rotor position solution of the generated firmware (Rotor position -> Selection) |
-| `--fieldweak on\|off` | field weakening in the generated firmware (Rotor position -> Selection) |
-| `--modulation svm\|flattop\|flatbottom\|thi\|flat60\|schoerner` | modulation scheme of the generated firmware (Rotor position -> Selection) |
-| `--out DIR`, `--name NAME`, `--opt 1\|2\|3\|s`, `--oc A`, `--motors N` | export tab |
-| `--image FILE`, `--no-request` | boot loader window: application image, request box off |
-| `--set FIELD=VALUE` (repeatable) | **any** field by its name, e.g. `--set m_repeats=3 --set bw_spin=1500 --set hl_maxrpm=2000`; `fields` lists them (name, type, value, tooltip) |
-| `--yes`, `--keep-going`, `--save`, `--settings FILE`, `--timeout S`, `--quiet` | session |
-
-**Actions:**
-
-| Action | What it does | Needs |
-|---|---|---|
-| `connect` | connect to the board (or the simulator with --sim); identifies the firmware by its code CRC | - |
-| `disconnect` | close the connection | - |
-| `status` | state, DC-link voltage and faults of the connected firmware | - |
-| `stop` | STOP: safe state (zero current, motor off) | - |
-| `clear-fault` | acknowledge a fault of the firmware | a connection (made automatically) |
-| `wait:SECONDS` | pause | - |
-| `motor-xml:FILE` | load a motorBench motor file (nameplate and measured values) | - |
-| `measure:[STEPS]` | motor parameter measurement (steps rl, bemf, friction, inertia, cogging; default the 'all' button: rl,bemf,friction,inertia) | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `apply-measurement` | copy the measured R, L, flux into the plant model and estimator fields | - |
-| `cog-compare` | cogging comparison: table off / on at the cogging speed | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `cog:on\|off` | cogging compensation on / off in the firmware | a connection (made automatically) |
-| `turnkey:[STAGES]` | turnkey tuning (stages measure, model, current, speed, estimator; default the ticked ones); connects and loads the harness with the boot loader first when needed | `--yes` (motor turns / holds current) |
-| `design-current` | design the current PI from R, Ld, Lq and the target bandwidth (fields only) | - |
-| `tune-current:[both\|d\|q]` | auto-tune the current PI (both axes, or d / q) | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `capture-current` | step response of the selected current axis | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `read-gains` | read the current PI gains from the firmware | a connection (made automatically) |
-| `write-gains` | write the current PI gains of the fields to the firmware | a connection (made automatically) |
-| `revert-gains` | back to the current PI gains read at connect | a connection (made automatically) |
-| `design-speed` | design the speed PI (fields only) | - |
-| `tune-speed` | auto-tune the speed PI | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `capture-speed` | speed step response | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `read-speed-gains` | read the speed PI gains | a connection (made automatically) |
-| `write-speed-gains` | write the speed PI gains of the fields | a connection (made automatically) |
-| `revert-speed-gains` | back to the speed PI gains read at connect | a connection (made automatically) |
-| `use-rl` | estimator Rs / L0 from the current-loop plant model (fields only) | - |
-| `flux-cal` | flux calibration at three speeds | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `tune-pll` | PLL filter scan with speed steps | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `capture-est` | estimator capture | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `read-est` | read the estimator parameters | a connection (made automatically) |
-| `write-est` | write the estimator parameters of the fields | a connection (made automatically) |
-| `revert-est` | back to the estimator parameters read at connect | a connection (made automatically) |
-| `rotor:estimator\|hfi\|hall\|qei` | rotor position solution of the generated firmware | - |
-| `hfi-suggest` | suggest the HFI settings from the motor data | - |
-| `hfi-pulses` | HFI: initial position detection only | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `hfi-test` | HFI: pulses, then closed loop from standstill | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `hfi-spinup` | HFI spin-up to the selected percentage of the nominal speed | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `hall-cal` | Hall sensors: calibrate the sector table | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `hall-test` | Hall sensors: calibration, then FOC on the Hall angle | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `qei-cal` | encoder: calibrate zero and counting direction | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `qei-test` | encoder: calibration, then FOC on the encoder angle | `--yes` (motor turns / holds current), a connection (made automatically) |
-| `hw-list` | board files (built-in and custom) and their check | - |
-| `hw-apply:[build]` | rewrite mb_float.X / bootloader.X for the selected board (--board), optionally build | - |
-| `export-table` | the values the generated project gets (export tab table) | - |
-| `export` | generate the production project (--out, --name, --opt, --oc, --rotor ...) | - |
-| `build` | build the generated project and check the boot loader compatibility | - |
-| `flash` | generate + build + program the generated project with the boot loader | `--yes` (programs firmware) |
-| `boot-build` | build the boot loader bootloader.X | - |
-| `boot-update:[IMAGE]` | firmware update over the UART with the boot loader (image: argument, --image or the boot loader window's) | `--yes` (programs firmware) |
-| `boot-program:[IMAGE]` | first installation: boot loader + application with the PKoB4 programmer | `--yes` (programs firmware) |
-| `read:VAR[,VAR...]` | read firmware variables (connection of the session, else an own X2Cscope connection with the ELF found by the code CRC) | - |
-| `write:VAR=VALUE[,VAR=VALUE...]` | write firmware variables | `--yes` (a write can start or change the motor) |
-| `results:[FILE]` | measurement, gains, estimator parameters and export values as JSON (stdout or FILE) | - |
-| `screenshot:FILE[@TAB]` | picture of the GUI (optionally of a tab or of the *Boot loader* / *Board editor* window: FILE@TAB, TAB = part of its title) | - |
-| `settings` | the settings the session uses (JSON) | - |
-| `fields:[FILTER]` | every settable field (--set NAME=VALUE) with type, value and tooltip | - |
-| `actions` | this list | - |
+**Options:** connection (`--sim`, `--port` - `--port auto` finds the board as *Auto* in the GUI: the saved port, then every
+Microchip tool port -, `--baud`, `--elf`), motor data (`--pole-pairs`, `--rated-voltage`, `--rated-current`,
+`--rated-speed`, `--kv`, `--motor-xml`), hardware (`--board`), generated firmware (`--rotor`, `--fieldweak`, `--modulation`, `--out`,
+`--name`, `--opt`, `--oc`, `--motors`), boot loader (`--image`, `--no-request`, `--boot-baud`), pyX2Cscope scope (`--trigger`, `--level`,
+`--edge`, `--pre`, `--factor`, `--normal`, `--csv`), `--set FIELD=VALUE` (any field, e.g. `--set cl.bw=500`), session (`--yes`,
+`--keep-going`, `--save`, `--settings`, `--timeout`, `--quiet`, `--captures DIR`: every capture as JSON).
 
 **Examples**
 
 ```
 # turnkey tuning (connects, loads the harness if needed), then the production project: generated, built, loaded with the boot loader
-python MC_tuner.py --port COM22 --yes turnkey flash --out ..\generated --name my_motor
+python mc_tuner_webcli.py --port COM22 --yes turnkey flash --out ..\generated --name my_motor
 
-# only the motor parameters (R/L and BEMF), the table to stdout and everything as JSON
-python MC_tuner.py --port COM22 --yes measure:rl,bemf results:meas.json
+# which port the board is on (Microchip tools marked, busy ports named), then connect there
+python mc_tuner_webcli.py ports
+python mc_tuner_webcli.py --port auto status connect
+
+# only the motor parameters (R/L and BEMF), everything as JSON
+python mc_tuner_webcli.py --port COM22 --yes measure:rl,bemf results:meas.json
 
 # Hall sensors: calibrate, select them for the firmware and export (Hall angle, closed loop from standstill)
-python MC_tuner.py --port COM22 --yes hall-cal rotor:hall export build --name drone_hall
+python mc_tuner_webcli.py --port COM22 --yes hall-cal rotor:hall export build --name drone_hall
+
+# a generated project at 40 kHz PWM (export table row PWM frequency, in kHz)
+python mc_tuner_webcli.py --sim export-set:MCF_PWM_FREQ_HZ=40 export build --name pwm40
 
 # firmware update of a built project over the UART; read variables of whatever firmware runs (ELF found by its code CRC)
-python MC_tuner.py --port COM22 --yes boot-update:..\generated\my_motor.X\out\my_motor\my_motor.bin
-python MC_tuner.py --port COM22 read:mcf.motor.sys.state,mcf.motor.meas.vdc
-
-# offline: simulated motor, measurement + current-loop tuning + export, a screenshot of the export tab
-python MC_tuner.py --sim measure tune-current export --out %TEMP% --name sim_test screenshot:export.png@export
+python mc_tuner_webcli.py --port COM22 --yes boot-update:..\generated\my_motor.X\out\my_motor\my_motor.bin
+python mc_tuner_webcli.py --port COM22 read:mcf.motor.sys.state,mcf.motor.meas.vdc
 ```
 
 Notes: names of one-element arrays can be given without `[0]` (`mcf.motor.meas.vdc`), as the pyX2Cscope tab shows them. `read` /
-`write` use the session's connection (the tuner harness); without one they open their own X2Cscope connection with the ELF of the
-running firmware, found by its code CRC (harness, the export project, `generated/*.X`; else give `--elf`). The windowed
-`MC_tuner.exe` writes to the console it was started from.
+`write` use the session's connection; without one they connect first (a firmware without the tuner harness: pyX2Cscope only).
+Pictures of the GUI: `npm start -- --sim --screenshot out.png [--demo <tab>]` in `webgui/`.
 
 ## 13. Files, tests and command line
 
 | File | Content |
 |---|---|
-| `MC_tuner.exe` | the GUI as a single executable (built with `build_exe.py` or `build_exe.ps1`) |
-| `build_exe.py`, `build_exe.ps1` | build `MC_tuner.exe` with PyInstaller |
-| `MC_tuner.py` | the GUI |
-| `mc_tuner_cli.py` | the command line of the GUI (section 12b): actions run on the GUI without a window |
-| `mc_tuner_core.py` | engine: backends (hardware / simulator), safety limits, identification, design, auto-tune, turnkey |
+| `webgui/` | the GUI (Electron + Svelte): `npm start`; see [webgui/README.md](webgui/README.md) |
+| `mc_tuner_server.py`, `srv_*.py` | the engine of the GUI (JSON lines over stdin / stdout) and its tab modules; `x2c_session.py`: the pyX2Cscope sessions |
+| `mc_tuner_webcli.py`, `webcli_*.py` | the command line (section 12b) |
+| `mc_tuner_core.py` | backends (hardware / simulator), safety limits, identification, design, auto-tune, turnkey |
 | `fw_source.py` | reading and updating `mcf_config.h` (used by the export) |
 | `hardware.py` | board files (motorBench custom board YAML, `../hardware/boards`): load, schema check, check against the DIM mapping of the firmware; rewrites `mb_float.X` / `bootloader.X` for a board (device files, linker script, board values) - the only place where the GUI writes into these projects. Command line: `python hardware.py list | check <file> | apply <file> | status` |
-| `board_model.py`, `board_tab.py` | the *Board editor* window: motorBench custom board files for all dsPIC33A devices (possible configurations, checks, load / save) |
-| `fw_export.py`, `fw_template/` | generated production project (export tab) |
-| `boot_image.py`, `boot_update.py`, `boot_compat.py`, `boot_tab.py` | boot loader support: update image (CRC-32Q) from the application hex, MDFU transfer / boot request (running firmware identified by its code CRC) / programmer, compatibility check of a project, the *Boot loader* window |
-| `x2c_tab.py` | the *pyX2Cscope* tab: variable browser, watch (read / write / trend), scope (trigger, cursors, export) for any firmware variable |
+| `board_model.py` | the model of the *Board editor*: motorBench custom board files for all dsPIC33A devices (possible configurations, checks, load / save) |
+| `fw_export.py`, `fw_template/` | generated production project (export tab), its PWM frequency (`pwm_adapt`) |
+| `boot_image.py`, `boot_update.py`, `boot_compat.py` | boot loader support: update image (CRC-32Q) from the application hex, MDFU transfer / boot request (running firmware identified by its code CRC) / programmer, compatibility check of a project |
 | `hall_tuner.py`, `qei_tuner.py` | the *Hall sensors* / *Encoder (QEI)* procedures: calibration (sector edges / zero and direction) and closed-loop FOC on the sensor angle |
 | `hfi_model.py` | Python mirror of the firmware's HFI (high-frequency injection) with a PMSM plant: algorithm check and the simulated target of the *HFI* tab |
+| `fieldweak.py`, `modulation.py` | field weakening values and the modulation schemes of the generated firmware |
 | `mchp_license.py` | the standard Microchip source code disclaimer: `python mchp_license.py` lists MCU sources (`mb_float.X`, `bootloader.X`, `generated/`, `hardware/devices`, `fw_template`, `baseline_fixedpoint`) without a Microchip license header, `--fix [dir]` inserts it; the export and `hardware/tools/make_adc512.py` add it to the files they write |
 | `prune_project.py` | reduces a firmware project to the compiled sources and the headers they include |
 | `mplab_project.py` | the MPLAB VS Code projects (`.vscode/<name>.mplab.json`): device, file set, outputs, and the headless production build with XC-DSC (`python mplab_project.py <project.X> ...`, `--debug`, `--clean`, `--print` shows the command lines) |
 | `docs/ALGORITHMS.md`, `docs/make_algorithm_figures.py` | algorithm documentation and the script that draws its figures from simulator and board data |
-| `installer/` | `build_installer.py` (setup exe with IExpress), `install.ps1`, `uninstall.ps1` |
 | `motor_xml.py` | reading and writing motorBench motor files (`<pmsm>` format 2.15) |
 | `mc_tuner_settings.json` | saved GUI settings |
 | `hw_check.py` | command-line checks on the board (`guard`, `capture d`, `autotune dq 400`, `ident rl,bemf,inertia,friction port=COM3 i=8 n=6000 pp=7`, `sweep 1500,3000,4500,5500` = closed-loop run held at each speed: speed estimate, angle error, current tracking, voltage margin) |
 | `hw_spin_check.py` | spin check on the board with the gains currently in the firmware (through the tuner's safety layer) |
-| `hw_hfi_check.py`, `hw_gui_export_hfi.py` | HFI on the board: `pulses` (initial position against a known aligned angle), `torque square\|sine` ...; the GUI export with HFI -> generated project -> build -> flash -> start from standstill (`pct=20 mode=1 name=hfi_gui rpm=1200,-1200,300`) |
-| `make_doc_screenshots.py` | regenerates the screenshots in `docs/img/` from a simulator run |
-| `shot_tabs.py` | quick screenshot of every main tab (not the Settings windows) at a given window size (`python shot_tabs.py 1480 900 out\tab`, simulator, offscreen) |
-| `test_*.py`, `check_visibility.py` | tests (simulator, headless) |
+| `hw_hfi_check.py`, `hw_hfi_export.py` | HFI on the board: `pulses` (initial position against a known aligned angle), `torque square\|sine` ...; an HFI export -> generated project -> build -> flash -> start from standstill |
+| `test_*.py` | tests (simulator, headless; `test_hw_*` on the board) |
 
 ```
 python test_core_sim.py                          # current-loop algorithm against the simulator
+python test_server_sim.py ... test_server_*_sim.py   # the engine of the GUI over its protocol (see webgui/README.md, Tests)
+python test_webcli_sim.py                        # the command line: every group of actions against the simulator
 python test_hardware.py [--build]               # board files, checks, device switch AK128 <-> AK512 of copies of mb_float.X / bootloader.X (with headless builds)
-python test_gui_hardware.py                      # Hardware tab: board list, custom files, apply to copies, export guard
 python test_board_model.py                       # board editor model: all dsPIC33A devices, conflicts, load / save
-python test_gui_board.py                         # Board editor window (offscreen)
 python test_hall_export.py                       # Hall commutation in the generated firmware: table checks, export, build, X2Cscope variables
-python test_gui_hall_export_sim.py               # rotor position 'Hall sensors' -> export rows, refusal without calibration, settings
-python test_cli_sim.py                           # command line: a whole session in the simulator, refusals, exit codes
 python test_qei_export.py                        # encoder commutation in the generated firmware: checks, export, build, X2Cscope variables
 python test_fieldweak.py                         # field weakening: parameters, the firmware algorithm on a PMSM model, export, builds
 python test_modulation.py                        # modulation schemes: zero sequence (line voltages, duty window, clamping), export, build
-python test_gui_qei_export_sim.py                # rotor position 'Encoder (QEI)' -> export rows, refusal without calibration, settings
 python test_hfi_model.py                         # HFI algorithm (Python mirror of the firmware) - no hardware
-python test_hfi_sim.py / test_gui_hfi_sim.py     # HFI: pulses, closed loop from standstill, torque step; tab enable rule (Ld / Lq >= 10 %)
-python test_gui_hw_hfi.py [pct=20] [n=3000]      # HFI tab on the board (salient motor, harness firmware; motor runs!)
+python test_hfi_sim.py                           # HFI: pulses, closed loop from standstill, torque step
 python test_power_export.py                      # power measurement mcf.motor[k].pwr in the generated firmware: build, boot loader check, ELF variables, README
-python test_speed_sim.py / test_gui_speed_sim.py # speed loop
-python test_est_sim.py / test_gui_est_sim.py     # estimator tab
-python test_cog_sim.py / test_gui_cog_sim.py     # cogging identification, A/B comparison, live switch
-python test_ident_sim.py / test_gui_ident_sim.py # motor identification
+python test_cmp3_export.py                       # hardware overcurrent comparator CMP3 of the export: filter, hysteresis, window floor (both DIMs)
+python test_pwm_export.py [--nobuild]            # PWM frequency of the generated project: adaptation, control divider, files, builds at 2 / 20 / 45 / 60 kHz, export table row
+python test_hw_pwm_export.py COM3 [--khz 20,60,10,2] [--run 1000] [--set MACRO=VALUE ...]   # the same on the board: PWM / control rate, cpu_load, state; --run: closed loop (motor runs!)
+python test_speed_sim.py                         # speed loop
+python test_est_sim.py                           # estimator
+python test_cog_sim.py                           # cogging identification, A/B comparison, live switch
+python test_ident_sim.py                         # motor identification
 python test_wide_sim.py                          # motor identification of six very different simulated motors (drone ... servo)
-python test_gui_turnkey_sim.py                   # turnkey: full run, then a run stopped mid-way (values must be restored)
-python test_gui_turnkey_autoconnect.py [COM3]    # Run turnkey without connection: connects (sim); board: harness found / loading offered (answered no)
-python test_gui_sim.py                           # current-loop GUI smoke test
 python test_fw_source.py                         # mcf_config.h updater
 python mchp_license.py                           # every MCU source has a Microchip license header (exit code 1 when one is missing)
 python test_boot_image.py                        # boot loader image: CRC-32Q, header, hex round trip, comparison with the post build step
-python test_motor_xml.py                         # motorBench motor files: every file in ../motors, round trip, GUI load / save
-python test_gui_x2c_sim.py                       # pyX2Cscope tab: watch, write, trend, scope single / run / trigger, set-up restore
-python test_gui_hw_x2c.py COM3                   # pyX2Cscope tab on the board (read only, no motor run)
-python check_visibility.py 1480 900              # every control visible and not truncated on every tab and window
-python test_gui_hw.py / test_gui_hw_speed.py   # the same on the board (motor runs!)
-python test_gui_hw_ident.py COM3 all i=8 n=6000 pp=7 v=24   # complete motor identification on the board from the GUI
-python test_gui_hw_turnkey.py COM3 i=8 n=6000 pp=7 v=24     # turnkey run on the board, then closed-loop checks on every tab
+python test_boot_compat.py [--export]            # boot loader compatibility of mb_float.X, generated/*.X and fresh exports
+python test_hw_boot_negative.py                  # boot loader on the board: a corrupted image is refused, recovery
+python test_motor_xml.py                         # motorBench motor files: every file in ../motors, the engine load
+cd webgui && npm run selftest                    # the GUI: clicks the real buttons of every tab against the simulator
 ```
 
 ---
@@ -1098,12 +1044,6 @@ R 0.481 ohm (line-to-neutral 0.2405), Ld 0.279 mH / Lq 0.336 mH phase-to-phase (
 (4.87 V/kRPM RMS), inertia 5.65e-5 kg*m^2, Coulomb friction 14 mNm, damping 26 uNm*s/rad. The inertia and the inductances are
 larger than in the motorBench motor file (J 3.0e-5, Ld/Lq 102/132 uH); the Ld/Lq ratio and R agree. At 1250 rpm the unloaded iq was
 reproducibly higher and unsettled (+60 mA, a speed-dependent effect), the fit rejects that speed.
-
-## Window layout
-
-The tabs and windows use fixed or stretching columns without scroll areas; the window minimum follows the content so that every button
-and input stays fully visible (`python check_visibility.py 1480 900` verifies this for all tabs and windows: visible, inside every
-parent container, no truncated text).
 
 ## Speed loop - method and results
 

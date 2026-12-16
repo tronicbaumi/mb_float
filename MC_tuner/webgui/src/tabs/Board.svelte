@@ -1,5 +1,6 @@
 <script>
-  // Board editor tab: motorBench(R) custom board files (YAML) for any dsPIC33A device (PyQt: board_tab.py)
+  // Board editor (a window of the menu Options, panels/BoardWindow.svelte): motorBench(R) custom board files (YAML) for any
+  // dsPIC33A device (ported from board_tab.py of the removed PyQt GUI)
   import Tabs from '../lib/Tabs.svelte';
   import BoardCombo from './BoardCombo.svelte';
   import BoardFlag from './BoardFlag.svelte';
