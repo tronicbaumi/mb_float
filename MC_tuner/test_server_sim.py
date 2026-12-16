@@ -9,6 +9,7 @@ import os
 import queue
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -17,7 +18,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 class Client:
     def __init__(self):
-        self.p = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "mc_tuner_server.py")], cwd=HERE,
+        # a settings file of its own: a test must not change the user's mc_tuner_settings.json
+        env = dict(os.environ)
+        env.setdefault("MC_TUNER_SETTINGS", os.path.join(tempfile.gettempdir(), f"mc_tuner_test_{os.getpid()}.json"))
+        self.p = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "mc_tuner_server.py")], cwd=HERE, env=env,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, encoding="utf-8", bufsize=1)
         self.replies, self.events, self.next_id = {}, queue.Queue(), 1

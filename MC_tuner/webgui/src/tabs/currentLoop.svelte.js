@@ -1,6 +1,6 @@
 // Current loop (Id / Iq) tab: state and actions (the page is CurrentLoop.svelte)
 import { call, on } from '../lib/engine.js';
-import { app, job, log, motorParams, onConnected, onSave } from '../lib/state.svelte.js';
+import { app, job, log, motorParams, onConnected, onExportCtx, onLoad, onSave, onTargetValues } from '../lib/state.svelte.js';
 
 export const cl = $state({
   axis: 'd',                     // 'd': rotor held, d axis; 'q': q axis
@@ -86,7 +86,7 @@ export async function autotune(both) {
 
 let liveAxis = 'd';
 export function toggleLive() {
-  if (app.live) { call('live.stop'); return; }
+  if (app.live === 'i') { call('live.stop'); return; }
   liveAxis = cl.axis;
   job('live.start', { axis: cl.axis, tp: tuneParams(), motor: motorParams() });
 }
@@ -94,7 +94,7 @@ export function toggleLive() {
 let liveTimer = null;
 export function piChanged() {
   // while live: the gains of the live axis go to the target 350 ms after the last edit
-  if (!(app.live && cl.autoApply)) return;
+  if (!(app.live === 'i' && cl.autoApply)) return;
   clearTimeout(liveTimer);
   liveTimer = setTimeout(() => {
     call('live.gains', { axis: liveAxis, kp: cl.kp[liveAxis], ki: cl.ki[liveAxis] }).catch((e) => log(e.message, 'error'));
@@ -115,12 +115,16 @@ on('capture', (c) => {
 });
 
 onConnected((res) => {
-  cl.gainsAtConnect = { ...res.gains };
-  showGains(res.gains);
+  if (res.gains) cl.gainsAtConnect = { ...res.gains };
 });
+onTargetValues((s) => { if ('kp_d' in s) showGains(s); });
 
-// --------------------------------------------------------------------------------------- settings
-export function applySettings(s) {
+// --------------------------------------------------------------------------------------- settings, export
+onLoad((s) => {
   for (const k of ['bw', 'os', 'delay']) if (typeof s[k] === 'number') cl[k] = s[k];
-}
+});
 onSave(() => ({ bw: cl.bw, os: cl.os, delay: cl.delay }));
+// values for the firmware export (Ld / Lq: the plant model of this tab, uH)
+onExportCtx(() => ({
+  current: { kp_d: cl.kp.d, ki_d: cl.ki.d, kp_q: cl.kp.q, ki_q: cl.ki.q, r: cl.r, ld_uh: cl.ld, lq_uh: cl.lq },
+}));

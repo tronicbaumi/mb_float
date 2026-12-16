@@ -34,6 +34,8 @@ import pyqtgraph as pg                    # after PyQt5, else pyqtgraph may bind
 
 import mc_tuner_core as core
 import fw_source
+import fieldweak
+import modulation
 import fw_export
 import hardware
 import boot_compat
@@ -539,6 +541,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
                     xdir=self.x_dir.text(), xname=self.x_name.text(), xopt=self.x_opt.currentData(), xoc=self.x_oc.value(),
                     hfi_en=self.h_enable.isChecked(), hfi_pct=self.h_pct.value(),
                     rotor=("hall" if self.rs_hall.isChecked() else "qei" if self.rs_qei.isChecked() else ""),
+                    fw_en=self.fw_enabled(), modulation=self.modulation_id(),
                     hall=dict(table=[list(map(int, self.hall_table[0])), list(map(float, self.hall_table[1]))] if self.hall_table else None,
                               pins=[self.hl_pa.value(), self.hl_pb.value(), self.hl_pc.value()], invert=self.hl_inv.value(),
                               offset_deg=self.hl_off.value(), interp=self.hl_interp.isChecked()),
@@ -599,6 +602,10 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
                 self.qei_cal = (int(cal[0]), int(cal[1]))       # the direction stays valid; the zero is found again after power-up
         except (TypeError, ValueError):
             pass
+        if "fw_en" in s:
+            self.rs_fw.setChecked(bool(s["fw_en"]))
+        if s.get("modulation") in modulation.IDS:
+            self.rs_mod.setCurrentIndex(modulation.IDS.index(s["modulation"]))
         if s.get("rotor") == "hall":
             self.rs_hall.setChecked(True)
         elif s.get("rotor") == "qei":
@@ -3532,6 +3539,35 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         self.rs_note.setWordWrap(True)
         bl.addWidget(self.rs_note)
         lay.addWidget(box)
+        # modulation scheme of the generated project (modulation.py, MCF_MODULATION)
+        box = QtWidgets.QGroupBox("Modulation (generated project)")
+        bl = QtWidgets.QVBoxLayout(box)
+        self.rs_mod = QtWidgets.QComboBox()
+        for sid, _num, lbl, txt in modulation.SCHEMES:
+            self.rs_mod.addItem(f"{lbl} - {txt}", sid)
+        self.rs_mod.setToolTip("Zero-sequence voltage of the PWM in the generated firmware; the line-to-line voltages are the same "
+                               "for every scheme. A clamped phase is held at the limit of the duty window. Can be changed in the "
+                               "running firmware: mcf.motor[k].ctl.modulation (0 ... 5).")
+        self.rs_mod.currentIndexChanged.connect(lambda *_: self._export_refresh() if hasattr(self, "x_table") else None)
+        bl.addWidget(self.rs_mod)
+        lay.addWidget(box)
+        # field weakening of the generated project (independent of the rotor position solution; fieldweak.py)
+        box = QtWidgets.QGroupBox("Field weakening")
+        bl = QtWidgets.QVBoxLayout(box)
+        self.rs_fw = QtWidgets.QCheckBox("Field weakening in the generated project: negative d current above the voltage limit "
+                                         "(works with every rotor position solution)")
+        self.rs_fw.setToolTip("Generated project: above the speed where the back-EMF reaches the voltage limit, a negative d "
+                              "current lowers the stator flux. The values are computed from the identified motor (Ld, flux "
+                              "linkage), the rated voltage and the current limit - see the export table (MCF_FW_*).")
+        self.rs_fw_info = QtWidgets.QLabel("")
+        self.rs_fw_info.setWordWrap(True)
+        self.rs_fw_info.setStyleSheet("color:#9ab")
+        bl.addWidget(self.rs_fw)
+        bl.addWidget(self.rs_fw_info)
+        lay.addWidget(box)
+        self.rs_fw.toggled.connect(self._fw_info_update)
+        self.rs_fw.toggled.connect(lambda *_: self._export_refresh() if hasattr(self, "x_table") else None)
+        self.rotor_tabs.currentChanged.connect(lambda i: self._fw_info_update() if self.rotor_tabs.widget(i) is page else None)
         lay.addStretch(1)
         self.rs_est.setChecked(True)
         self.rs_hfi.toggled.connect(self._rotor_select_changed)
@@ -3541,6 +3577,28 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         self.rs_qei.toggled.connect(lambda *_: self._export_refresh() if hasattr(self, "x_table") else None)
         self._rotor_select_sync()
         self.rotor_tabs.setCurrentIndex(0)
+
+    def fw_params(self) -> dict:
+        """field weakening values of the motor (fieldweak.py) with the values of the export table (edits included)"""
+        ov = getattr(self, "x_overrides", None) or {}
+        pp = ov.get("MCF_POLE_PAIRS", float(self.pp.value()))
+        flux = ov["MCF_KE_MECH"] / pp if "MCF_KE_MECH" in ov else self.e_flux.value() * 1e-3
+        ld = ov.get("MCF_LD", self.ld_spin.value() * 1e-6)
+        return fieldweak.fw_params(self.v_rated.value(), self.run_limits()["iq_max"], ld, flux, pp)
+
+    def modulation_id(self) -> str:
+        return str(self.rs_mod.currentData()) if getattr(self, "rs_mod", None) is not None else modulation.DEFAULT
+
+    def fw_enabled(self) -> bool:
+        return bool(getattr(self, "rs_fw", None) is not None and self.rs_fw.isChecked())
+
+    def _fw_info_update(self, *_):
+        if not hasattr(self, "x_oc"):
+            return
+        p, lim = self.fw_params(), self.run_limits()
+        w = fieldweak.warnings(self.fw_enabled(), p, lim["speed_max"], self.v_rated.value())
+        self.rs_fw_info.setText(fieldweak.info_text(self.fw_enabled(), p, lim["speed_max"])
+                                + "".join(f"<br><span style='color:#e9a'>{t}</span>" for t in w))
 
     def _rotor_select_changed(self, hfi_on):
         if self.h_enable.isChecked() != hfi_on:
@@ -3972,6 +4030,8 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
                 name, fac, desc = fw_source.MOT_MACROS[k]
                 rows.append((f"Setup: {desc}", f"{val:.5g}", "", "measured motor", name, val * fac))
         rows += self.run_limit_rows()
+        rows.append(modulation.export_row(self.modulation_id()))
+        rows += fieldweak.export_rows(self.fw_enabled(), self.fw_params())
         rows += self.hfi_export_rows()
         rows += self.hall_export_rows()
         rows += self.qei_export_rows()
@@ -4101,10 +4161,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         if not (getattr(self, "motor_cfg", None) or {}):
             w.append("no motor setup from a measurement in this session: startup (I-f current, handover speed) and estimator "
                      "thresholds come from the source project's mcf_config.h - run the motor identification (or turnkey) first")
-        if math.isfinite(lim["n_noload"]) and lim["speed_max"] > lim["n_noload"]:
-            w.append(f"maximum speed {lim['speed_max']:.0f} rpm is above the no-load speed {lim['n_noload']:.0f} rpm the rated "
-                     f"voltage {self.v_rated.value():.1f} V allows (back-EMF = voltage limit, no field weakening): the motor "
-                     f"stops accelerating where the voltage runs out")
+        w += fieldweak.warnings(self.fw_enabled(), self.fw_params(), lim["speed_max"], self.v_rated.value())
         if self.i_rated.value() > 0.9 * self.x_oc.value() and "MCF_IQ_MAX" not in (getattr(self, "x_overrides", None) or {}):
             w.append(f"speed-PI current limit set to {lim['iq_max']:.1f} A (90 % of the overcurrent trip "
                      f"{self.x_oc.value():.1f} A) instead of the rated {self.i_rated.value():.1f} A")
@@ -4159,6 +4216,7 @@ class MainWindow(BoardEditorMixin, BootTabMixin, X2cTabMixin, QtWidgets.QMainWin
         return out
 
     def _export_refresh(self, *_):
+        self._fw_info_update()
         rows = self.export_rows()
         self.x_rows_shown = rows
         self.x_table.blockSignals(True)

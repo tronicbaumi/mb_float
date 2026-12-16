@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <project>
-  <executable name="C:\_data\github\mb_float\bootloader.X\out\bootloader\bootloader.elf">
+  <executable name="C:\_data\github\mb_float_webgui\bootloader.X\out\bootloader\bootloader.elf">
     <memory name="data">
       <units>bytes</units>
       <length>65536</length>

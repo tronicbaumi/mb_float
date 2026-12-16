@@ -7,7 +7,16 @@ The same tuner objects as the PyQt GUI (MC_tuner.py) run here, without any GUI c
 
     request   {"id": 7, "method": "capture", "params": {...}}
     reply     {"id": 7, "result": ...}            or   {"id": 7, "error": "text", "logged": true / false}
-    event     {"event": "log", "data": "text"}    (log, status, busy, capture, connected)
+    event     {"event": "log", "data": "text"}    (log, status, busy, capture, connected, live, measurement, ...)
+
+The methods of the tabs are in mixins, one module per group of tabs: srv_tuning (motor identification, speed loop),
+srv_rotor (rotor selection, estimator, HFI), srv_sensors (Hall, QEI), srv_export, srv_x2c, srv_boot, srv_board (board
+editor, hardware).  Hooks the mixins can define (all optional):
+
+    cap_<name>(res) -> dict | None      tuner capture (on_capture): the first dict returned is sent as event "capture"
+    settings_fix_<name>(values)         adjusts the values of settings.save before they are merged into the file
+    x2c_attach_monitor(be, elf) -> dict connect found a known firmware without the tuner harness (pyX2Cscope only)
+    x2c_close_own()                     disconnect: close that connection
 
 Every board access runs under one lock (a job or the 1 s status poll, never both), like the Job threads of the Qt GUI.
 Only one job (connect, capture, auto-tune, live ...) runs at a time; STOP works while a job runs.  When stdin closes (the
@@ -31,79 +40,71 @@ os.dup2(2, 1)
 sys.stdin = open(os.devnull)
 sys.stdout = sys.stderr
 
-import dataclasses  # noqa: E402
 import json  # noqa: E402
-import math  # noqa: E402
 import queue  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
 import traceback  # noqa: E402
 from typing import Callable, Optional  # noqa: E402
 
-import numpy as np  # noqa: E402
-
+import boot_compat  # noqa: E402
+import boot_image  # noqa: E402
 import boot_update  # noqa: E402
-import fw_source  # noqa: E402
+import fw_export  # noqa: E402
+import hardware  # noqa: E402
 import mc_tuner_core as core  # noqa: E402
-from mc_tuner_core import (FW, AxisResult, HardwareBackend, MotorParams, SafetyLimits, SimBackend, State,  # noqa: E402
-                           TuneParams, TunerAbort, design_pi, nameplate_estimate, suggest_perturbation)
+from mc_tuner_core import (FW, MCF_RPM_TO_RADS, TURNKEY_STAGES, AxisResult, HardwareBackend, MotorMeasurement,  # noqa: E402
+                           SafetyLimits, SimBackend, State, TunerAbort, design_pi, ke_v_per_krpm, nameplate_estimate,
+                           suggest_perturbation)
 from qei_tuner import QeiTuner  # noqa: E402
+from srv_common import (DEFAULT_ELF, HERE, SETTINGS_FILE, RpcError, ident_speeds, is_harness_elf, jsonable,  # noqa: E402,F401
+                        motor_params, speed_params, tune_params)
+# the tabs: one mixin per group of tabs (see webgui/README.md "Porting a tab")
+from srv_board import BoardMixin  # noqa: E402
+from srv_boot import BootMixin  # noqa: E402
+from srv_export import ExportMixin  # noqa: E402
+from srv_rotor import RotorMixin  # noqa: E402
+from srv_sensors import SensorsMixin  # noqa: E402
+from srv_tuning import TuningMixin  # noqa: E402
+from srv_x2c import X2cMixin  # noqa: E402
 
-HERE = fw_source.HERE
-DEFAULT_ELF = os.path.normpath(os.path.join(HERE, "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
-SETTINGS_FILE = os.path.join(HERE, "mc_tuner_settings.json")       # shared with the PyQt GUI
-VERSION = "webgui-0.1"
-
-
-class RpcError(Exception):
-    """Error returned to the GUI as plain text (no traceback); logged=True: the engine has written it to the log already"""
-
-    def __init__(self, text: str, logged: bool = False):
-        super().__init__(text)
-        self.logged = logged
-
-
-# ------------------------------------------------------------------------------------------------ JSON conversion
-def jsonable(o):
-    """numpy / dataclasses -> plain JSON; NaN and inf become null (JSON has no NaN)."""
-    if o is None or isinstance(o, (bool, str, int)):
-        return o
-    if isinstance(o, float):
-        return o if math.isfinite(o) else None
-    if isinstance(o, np.ndarray):
-        a = np.asarray(o, dtype=float)
-        if np.all(np.isfinite(a)):
-            return a.tolist()
-        return [v if math.isfinite(v) else None for v in a.tolist()]
-    if isinstance(o, np.generic):
-        return jsonable(o.item())
-    if isinstance(o, dict):
-        return {str(k): jsonable(v) for k, v in o.items()}
-    if isinstance(o, (list, tuple)):
-        return [jsonable(v) for v in o]
-    if dataclasses.is_dataclass(o):
-        return {f.name: jsonable(getattr(o, f.name)) for f in dataclasses.fields(o)}
-    return str(o)
+VERSION = "webgui-0.2"
 
 
-def _fields(cls, d: Optional[dict]) -> dict:
-    """the keys of `d` that are fields of the dataclass `cls` (the GUI may send more)"""
-    names = {f.name for f in dataclasses.fields(cls)}
-    return {k: v for k, v in (d or {}).items() if k in names}
+# turnkey: rows of the before / after table (label, key, scale, unit, digits) - as TK_ROWS of MC_tuner.py
+TK_ROWS = [("Current PI d: Kp", "kp_d", 1.0, "V/A", 4), ("Current PI d: Ki", "ki_d", 1.0, "V/A/s", 1),
+           ("Current PI q: Kp", "kp_q", 1.0, "V/A", 4), ("Current PI q: Ki", "ki_q", 1.0, "V/A/s", 1),
+           ("Speed PI: Kp", "kp_w", 1.0, "A/(rad/s el)", 5), ("Speed PI: Ki", "ki_w", 1.0, "A/(rad/s el)/s", 4),
+           ("Estimator: Rs", "est_rs", 1.0, "ohm", 4), ("Estimator: L0", "est_l0", 1e6, "uH", 1),
+           ("Estimator: flux linkage", "est_flux", 1e3, "mV*s", 3),
+           ("Estimator: e_dq filter pole", "est_k_esdq", 1.0, "rad/s", 0),
+           ("Estimator: speed filter pole", "est_k_vel", 1.0, "rad/s", 0)]
+TK_EXPECTED_S = dict(measure=180.0, model=3.0, current=40.0, speed=60.0, estimator=70.0)   # rough, for the progress bar
 
 
-def motor_params(d: Optional[dict]) -> MotorParams:
-    m = MotorParams(**_fields(MotorParams, d))
-    m.pole_pairs = int(m.pole_pairs)
-    return m
-
-
-def tune_params(d: Optional[dict]) -> TuneParams:
-    return TuneParams(**_fields(TuneParams, d))
+def turnkey_table(before: dict, after: dict, m: Optional[MotorMeasurement], pp: float) -> list:
+    """[{label, before, after, unit, changed}] for the turnkey result table"""
+    rows = []
+    for label, key, scale, unit, dig in TK_ROWS:
+        if key not in before and key not in after:
+            continue
+        b = f"{before[key] * scale:.{dig}f}" if key in before else "-"
+        a = f"{after[key] * scale:.{dig}f}" if key in after else "-"
+        changed = key in before and key in after and abs(after[key] - before[key]) > 1e-12 * max(1, abs(before[key]))
+        rows.append(dict(label=label, before=b, after=a, unit=unit, changed=changed))
+        if key == "est_flux":
+            for k_i, name in ((0, "line-to-line peak"), (1, "line-to-line RMS")):
+                b = f"{ke_v_per_krpm(before[key], pp)[k_i]:.3f}" if key in before else "-"
+                a = f"{ke_v_per_krpm(after[key], pp)[k_i]:.3f}" if key in after else "-"
+                rows.append(dict(label=f"Estimator: BEMF constant, {name}", before=b, after=a, unit="V/krpm", changed=changed))
+    if m is not None:
+        for label, val, unit, _ in m.rows():
+            rows.append(dict(label=f"Measured: {label}", before="", after=val, unit=unit, changed=False))
+    return rows
 
 
 # ------------------------------------------------------------------------------------------------ server
-class Server:
+class Server(TuningMixin, RotorMixin, SensorsMixin, ExportMixin, X2cMixin, BootMixin, BoardMixin):
     def __init__(self):
         self.out_lock = threading.Lock()
         self.state_lock = threading.Lock()
@@ -115,7 +116,16 @@ class Server:
         self.busy = False
         self.live_cmds: "queue.Queue" = queue.Queue()
         self.gains_at_connect: Optional[dict] = None
+        self.meas = MotorMeasurement()                 # last motor measurement (identification, turnkey, motor file)
+        self.motor_cfg: Optional[dict] = None          # motor setup of the measurement (for the firmware export)
+        self.motor_xml = None                          # motorBench motor file loaded last (motor_xml.MotorXml; export tab)
+        self.running_elf = ""                          # ELF of the firmware this GUI loaded last with the boot loader
+        self.live_kind = ""                            # the live mode that runs: "i" current, "w" speed, "e" estimator ...
+        self.harness_lock = threading.Lock()           # one build of the tuner harness at a time
         self.quit = threading.Event()
+        for name in sorted(dir(self)):                 # the tab mixins set up their own state
+            if name.startswith("init_") and callable(getattr(self, name)):
+                getattr(self, name)()
         threading.Thread(target=self._poll_loop, daemon=True, name="status-poll").start()
 
     # -------------------------------------------------------------- output
@@ -159,6 +169,38 @@ class Server:
             raise RpcError("not connected")
         return self.tuner
 
+    def live_job(self, kind: str, fn: Callable[[], object]):
+        """runs a live mode (fn returns when tuner.cancel is set: live.stop / stop) as the job; events live <kind> / false.
+        The reply comes when the live mode has ended; a stop by the user is not an error."""
+        self.live_kind = kind
+        self.emit("live", kind)
+        try:
+            return self.job(fn)
+        except RpcError as exc:
+            if "stopped by user" not in str(exc):
+                raise
+        finally:
+            self.live_kind = ""
+            self.emit("live", False)
+
+    def live_drain(self) -> Callable[[], list]:
+        """a new command queue for a live mode (self.live_cmds) and the function the tuner calls to empty it"""
+        cmds = self.live_cmds = queue.Queue()
+
+        def drain():
+            out = []
+            while True:
+                try:
+                    out.append(cmds.get_nowait())
+                except queue.Empty:
+                    return out
+        return drain
+
+    def set_meas(self, m: MotorMeasurement):
+        """the motor measurement changed (identification, turnkey, motor file): keep it and tell the GUI"""
+        self.meas = m
+        self.emit("measurement", self.meas_json(m))
+
     # -------------------------------------------------------------- status poll (every second while idle)
     def _poll_loop(self):
         while not self.quit.wait(1.0):
@@ -189,6 +231,16 @@ class Server:
 
     # -------------------------------------------------------------- captures (tuner callback, worker thread)
     def on_capture(self, res):
+        for name in sorted(dir(self)):                         # the tab mixins first (cap_<name>)
+            if name.startswith("cap_"):
+                try:
+                    ev = getattr(self, name)(res)
+                except Exception:                              # noqa: BLE001
+                    traceback.print_exc()
+                    ev = None
+                if ev is not None:
+                    self.emit("capture", ev)
+                    return
         if isinstance(res, AxisResult) and res.axis in ("d", "q") and res.capture is not None:
             cap, d = res.capture, res.axis == "d"
             self.emit("capture", {
@@ -198,8 +250,21 @@ class Server:
                 "measured": cap.data[FW.I_D if d else FW.I_Q],
                 "voltage": cap.data[FW.V_D if d else FW.V_Q],
                 "metrics": res.metrics, "predicted": res.predicted, "ident": res.ident})
-        else:                                                  # results of tabs that are not ported yet
-            self.emit("capture", {"kind": type(res).__name__, "axis": getattr(res, "axis", "")})
+            return
+        ax, cap = getattr(res, "axis", ""), getattr(res, "capture", None)
+        try:
+            if ax == "w" and cap is not None:                  # speed step [rpm mechanical]
+                conv = 1.0 / (MCF_RPM_TO_RADS * max(1, self.tuner.motor.pole_pairs if self.tuner else 1))
+                self.emit("capture", {"kind": "speed", "axis": ax, "t_ms": cap.t * 1e3,
+                                      "reference": cap.data[FW.OMEGA_CMD] * conv, "measured": cap.data[FW.OMEGA] * conv})
+                return
+            if ax in ("e", "b") and cap is not None:           # estimated back-EMF / back-EMF after the I-f drag
+                self.emit("capture", {"kind": "emf", "axis": ax, "t_ms": cap.t * 1e3,
+                                      "alpha": cap.data[FW.ES_A], "beta": cap.data[FW.ES_B]})
+                return
+        except (KeyError, AttributeError, TypeError):
+            pass
+        self.emit("capture", {"kind": type(res).__name__, "axis": ax})     # a result no tab shows
 
     # ================================================================ RPC methods (m_<name>, dots -> underscores)
     def m_app_info(self):
@@ -236,6 +301,9 @@ class Server:
         except Exception:                                      # noqa: BLE001
             s = {}
         values = dict(values or {})
+        for name in sorted(dir(self)):                         # the tab mixins (settings_fix_<name>)
+            if name.startswith("settings_fix_"):
+                getattr(self, name)(values)
         for k in ("v", "i", "n", "kv", "bw", "os", "delay"):          # JavaScript sends 24 for 24.0: keep the Qt GUI's types
             if isinstance(values.get(k), (int, float)) and not isinstance(values[k], bool):
                 values[k] = float(values[k])
@@ -274,9 +342,20 @@ class Server:
     def m_connect(self, port: str = "", baud: int = 115200, elf: str = "", sim: bool = False, motor: Optional[dict] = None):
         if self.connected:
             raise RpcError("already connected")
+        if hasattr(self, "x2c_close_own"):
+            self.x2c_close_own()                               # a monitor session (pyX2Cscope tab) holds the port
         elf = elf or DEFAULT_ELF
+        if not sim and not self.harness_image():               # its ELF identifies a harness on the chip
+            try:
+                self.ensure_harness("connect identifies the firmware on the chip with it")
+            except RpcError:
+                if not os.path.exists(elf):
+                    raise
+                self.log("connecting without the harness build (the ELF of the connection exists)")
         be: core.Backend = SimBackend() if sim else HardwareBackend(port, elf, int(baud), self.limits)
-        candidates = boot_update.known_elfs(elf)
+        # ELFs the firmware on the chip may belong to: connection, loaded last, the export project's build (PyQt _elf_candidates)
+        candidates = boot_update.known_elfs(elf, self.running_elf, *(self.export_elf_candidates()
+                                                                     if hasattr(self, "export_elf_candidates") else []))
         tuner = QeiTuner(be, motor_params(motor), self.limits, log=self.log)
         tuner.on_capture = self.on_capture
         self.backend, self.tuner = be, tuner
@@ -297,9 +376,11 @@ class Server:
             try:
                 self._check_firmware(be)
             except (TunerAbort, KeyError, TypeError, ValueError):
+                if ident and hasattr(self, "x2c_attach_monitor"):
+                    return {"monitor": ident}                  # known build without the harness: pyX2Cscope tab only
                 if ident:
-                    raise TunerAbort(f"the firmware on the chip is {ident} without the tuner harness - its pyX2Cscope view is "
-                                     "not in the web GUI yet (use MC_tuner.py), or load the harness with the boot loader")
+                    raise TunerAbort(f"the firmware on the chip is {ident} without the tuner harness - load the harness "
+                                     "with the boot loader to tune")
                 raise
             ep = tuner.read_est_params() if tuner.has_est_params() else None
             return dict(gains=tuner.read_gains(), speed_gains=tuner.read_speed_gains(), est_params=ep,
@@ -318,6 +399,11 @@ class Server:
                 pass
             self.backend = self.tuner = None
             raise RpcError(str(exc), logged=True) from None
+        if "monitor" in res:                                   # the tuner tabs stay off, the pyX2Cscope tab has its own
+            self.backend = self.tuner = None                   # connection (x2c_attach_monitor takes over the backend)
+            self.log(f"firmware on the chip: {res['monitor']} (no tuner harness) - connected for the pyX2Cscope tab only")
+            out = self.x2c_attach_monitor(be, res["monitor"]) or {}
+            return dict(out, monitor=True, elf=res["monitor"], sim=False)
         if res["elf"] and os.path.normcase(res["elf"]) != os.path.normcase(elf):
             self.log(f"firmware on the chip identified: {res['elf']}")
         if res["est_params"] is None:
@@ -342,6 +428,8 @@ class Server:
                              "runs). Load mb_float.X with the boot loader first (Boot loader -> Harness build -> Update firmware).")
 
     def m_disconnect(self):
+        if hasattr(self, "x2c_close_own"):
+            self.x2c_close_own()                               # the pyX2Cscope tab's own connection (no harness)
         tuner, be = self.tuner, self.backend
         if tuner is not None:
             tuner.cancel = True                                # ends a live mode
@@ -433,30 +521,168 @@ class Server:
         t = self._need_tuner()
         t.motor = motor_params(motor)
         p = tune_params(tp)
-        cmds = self.live_cmds = queue.Queue()
-
-        def drain():
-            out = []
-            while True:
-                try:
-                    out.append(cmds.get_nowait())
-                except queue.Empty:
-                    return out
+        drain = self.live_drain()
         self.log(f"live mode on I{axis}: edit Kp/Ki and watch the response. Press the button again to stop.")
-        self.emit("live", True)
-        try:
-            self.job(lambda: t.live(axis, p, drain))
-        except RpcError as exc:
-            if "stopped by user" not in str(exc):
-                raise
-        finally:
-            self.emit("live", False)
+        self.live_job("i", lambda: t.live(axis, p, drain))
         self.log("live mode ended")
         return True
 
     def m_live_gains(self, axis: str, kp: float, ki: float):
         self.live_cmds.put(("gains", axis, float(kp), float(ki)))
         return True
+
+    # ---------------------------------------------------------- the tuner harness build (mb_float.X)
+    @staticmethod
+    def harness_image() -> str:
+        """the newest image (hex / bin) of the harness build with its ELF next to it, '' when it is not built"""
+        img = boot_update.default_application_image()
+        if img and os.path.exists(img) and os.path.exists(os.path.splitext(img)[0] + ".elf"):
+            return img
+        return ""
+
+    def ensure_harness(self, why: str = "") -> str:
+        """the image of the tuner harness mb_float.X; when it is not built, builds it first (XC-DSC, a minute or two; no
+        board access).  Raises RpcError (logged) when the build fails."""
+        img = self.harness_image()
+        if img:
+            return img
+        with self.harness_lock:                                # a second caller waits for the first build
+            img = self.harness_image()
+            if img:
+                return img
+            self.log(f"the tuner harness mb_float.X is not built{' (' + why + ')' if why else ''} - building it now "
+                     "(XC-DSC, a minute or two) ...")
+            self.emit("harness_build", True)
+            t0 = time.time()
+            try:
+                good, out = fw_export.build_project(hardware.MB_FLOAT, log=lambda t: print(t, file=sys.stderr))
+            except Exception as exc:                           # noqa: BLE001
+                good, out = False, f"{type(exc).__name__}: {exc}"
+            finally:
+                self.emit("harness_build", False)
+            img = self.harness_image()
+            if not good or not img:
+                errs = [ln.strip() for ln in out.splitlines() if "error" in ln.lower()][:6] or [out.strip()[-400:]]
+                self.log("tuner harness build FAILED: " + " | ".join(errs))
+                raise RpcError("the tuner harness mb_float.X could not be built: " + " | ".join(errs), logged=True)
+            mem = [ln.strip() for ln in out.splitlines() if "Total" in ln and "memory used" in ln]
+            self.log(f"tuner harness built in {time.time() - t0:.0f} s: {img}" + (f" ({'; '.join(mem)})" if mem else ""))
+            return img
+
+    def m_harness_ensure(self):
+        """-> {image, built}: the harness image, built first when it is missing"""
+        had = bool(self.harness_image())
+        img = self.ensure_harness()
+        return {"image": img, "built": not had}
+
+    # ---------------------------------------------------------- turnkey (one click)
+    def m_turnkey_info(self):
+        return {"stages": [{"key": k, "label": lbl, "expected_s": TK_EXPECTED_S[k]} for k, lbl in TURNKEY_STAGES]}
+
+    def m_turnkey_check(self, port: str, baud: int = 115200, elf: str = ""):
+        """before a turnkey run without connection: which firmware runs on the chip?
+        -> {"action": "connect"} | {"action": "load", "what", "image", "request"} | {"action": "error", "errors"}"""
+        if self.connected:
+            return {"action": "connect"}
+        try:                                                   # the turnkey run needs the harness: build it when missing
+            self.ensure_harness("the turnkey tuning needs it")
+        except RpcError as exc:
+            self.log("turnkey: not started - the harness can not be loaded with the boot loader")
+            return {"action": "error", "errors": [str(exc)]}
+        candidates = boot_update.known_elfs(elf or DEFAULT_ELF, self.running_elf)
+        self.log("turnkey: checking the firmware on the chip ...")
+
+        def work():
+            crc = boot_update.running_code_crc(port, int(baud))
+            return crc, (boot_update.elf_for_code_crc(crc, candidates) if crc is not None else None)
+        try:
+            crc, ident = self.job(work)
+        except boot_update.PortBusy as exc:
+            raise RpcError(f"port {port} is busy: {exc}") from None
+        if ident and is_harness_elf(ident):
+            self.log("turnkey: tuner harness on the chip - connecting ...")
+            return {"action": "connect"}
+        if crc is not None and not ident:                      # none of the known builds: no boot request to unknown addresses
+            self.log(f"turnkey: unknown firmware (code CRC 0x{crc:08X}) - connecting with the ELF of the connection ...")
+            return {"action": "connect"}
+        image = self.harness_image()
+        errs = (boot_compat.check_project(hardware.MB_FLOAT)[0] if image
+                else ["the harness mb_float.X is not built"])
+        if not errs:
+            try:
+                boot_image.load_image(image)
+            except Exception as exc:                           # noqa: BLE001
+                errs = [str(exc)]
+        if errs:
+            self.log("turnkey: not started - the harness can not be loaded with the boot loader")
+            return {"action": "error", "errors": errs}
+        what = ("no application (the boot loader waits for an image)" if crc is None
+                else os.path.splitext(os.path.basename(ident))[0])
+        return {"action": "load", "what": what, "image": image, "request": crc is not None}
+
+    def m_turnkey_load_harness(self, port: str, image: str, request: bool, baud: int = 115200):
+        """loads the harness image with the boot loader (MDFU), then checks that it runs; returns that check"""
+        if self.connected:
+            raise RpcError("disconnect first")
+        img = boot_image.load_image(image)[0]
+        candidates = boot_update.known_elfs(DEFAULT_ELF, self.running_elf)
+        self.log("turnkey: loading the tuner harness with the boot loader ...")
+
+        def work():
+            return boot_update.program_application(port, img, candidates, request=bool(request), xbaud=int(baud),
+                                                   progress=lambda f: self.emit("boot_progress", f), log=self.log)
+        try:
+            ok = self.job(work)
+        except Exception as exc:                               # BootError, PortBusy ...
+            if isinstance(exc, RpcError):
+                raise
+            self.log(f"firmware update FAILED: {exc}")
+            raise RpcError(str(exc), logged=True) from None
+        stem = os.path.splitext(image)[0]
+        self.running_elf = stem + ".elf" if os.path.exists(stem + ".elf") else ""
+        self.log("firmware update finished" + (", new firmware verified" if ok else ""))
+        return bool(ok)
+
+    def m_turnkey(self, stages: list, tp: dict, sp: dict, motor: dict, repeats: int = 3, speeds: str = "auto",
+                  est_base_rpm: Optional[float] = None):
+        """the turnkey run; events tk_stage {key, status, dt, text}; result: table, gains, measurement summary"""
+        t = self._need_tuner()
+        rpms = ident_speeds(speeds)
+        stages = [k for k, _ in TURNKEY_STAGES if k in set(stages)]
+        if not stages:
+            raise RpcError("turnkey: no stage selected")
+        t.motor = motor_params(motor)
+        p, s = tune_params(tp), speed_params(sp)
+        p.q_mode = "locked"
+        es = speed_params(sp)
+        if est_base_rpm:
+            es.base_rpm = float(est_base_rpm)
+        prior = MotorMeasurement(pole_pairs=t.motor.pole_pairs) if "measure" in stages else self.meas
+        self.log(f"TURNKEY: {len(stages)} stages, roughly {sum(TK_EXPECTED_S[k] for k in stages) / 60:.0f} min "
+                 "- the motor will be held and will spin ...")
+        t0 = time.time()
+
+        def partial(m):
+            self.set_meas(m)
+        res = self.job(lambda: t.turnkey(p, s, es, int(repeats), rpms, stages,
+                                         on_stage=lambda k, st, dt, txt: self.emit("tk_stage", dict(key=k, status=st, dt=dt, text=txt)),
+                                         on_partial=partial, prior=prior))
+        m = res.measurement
+        self.set_meas(m)
+        if "measure" in stages and m.config:
+            self.motor_cfg = dict(m.config)
+        self.log(f"TURNKEY finished in {(time.time() - t0) / 60:.1f} min - values are in the controller RAM; "
+                 "use 'Write results into the firmware source...' (Parameters / firmware export) to keep them after a reset")
+        return {"after": res.after, "before": res.before,
+                "table": turnkey_table(res.before, res.after, m if "measure" in stages else None, t.motor.pole_pairs),
+                "measured": {"r": m.r_phase, "ld": m.ld, "lq": m.lq, "flux": m.flux_e} if "measure" in stages else None}
+
+    def m_turnkey_read_back(self):
+        """after a failed / stopped run: the restored values, so the GUI shows what the target has"""
+        t = self._need_tuner()
+        s = self.job(t.snapshot_params)
+        self.log("turnkey: values read back from the target (restored to the state before the run)")
+        return s
 
     def m_live_stop(self):
         if self.tuner is not None:

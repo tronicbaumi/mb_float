@@ -54,6 +54,9 @@
 #ifndef MCF_QEI_BUILD
 #define MCF_QEI_BUILD 0u           /* application configuration written before the encoder support existed */
 #endif
+#ifndef MCF_FW_BUILD
+#define MCF_FW_BUILD 0u            /* application configuration written before the field weakening existed */
+#endif
 
 #if MCF_HFI_BUILD
 /* initial position detection + high-frequency injection of one motor (visible and tunable over X2Cscope) */
@@ -194,6 +197,44 @@ typedef struct
 } MCF_QEI_DATA;
 #endif
 
+#if MCF_FW_BUILD
+/* Field weakening of one motor (visible and tunable over X2Cscope, also while running).
+ * Above the speed where the back-EMF reaches the voltage limit, the d current is made negative so that the stator flux
+ * (flux + Ld id) and with it the voltage drops: voltage feedback - an integrator (every speed-loop period) drives idRef so
+ * that u = |vdq| / vLimit stays at voltRatio; its gain bw * vLimit / (|omega| Ld) keeps the crossover at bw at every speed
+ * (du/did ~ omega Ld / vLimit).  -idMax <= idRef <= 0; the speed PI may use the current left, iqLim = sqrt(iqMax^2 - id^2).
+ * Below 30 % of the no-load base speed (vLimit / flux) idRef returns to 0 (at low speed the voltage is resistive: a
+ * negative id would not help).  The field weakening also runs while the stopping motor coasts with the inverter on (zero
+ * torque), so the back-EMF of a fast rotor stays below the bus voltage until the rotor is slow. */
+typedef struct
+{
+    /* ---- parameters (start values from the configuration; writable at any time) ---- */
+    uint16_t enable;          /* 1 = field weakening on                                               */
+    float    voltRatio;       /* |vdq| / vLimit held (0.5 ... 0.99)                                   */
+    float    bw;              /* crossover of the voltage loop [rad/s]                                */
+    float    idMax;           /* largest negative d current (magnitude) [A], at most 0.95 x iqMax     */
+    float    ld;              /* d inductance of the gain schedule [H]                                */
+    /* ---- monitor ---- */
+    uint16_t active;          /* 1 = idRef < 0 now                                                    */
+    float    u;               /* |vdq| / vLimit, low-pass filtered (0.5 ms)                           */
+    float    idRef;           /* d current reference of the field weakening [A] (<= 0)                */
+    float    iqLim;           /* torque current left for the speed PI [A]                             */
+    float    wBase;           /* no-load base speed vLimit / flux [rad/s el]                          */
+} MCF_FW_DATA;
+#endif
+
+/* modulation schemes (ctl.modulation, MCF_MODULATION): the zero-sequence voltage added to the three phase voltages */
+enum
+{
+    MCF_MOD_SVM = 0,          /* min/max centring = space vector modulation with symmetrical zero vectors            */
+    MCF_MOD_FLAT_TOP,         /* the most positive phase at the upper duty limit (DPWMMAX)                            */
+    MCF_MOD_FLAT_BOTTOM,      /* the most negative phase at the lower duty limit (DPWMMIN)                            */
+    MCF_MOD_THI,              /* sine + 1/6 third harmonic                                                           */
+    MCF_MOD_FLAT60,           /* 60 deg flat (DPWM1): the phase with the largest |voltage| clamped around its peak    */
+    MCF_MOD_SCHOERNER,        /* Schoerner (DPWM0): 60 deg clamp, shifted 30 deg after the peak                       */
+    MCF_MOD_COUNT
+};
+
 typedef struct
 {
     /* ---------------- commands (writable over X2Cscope) -------------- */
@@ -270,6 +311,8 @@ typedef struct
         MCF_ABC vabc;
         MCF_ABC duty;             /* 0..1 */
         float vLimit;             /* dq voltage limit [V]                */
+        uint16_t modulation;      /* MCF_MOD_* (writable over X2Cscope, also while running) */
+        float vZero;              /* zero-sequence voltage subtracted from the phase voltages [V] (monitor) */
         MCF_PI piD, piQ, piW;     /* gains (kp, ki) may be changed over X2Cscope */
         uint16_t velDiv;
         int8_t   direction;
@@ -338,6 +381,11 @@ typedef struct
 #if MCF_QEI_BUILD
     /* ---------------- quadrature encoder ------------------------------------- */
     MCF_QEI_DATA qei;
+#endif
+
+#if MCF_FW_BUILD
+    /* ---------------- field weakening ---------------------------------------- */
+    MCF_FW_DATA fw;
 #endif
 
     /* ---------------- internal ------------------------------------------ */

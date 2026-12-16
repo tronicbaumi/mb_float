@@ -8,6 +8,7 @@ const bridge = window.mc ?? {
   onMessage: () => {},
   args: async () => ({ sim: false, port: null, elf: null, screenshot: false }),
   openFile: async () => null,
+  saveFile: async () => null,
   openPath: async () => '',
 };
 
@@ -42,5 +43,11 @@ export function on(event, cb) {
 }
 
 export const appArgs = () => bridge.args();
+// native file dialogs (Electron dialog.showOpenDialog / showSaveDialog options): the path, or null when cancelled
+//   openFile({title, defaultPath, filters: [{name: 'ELF', extensions: ['elf']}]})
+//   saveFile({title, defaultPath, filters})        openDir({title, defaultPath})
 export const openFile = (opts) => bridge.openFile(opts);
+export const saveFile = (opts) => bridge.saveFile(opts);
+export const openDir = (opts) => bridge.openFile({ ...(opts ?? {}), properties: ['openDirectory', 'createDirectory'] });
+/** opens a file / folder with its Windows program (Explorer for a folder); '' or the error text */
 export const openPath = (p) => bridge.openPath(p);

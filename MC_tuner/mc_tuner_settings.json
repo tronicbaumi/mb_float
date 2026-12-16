@@ -8,13 +8,13 @@
  "os": 8.0,
  "delay": 75.0,
  "port": "COM23",
- "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\out\\mb_float\\mb_float.elf",
+ "elf": "C:\\_data\\github\\mb_float_webgui\\mb_float.X\\out\\mb_float\\mb_float.elf",
  "xdir": "C:\\_data\\github\\mb_float\\generated",
- "xname": "act57blf02_hfi_dyno",
+ "xname": "act57blf02_pll_ft",
  "xopt": "2",
  "xoc": 21.2,
- "hfi_en": true,
- "hfi_pct": 15.0,
+ "hfi_en": false,
+ "hfi_pct": 15,
  "rotor": "",
  "hall": {
   "table": [
@@ -56,9 +56,9 @@
   "filt": 0.4,
   "ical": 3.0
  },
- "boot_image": "C:\\_data\\github\\mb_float\\mb_float.X\\out\\mb_float\\mb_float.hex",
+ "boot_image": "C:\\_data\\github\\mb_float_webgui\\mb_float.X\\out\\mb_float\\mb_float.bin",
  "boot_baud": 460800,
- "hw_board": "C:\\_data\\github\\mb_float\\hardware\\boards\\mclv-48v-300w_dspic33ak512mc510.yaml",
+ "hw_board": "C:\\_data\\github\\mb_float_webgui\\hardware\\boards\\mclv-48v-300w_dspic33ak512mc510.yaml",
  "hw_custom": [],
  "be_dir": "",
  "x2c": {
@@ -76,9 +76,57 @@
   ],
   "scope": [
    {
-    "name": "mcf.motor.est.omegaMr[0]",
+    "name": "mcf.motor.meas.idq.q[0]",
     "sfr": false,
-    "on": true,
+    "on": false,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     240,
+     200,
+     80
+    ]
+   },
+   {
+    "name": "mcf.motor.ctl.vabc.a[0]",
+    "sfr": false,
+    "on": false,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     200,
+     120,
+     240
+    ]
+   },
+   {
+    "name": "mcf.motor.ctl.vabc.b[0]",
+    "sfr": false,
+    "on": false,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     80,
+     220,
+     220
+    ]
+   },
+   {
+    "name": "mcf.motor.ctl.vabApplied.alpha[0]",
+    "sfr": false,
+    "on": false,
+    "gain": 1.0,
+    "offset": 0.0,
+    "color": [
+     240,
+     110,
+     170
+    ]
+   },
+   {
+    "name": "mcf.motor.ctl.vab.alpha[0]",
+    "sfr": false,
+    "on": false,
     "gain": 1.0,
     "offset": 0.0,
     "color": [
@@ -88,27 +136,15 @@
     ]
    },
    {
-    "name": "mcf.motor.meas.pElec[0]",
+    "name": "mcf.motor.ctl.duty.a[0]",
     "sfr": false,
-    "on": false,
+    "on": true,
     "gain": 1.0,
     "offset": 0.0,
     "color": [
      255,
      120,
      70
-    ]
-   },
-   {
-    "name": "cpu_load",
-    "sfr": false,
-    "on": true,
-    "gain": 1.0,
-    "offset": 0.0,
-    "color": [
-     120,
-     220,
-     120
     ]
    }
   ],
@@ -117,10 +153,12 @@
   "edge": 0,
   "level": 0.0,
   "pre": 20,
-  "factor": 10,
+  "factor": 1,
   "ts_us": 50.0,
   "live": true,
   "interval": 250,
   "trend_s": 30.0
- }
+ },
+ "fw_en": false,
+ "modulation": "flattop"
 }

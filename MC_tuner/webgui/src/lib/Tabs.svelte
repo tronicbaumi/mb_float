@@ -1,12 +1,12 @@
 <script>
-  // tab bar; items = [{id, label, ported}] - tabs that are not in the web GUI yet are shown in italics
+  // tab bar; items = [{id, label, ported, disabled, title}] - tabs that are not in the web GUI yet are shown in italics
   let { items, active = $bindable(), small = false } = $props();
 </script>
 
 <div class="tabs" class:small role="tablist">
   {#each items as it (it.id)}
     <button role="tab" class:active={active === it.id} class:todo={it.ported === false} aria-selected={active === it.id}
-            onclick={() => (active = it.id)}>{it.label}</button>
+            disabled={!!it.disabled} title={it.title ?? ''} onclick={() => (active = it.id)}>{it.label}</button>
   {/each}
 </div>
 
@@ -19,4 +19,5 @@
   button.active { background: var(--panel); color: var(--fg); border-color: var(--accent); border-bottom: 1px solid var(--panel);
                   margin-bottom: -1px; }
   button.todo { font-style: italic; }
+  button:disabled { color: #a8a8a8; background: var(--panel2); border-color: var(--border); }
 </style>

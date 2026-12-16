@@ -146,6 +146,28 @@ def check_qei(updates: Dict[str, float]) -> List[str]:
     return warn
 
 
+FW_KEYS = ["MCF_FW_ENABLE", "MCF_FW_VOLT_RATIO", "MCF_FW_BW", "MCF_FW_ID_MAX"]
+
+
+def check_fw(updates: Dict[str, float]) -> List[str]:
+    """field weakening (MCF_FW_ENABLE = 1): complete and plausible settings; raises on nonsense, returns warnings"""
+    missing = [k for k in FW_KEYS if k not in updates]
+    if missing:
+        raise ValueError("field weakening selected, but " + ", ".join(missing) + " missing")
+    if not (0.5 <= updates["MCF_FW_VOLT_RATIO"] <= 0.99):
+        raise ValueError("MCF_FW_VOLT_RATIO: 0.5 ... 0.99 of the voltage limit")
+    if not (6.0 <= updates["MCF_FW_BW"] <= 1500.0):
+        raise ValueError("MCF_FW_BW: 6 ... 1500 rad/s (the loop runs in the 1 kHz speed-loop period)")
+    idm, iq = updates["MCF_FW_ID_MAX"], updates.get("MCF_IQ_MAX")
+    if not (idm > 0.0):
+        raise ValueError("MCF_FW_ID_MAX must be > 0 A")
+    warn = []
+    if iq is not None and idm > 0.95 * iq + 1e-9:
+        warn.append(f"field weakening current {idm:.2f} A is above 95 % of the current limit {iq:.2f} A: the firmware uses "
+                    f"{0.95 * iq:.2f} A")
+    return warn
+
+
 def _patch_comparator(cmp3_c: str, amps: float, i_fullscale: float = I_FULLSCALE_A) -> str:
     hi, lo, word = hw_comparator_dac(amps, i_fullscale)
     new_line = f"    DAC3DAT = 0x{word:07X}UL; //DACLOW {lo}; DACDAT {hi};  hardware overcurrent window +-{amps:.1f} A (set by the MC tuner export)"
@@ -207,6 +229,12 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
         warn += check_hall(updates)
     if updates.get("MCF_QEI_ENABLE", 0.0) > 0.5:
         warn += check_qei(updates)
+    if updates.get("MCF_FW_ENABLE", 0.0) > 0.5:
+        warn += check_fw(updates)
+    mod = updates.get("MCF_MODULATION")
+    if mod is not None and not (0 <= mod <= 5 and abs(mod - round(mod)) < 1e-9):
+        raise ValueError(f"MCF_MODULATION = {mod}: a scheme number 0 ... 5 (SVM, flat top, flat bottom, third harmonic, "
+                         "60 deg flat, Schoerner)")
     pp = updates.get("MCF_POLE_PAIRS")
     if pp is not None and (abs(pp - round(pp)) > 1e-6 or pp < 1 or pp > 50):
         raise ValueError(f"pole pairs {pp} is not a plausible integer")
@@ -406,6 +434,21 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              "  again at the next start). Test without an encoder: `qei.simRpm` != 0 (while stopped) replaces the decoder by a",
              "  virtual encoder (`simTheta`, `errSim`). No count for 0.5 s while the speed loop asks for half the current limit or",
              "  more: `MCF_FLT_QEI` (`error` 6), the next start aligns again.",
+             "* **modulation scheme** (`MCF_MODULATION`, rotor position selection tab of the MC tuner; `mcf.motor[k].ctl.modulation`",
+             "  can be changed over X2Cscope, also while running): 0 SVM (min/max centring), 1 flat top, 2 flat bottom, 3 third",
+             "  harmonic injection (1/6), 4 60 deg flat (DPWM1), 5 Schoerner (DPWM0, clamp 30 deg after the peak). The line-to-line",
+             "  voltages are the same; only the zero sequence (`ctl.vZero`) differs. A clamped phase is held at the limit of the duty",
+             "  window (minimum upper pulse, sampling window of the low-side shunts), so it still switches with that minimum pulse.",
+             "* **field weakening** (compiled in when a motor has `MCF_FW_ENABLE` = 1: rotor position selection *Field weakening* in",
+             "  the MC tuner, the values computed from the identified motor): above the speed where the back-EMF reaches the voltage",
+             "  limit, a negative d current lowers the stator flux. Voltage feedback: every speed-loop period an integrator drives",
+             "  `fw.idRef` so that `fw.u` = |vdq| / vLimit stays at `MCF_FW_VOLT_RATIO`, with a gain scheduled with the speed and Ld",
+             "  (crossover `MCF_FW_BW` at every speed); `-MCF_FW_ID_MAX <= idRef <= 0`, the speed PI keeps `fw.iqLim` =",
+             "  sqrt(iqMax^2 - id^2) of torque current. Below 30 % of the no-load base speed id returns to 0. The weakening also runs",
+             "  while a stopping motor coasts with the inverter on. Monitor / tune over X2Cscope: `mcf.motor[k].fw.*` (`enable`,",
+             "  `voltRatio`, `bw`, `idMax`, `u`, `idRef`, `iqLim`, `active`, `wBase`). **Caution**: above the no-load speed the",
+             "  back-EMF of the motor is higher than the bus can take when the inverter is switched off (fault, trap): the line-to-line",
+             "  back-EMF peak at the maximum speed must stay below the overvoltage limit of the board and the supply.",
               "",
               "## Safety",
               "",
@@ -610,8 +653,9 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     hfi_build = int(any(mo["macros"].get("MCF_HFI_ENABLE", 0.0) > 0.5 for mo in motors))
     hall_build = int(any(mo["macros"].get("MCF_HALL_ENABLE", 0.0) > 0.5 for mo in motors))
     qei_build = int(any(mo["macros"].get("MCF_QEI_ENABLE", 0.0) > 0.5 for mo in motors))
+    fw_build = int(any(mo["macros"].get("MCF_FW_ENABLE", 0.0) > 0.5 for mo in motors))
     write("mcf/mcf_app_config.h", _fill(tpl("mcf_app_config.h.in"), N=n_motors, POWER_ON_DELAY_MS=int(pod if pod else 50),
-                                        HFI_BUILD=hfi_build, HALL_BUILD=hall_build, QEI_BUILD=qei_build))
+                                        HFI_BUILD=hfi_build, HALL_BUILD=hall_build, QEI_BUILD=qei_build, FW_BUILD=fw_build))
     for k, mo in enumerate(motors, start=1):
         write(f"mcf/mcf_config_m{k}.h", _config_header(cfg_src, mo["macros"], mo["rows"], motor=k, motor_name=mo["name"]))
         write(f"mcf/mcf_cfg_m{k}.c", _fill(tpl("mcf_cfg_mK.c.in"), K=k, IDX=k - 1))

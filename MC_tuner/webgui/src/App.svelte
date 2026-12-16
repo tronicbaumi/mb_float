@@ -1,48 +1,63 @@
 <script>
   import { onMount } from 'svelte';
   import { appArgs, call, openPath } from './lib/engine.js';
-  import { app, conn, connect, loadSettings, log, motor, refreshPorts, saveSettings } from './lib/state.svelte.js';
+  import { app, collectSettings, conn, loadSettings, log, refreshPorts, saveSettings } from './lib/state.svelte.js';
+  import { nav } from './lib/nav.svelte.js';
   import Tabs from './lib/Tabs.svelte';
   import Connection from './panels/Connection.svelte';
   import MotorData from './panels/MotorData.svelte';
   import Log from './panels/Log.svelte';
-  import NotPorted from './panels/NotPorted.svelte';
+  import Dialog from './lib/Dialog.svelte';
+  import Turnkey from './tabs/Turnkey.svelte';
+  import Ident from './tabs/Ident.svelte';
   import CurrentLoop from './tabs/CurrentLoop.svelte';
-  import { applySettings as clSettings, capture, cl } from './tabs/currentLoop.svelte.js';
-  import { selftest } from './selftest.js';
+  import Speed from './tabs/Speed.svelte';
+  import RotorSelect from './tabs/RotorSelect.svelte';
+  import Estimator from './tabs/Estimator.svelte';
+  import Hfi from './tabs/Hfi.svelte';
+  import Hall from './tabs/Hall.svelte';
+  import Qei from './tabs/Qei.svelte';
+  import Export from './tabs/Export.svelte';
+  import X2c from './tabs/X2c.svelte';
+  import Boot from './tabs/Boot.svelte';
+  import Board from './tabs/Board.svelte';
+  import Hardware from './tabs/Hardware.svelte';
+  import { cl } from './tabs/currentLoop.svelte.js';
+  import { rotor } from './tabs/rotor.svelte.js';
+  import { demo, selftest } from './selftest.js';
 
-  // same structure as the PyQt window; ported: false = still only in MC_tuner.py
+  // same structure as the PyQt window (its Settings windows Boot loader / Board editor are tabs here)
   const mainTabs = [
-    { id: 'turnkey', label: 'Turnkey (one click)', ported: false },
+    { id: 'turnkey', label: 'Turnkey (one click)' },
     { id: 'tune', label: 'Identification and Tuning' },
-    { id: 'rotor', label: 'Rotor position', ported: false },
-    { id: 'export', label: 'Parameters / firmware export', ported: false },
-    { id: 'x2c', label: 'pyX2Cscope', ported: false },
-    { id: 'boot', label: 'Boot loader', ported: false },
-    { id: 'board', label: 'Board editor', ported: false },
+    { id: 'rotor', label: 'Rotor position' },
+    { id: 'export', label: 'Parameters / firmware export' },
+    { id: 'x2c', label: 'pyX2Cscope' },
+    { id: 'boot', label: 'Boot loader' },
+    { id: 'board', label: 'Board editor' },
   ];
   const tuneTabs = [
-    { id: 'ident', label: 'Motor identification', ported: false },
-    { id: 'current', label: 'Current loop (Id / Iq)' },
-    { id: 'speed', label: 'Speed loop', ported: false },
+    { id: 'ident', label: 'Motor identification', comp: Ident },
+    { id: 'current', label: 'Current loop (Id / Iq)', comp: CurrentLoop },
+    { id: 'speed', label: 'Speed loop', comp: Speed },
   ];
-  const rotorTabs = [
-    { id: 'select', label: 'Selection', ported: false },
-    { id: 'est', label: 'Sensorless estimator', ported: false },
-    { id: 'hfi', label: 'HFI (standstill)', ported: false },
-    { id: 'hall', label: 'Hall sensors', ported: false },
-    { id: 'qei', label: 'Encoder (QEI)', ported: false },
+  // the HFI tab is off while Ld and Lq differ too little (as the PyQt GUI)
+  const rotorTabs = $derived([
+    { id: 'select', label: 'Selection', comp: RotorSelect },
+    { id: 'est', label: 'Sensorless estimator', comp: Estimator },
+    { id: 'hfi', label: 'HFI (standstill)', comp: Hfi, disabled: !rotor.hfiOk,
+      title: rotor.hfiOk ? '' : 'Needs Ld and Lq to differ by at least 10 % - measure the motor or enter Ld / Lq on the current-loop tab' },
+    { id: 'hall', label: 'Hall sensors', comp: Hall },
+    { id: 'qei', label: 'Encoder (QEI)', comp: Qei },
+  ]);
+  const pageTabs = [
+    { id: 'turnkey', comp: Turnkey }, { id: 'export', comp: Export }, { id: 'x2c', comp: X2c }, { id: 'boot', comp: Boot },
+    { id: 'board', comp: Board },
   ];
-  const topTabs = [{ id: 'motor', label: 'Motor data (nameplate)' }, { id: 'hw', label: 'Hardware', ported: false }];
+  const topTabs = [{ id: 'motor', label: 'Motor data (nameplate)' }, { id: 'hw', label: 'Hardware' }];
 
-  let main = $state('tune');
-  let tune = $state('current');
-  let rotor = $state('select');
-  let top = $state('motor');
   let here = '';
   let loaded = $state(false);
-
-  const label = (list, id) => list.find((t) => t.id === id)?.label ?? id;
 
   onMount(async () => {
     const args = await appArgs();
@@ -50,25 +65,22 @@
     here = info.here;
     app.defaultElf = info.default_elf;
     conn.elf = info.default_elf;
-    const s = await loadSettings();
-    clSettings(s);
-    app.sim = !!args.sim;                     // command line wins over the settings file
+    await loadSettings();                       // every tab reads its keys (onLoad)
+    app.sim = !!args.sim;                       // command line wins over the settings file
     if (args.port) conn.port = args.port;
     if (args.elf) conn.elf = args.elf;
     loaded = true;
     refreshPorts();
-    // (testing / docs) npm start -- --sim --screenshot out.png
-    window.__demo = async () => {
-      if (!(await connect())) return;
-      await capture();
-    };
+    // (testing / docs) npm start -- --sim --screenshot out.png [--demo current|turnkey|<test name>]
+    window.__demo = (mode) => demo(mode === 'current' ? 'currentLoop' : mode);
     window.__selftest = selftest;                // npm run selftest
   });
 
-  // settings are written 1 s after the last change (the window may be closed at any time)
+  // settings are written 1 s after the last change (the window may be closed at any time); collectSettings() reads
+  // every value of every tab, so this effect runs on each change
   let saveTimer = null;
   $effect(() => {
-    motor.v; motor.i; motor.n; motor.pp; motor.kv; conn.port; conn.elf; cl.bw; cl.os; cl.delay;
+    JSON.stringify(collectSettings());
     if (!loaded) return;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveSettings, 1000);
@@ -84,10 +96,10 @@
   <header>
     <Connection />
     <div class="toptabs">
-      <Tabs items={topTabs} bind:active={top} small />
+      <Tabs items={topTabs} bind:active={nav.top} small />
       <div class="tabbody">
-        {#if top === 'motor'}<MotorData derivedText={cl.derivedText} />
-        {:else}<NotPorted title="Hardware (board file)" />{/if}
+        <div data-tab="motor" hidden={nav.top !== 'motor'}><MotorData derivedText={cl.derivedText} /></div>
+        <div data-tab="hw" hidden={nav.top !== 'hw'}><Hardware /></div>
       </div>
     </div>
     <div class="help">
@@ -95,32 +107,39 @@
     </div>
   </header>
 
-  <Tabs items={mainTabs} bind:active={main} />
+  <Tabs items={mainTabs} bind:active={nav.main} />
   <section class="body">
     <!-- every page stays mounted (state, plots), only the visible one is shown -->
-    <div class="tabpage" hidden={main !== 'tune'}>
-      <Tabs items={tuneTabs} bind:active={tune} />
+    {#each pageTabs as p (p.id)}
+      <div class="tabpage" data-tab={p.id} hidden={nav.main !== p.id}><p.comp /></div>
+    {/each}
+    <div class="tabpage" hidden={nav.main !== 'tune'}>
+      <Tabs items={tuneTabs} bind:active={nav.tune} />
       <div class="tabbody fill">
-        <div class="fill" hidden={tune !== 'current'}><CurrentLoop /></div>
-        {#if tune !== 'current'}<NotPorted title={label(tuneTabs, tune)} />{/if}
+        {#each tuneTabs as p (p.id)}
+          <div class="fill" data-tab={p.id} hidden={nav.tune !== p.id}><p.comp /></div>
+        {/each}
       </div>
     </div>
-    <div class="tabpage" hidden={main !== 'rotor'}>
-      <Tabs items={rotorTabs} bind:active={rotor} />
-      <div class="tabbody fill"><NotPorted title={label(rotorTabs, rotor)} /></div>
+    <div class="tabpage" hidden={nav.main !== 'rotor'}>
+      <Tabs items={rotorTabs} bind:active={nav.rotor} />
+      <div class="tabbody fill">
+        {#each rotorTabs as p (p.id)}
+          <div class="fill" data-tab={p.id} hidden={nav.rotor !== p.id}><p.comp /></div>
+        {/each}
+      </div>
     </div>
-    {#if main !== 'tune' && main !== 'rotor'}
-      <div class="tabpage"><NotPorted title={label(mainTabs, main)} /></div>
-    {/if}
   </section>
   <Log />
 </div>
+<Dialog />
 
 <style>
   .app { display: flex; flex-direction: column; height: 100vh; padding: 6px 8px; box-sizing: border-box; gap: 4px; }
   header { display: flex; gap: 10px; align-items: stretch; }
   .toptabs { display: flex; flex-direction: column; }
   .toptabs .tabbody { border: 1px solid var(--border); border-top: 0; padding: 6px 8px; background: var(--panel); flex: 1; }
+  .toptabs [hidden] { display: none; }
   .help { margin-left: auto; }
   .body { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-top: 0;
           background: var(--panel); padding: 6px; }

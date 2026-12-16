@@ -42,6 +42,7 @@
 #define MCF_HFI_BUILD           @HFI_BUILD@u            /* 1: initial position detection + high-frequency injection start is compiled in */
 #define MCF_HALL_BUILD          @HALL_BUILD@u            /* 1: Hall-sensor commutation (mcf.motor[k].hall, MCF_HALL_ENABLE) is compiled in */
 #define MCF_QEI_BUILD           @QEI_BUILD@u            /* 1: encoder commutation (mcf.motor[k].qei, MCF_QEI_ENABLE) is compiled in */
+#define MCF_FW_BUILD            @FW_BUILD@u            /* 1: field weakening (mcf.motor[k].fw, MCF_FW_ENABLE) is compiled in */
 
 #define MCF_POWER_ON_DELAY_MS   @POWER_ON_DELAY_MS@u            /* before the peripherals are set up */
 #define MCF_DEBOUNCE_MS         7u             /* buttons                           */

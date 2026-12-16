@@ -97,12 +97,11 @@ python MC_tuner.py                 # board
 python MC_tuner.py --sim           # simulator
 ```
 
-### New GUI (Electron + Svelte, being ported)
+### New GUI (Electron + Svelte)
 
-`webgui/` is the next GUI: Electron + Svelte in front of a headless Python engine (`mc_tuner_server.py`, the same tuner
-code). So far it has the connection, the motor data, the log and the **Current loop (Id / Iq)** tab. The tabs that
-are not ported yet are shown in italics, and the PyQt GUI stays the full tool until all of them are done. See
-[webgui/README.md](webgui/README.md).
+`webgui/` is the next GUI: Electron + Svelte in front of a headless Python engine (`mc_tuner_server.py` with its tab
+modules `srv_*.py`, the same tuner code). It has every tab of the PyQt GUI; the Boot loader and the Board editor, Settings
+windows in the PyQt GUI, are tabs there. Both GUIs share `mc_tuner_settings.json`. See [webgui/README.md](webgui/README.md). Its command line: `python mc_tuner_webcli.py [options] ACTION ...` (every function of the web GUI's tabs, same engine and settings; see [webgui/README.md](webgui/README.md), section *Command line*).
 
 ### Also needed
 
@@ -425,6 +424,29 @@ virtual encoder (`simTheta`, `errSim`): on the board the speed was exact from 30
 one count; without an encoder the decoder stays at 0 counts (the alignment check then refuses the start). No count for 0.5 s at half
 the current limit or more while running: `MCF_FLT_QEI` (`error` 6), the next start aligns again.
 
+**Modulation (generated firmware).** Rotor position tab -> *Selection* -> *Modulation* (settings key `modulation`, macro
+`MCF_MODULATION`, `modulation.py`): SVM (default, min/max centring), flat top (DPWMMAX), flat bottom (DPWMMIN), third harmonic
+injection (1/6), 60 deg flat (DPWM1: the phase with the largest |voltage| clamped 60 deg around each peak), Schoerner (DPWM0:
+the 60 deg clamp shifted 30 deg after each peak). The line-to-line voltages and the voltage range are the same for every
+scheme; only the zero-sequence voltage (`mcf.motor[k].ctl.vZero`) differs. A clamped phase is held at the limit of the duty
+window (minimum pulse of the upper transistor, sampling window of the low-side shunts), so it keeps switching with that
+minimum pulse. `mcf.motor[k].ctl.modulation` (0 ... 5) can be changed over X2Cscope while the motor runs. The harness
+firmware always uses SVM.
+
+**Field weakening (generated firmware).** Rotor position tab -> *Selection* -> **Field weakening in the generated project**
+(independent of the rotor position solution; settings key `fw_en`). The values are computed from the identified motor - no extra
+measurement run (`fieldweak.py`): the export tab lists `MCF_FW_ENABLE`, `MCF_FW_VOLT_RATIO` (0.92: |vdq| / voltage limit held),
+`MCF_FW_BW` (25 Hz crossover), `MCF_FW_ID_MAX` (min(50 % of the current limit, 90 % of flux / Ld)) and, as information, the
+no-load base speed, the top speed with the d current limit and the safe speed (line-to-line back-EMF peak = 90 % of the 56 V
+overvoltage threshold - an inverter trip above it charges the bus too high). The selection tab shows the same and warns when the
+maximum speed of the project (rated speed) is above the voltage limit without field weakening, above the reachable top speed, or
+above the safe speed. Firmware (compiled in only when a motor has `MCF_FW_ENABLE = 1`, `MCF_FW_BUILD`): voltage feedback - every
+speed-loop period an integrator drives `fw.idRef` so that `fw.u` = |vdq| / vLimit stays at the ratio, with a gain scheduled with
+the speed and Ld (same crossover at every speed); `-idMax <= id <= 0`, the speed PI keeps `fw.iqLim = sqrt(iqMax^2 - id^2)`; below
+30 % of the base speed id returns to 0; it also runs while a stopping motor coasts with the inverter on. X2Cscope:
+`mcf.motor[k].fw.*` (`enable`, `voltRatio`, `bw`, `idMax`, `u`, `idRef`, `iqLim`, `active`, `wBase`). Verified with
+`test_fieldweak.py` (the control code transcribed on a PMSM model, export, XC-DSC builds); not run on a motor yet.
+
 Notes: with a **free, light rotor** a torque of several amperes accelerates it to the speed limit within milliseconds - for a
 high-torque test clamp or load the shaft (or use the speed mode). The sine mode has a lower PLL bandwidth than the square wave and
 needs a gentler slew (set by *Suggest settings*); use the square wave when the rotor accelerates fast. HFI is a standstill / low-speed method:
@@ -729,6 +751,8 @@ calibration ...) but works on a copy: the file is not changed unless `--save` is
 | `--motor-xml FILE` | *Load motor...* (motorBench motor file) |
 | `--board FILE\|NAME` | Hardware tab: board (built-in by a part of its name, e.g. `ak512`, or a custom YAML file) |
 | `--rotor estimator\|hfi\|hall\|qei` | rotor position solution of the generated firmware (Rotor position -> Selection) |
+| `--fieldweak on\|off` | field weakening in the generated firmware (Rotor position -> Selection) |
+| `--modulation svm\|flattop\|flatbottom\|thi\|flat60\|schoerner` | modulation scheme of the generated firmware (Rotor position -> Selection) |
 | `--out DIR`, `--name NAME`, `--opt 1\|2\|3\|s`, `--oc A`, `--motors N` | export tab |
 | `--image FILE`, `--no-request` | boot loader window: application image, request box off |
 | `--set FIELD=VALUE` (repeatable) | **any** field by its name, e.g. `--set m_repeats=3 --set bw_spin=1500 --set hl_maxrpm=2000`; `fields` lists them (name, type, value, tooltip) |
@@ -861,6 +885,8 @@ python test_hall_export.py                       # Hall commutation in the gener
 python test_gui_hall_export_sim.py               # rotor position 'Hall sensors' -> export rows, refusal without calibration, settings
 python test_cli_sim.py                           # command line: a whole session in the simulator, refusals, exit codes
 python test_qei_export.py                        # encoder commutation in the generated firmware: checks, export, build, X2Cscope variables
+python test_fieldweak.py                         # field weakening: parameters, the firmware algorithm on a PMSM model, export, builds
+python test_modulation.py                        # modulation schemes: zero sequence (line voltages, duty window, clamping), export, build
 python test_gui_qei_export_sim.py                # rotor position 'Encoder (QEI)' -> export rows, refusal without calibration, settings
 python test_hfi_model.py                         # HFI algorithm (Python mirror of the firmware) - no hardware
 python test_hfi_sim.py / test_gui_hfi_sim.py     # HFI: pulses, closed loop from standstill, torque step; tab enable rule (Ld / Lq >= 10 %)

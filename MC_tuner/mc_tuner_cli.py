@@ -169,6 +169,9 @@ def build_parser() -> argparse.ArgumentParser:
     g = ap.add_argument_group("hardware, export, boot loader")
     g.add_argument("--board", help="board file or name (Hardware tab), e.g. dspic33ak512mc510")
     g.add_argument("--rotor", choices=["estimator", "hfi", "hall", "qei"], help="rotor position solution of the generated firmware")
+    g.add_argument("--fieldweak", choices=["on", "off"], help="field weakening in the generated firmware (Rotor position -> Selection)")
+    g.add_argument("--modulation", choices=["svm", "flattop", "flatbottom", "thi", "flat60", "schoerner"],
+                   help="modulation scheme of the generated firmware (Rotor position -> Selection)")
     g.add_argument("--out", help="output directory of the generated project")
     g.add_argument("--name", help="name of the generated project (folder NAME.X)")
     g.add_argument("--opt", choices=["1", "2", "3", "s"], help="optimisation level of the generated project")
@@ -332,6 +335,10 @@ class Cli:
             e = self.select_rotor(a.rotor)
             if e:
                 err.append(e)
+        if a.fieldweak:
+            w.rs_fw.setChecked(a.fieldweak == "on")
+        if a.modulation:
+            w.rs_mod.setCurrentIndex(w.rs_mod.findData(a.modulation))
         for item in a.set:
             if "=" not in item:
                 err.append(f"--set {item}: FIELD=VALUE expected")

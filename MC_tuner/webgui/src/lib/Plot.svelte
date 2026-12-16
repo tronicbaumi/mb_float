@@ -1,5 +1,5 @@
 <script>
-  // time plot (uPlot: fast enough for the live modes); data = [x[], y1[], y2[], ...], series = [{label, color}]
+  // time plot (uPlot: fast enough for the live modes); data = [x[], y1[], y2[], ...], series = [{label, color, dash?, width?}]
   import uPlot from 'uplot';
   import 'uplot/dist/uPlot.min.css';
 
@@ -20,7 +20,8 @@
       cursor: sync ? { sync: { key: sync } } : {},
       scales: { x: { time: false } },
       axes: [axis(xLabel), axis(yLabel)],
-      series: [{ label: 'x' }, ...series.map((s) => ({ label: s.label, stroke: s.color, width: 2, points: { show: false } }))],
+      series: [{ label: 'x' }, ...series.map((s) => ({ label: s.label, stroke: s.color, width: s.width ?? 2, dash: s.dash,
+                                                     points: { show: false } }))],
       hooks: {
         draw: [(u) => {
           if (vline == null) return;
@@ -42,6 +43,7 @@
   }
 
   $effect(() => {
+    xLabel; yLabel;                        // a new axis label rebuilds the plot (the turnkey trace switches A / rpm / V)
     const ro = new ResizeObserver(() => {
       const legend = series.length > 1 ? 26 : 0;
       const w = Math.max(200, box.clientWidth), h = Math.max(120, box.clientHeight - legend);

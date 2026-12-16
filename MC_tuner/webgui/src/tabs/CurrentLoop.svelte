@@ -70,8 +70,8 @@
       <legend>Actions</legend>
       <div class="buttons2">
         <button onclick={capture} disabled={!idle}>Capture step response</button>
-        <button class:on={app.live} onclick={toggleLive} disabled={!(app.connected && (!app.busy || app.live))}>
-          {app.live ? 'Live (running) - stop' : 'Live (repeat capture)'}</button>
+        <button class:on={app.live === 'i'} onclick={toggleLive} disabled={!(app.connected && (!app.busy || app.live === 'i'))}>
+          {app.live === 'i' ? 'Live (running) - stop' : 'Live (repeat capture)'}</button>
         <button onclick={() => autotune(false)} disabled={!idle}>Auto-tune selected axis</button>
         <button onclick={() => autotune(true)} disabled={!idle}>Auto-tune Id + Iq</button>
         <button class="stop" onclick={stop} disabled={!app.connected}>STOP / SAFE STATE</button>

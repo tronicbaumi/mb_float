@@ -1,7 +1,27 @@
 // GUI self-test against the simulator: clicks the real buttons and checks the result
-//   npm run selftest        (= electron . --sim --selftest; exit code 1 when a check fails)
+//   npm run selftest                       (= electron . --sim --selftest; exit code 1 when a check fails)
+//   npm run selftest -- --only hall,qei    (some tabs; names as in TESTS)
+// Each tab has its test in src/tabs/<name>.selftest.js: export default async function (t) {...}; it starts and ends
+// disconnected. A module may also export demo(t): the state for its screenshot (npm start -- --sim --screenshot x.png --demo <name>).
 import { app } from './lib/state.svelte.js';
-import { cl, last, piChanged } from './tabs/currentLoop.svelte.js';
+import { showTab } from './lib/nav.svelte.js';
+import * as currentLoop from './tabs/currentLoop.selftest.js';
+import * as turnkey from './tabs/turnkey.selftest.js';
+import * as ident from './tabs/ident.selftest.js';
+import * as speed from './tabs/speed.selftest.js';
+import * as rotorSelect from './tabs/rotorSelect.selftest.js';
+import * as estimator from './tabs/estimator.selftest.js';
+import * as hfi from './tabs/hfi.selftest.js';
+import * as hall from './tabs/hall.selftest.js';
+import * as qei from './tabs/qei.selftest.js';
+import * as exportTab from './tabs/export.selftest.js';
+import * as x2c from './tabs/x2c.selftest.js';
+import * as boot from './tabs/boot.selftest.js';
+import * as board from './tabs/board.selftest.js';
+import * as hardware from './tabs/hardware.selftest.js';
+
+export const TESTS = { currentLoop, turnkey, ident, speed, rotorSelect, estimator, hfi, hall, qei, export: exportTab, x2c, boot,
+                       board, hardware };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -14,51 +34,60 @@ async function until(cond, ms = 30000) {
   return true;
 }
 
-const button = (text) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(text));
-const logged = (text, from) => app.log.slice(from).some((l) => l.text.startsWith(text));
-
-export async function selftest() {
-  const out = [];
-  const check = (cond, text) => out.push(`${cond ? 'ok  ' : 'FAIL'}  ${text}`);
-  const click = async (text, doneLog, ms) => {
-    const b = button(text);
-    if (!b || b.disabled) { check(false, `button "${text}" ${b ? 'is disabled' : 'not found'}`); return false; }
-    const from = app.log.length;
-    b.click();
-    return doneLog ? until(() => logged(doneLog, from) && !app.busy, ms) : true;
+/** the helpers a tab test gets; out: the result lines */
+export function helpers(out, prefix = '') {
+  let root = document;                                  // scope(): buttons of that tab first
+  const visible = (b) => !b.closest('[hidden]');
+  const find = (r, text) => [...r.querySelectorAll('button')].filter(visible).find((b) => b.textContent.trim().startsWith(text));
+  const t = {
+    app, sleep, until,
+    check: (cond, text) => { out.push(`${cond ? 'ok  ' : 'FAIL'}  ${prefix}${text}`); return !!cond; },
+    logged: (text, from = 0) => app.log.slice(from).some((l) => l.text.startsWith(text)),
+    /** a visible button whose text starts with `text`: in the current tab first, then anywhere (connection bar, dialogs) */
+    button: (text) => (root !== document && find(root, text)) || find(document, text),
+    /** shows the tab and searches its buttons first: scope('rotor', 'hall'), scope('export'), scope('top', 'hw') */
+    scope: async (main, sub) => {
+      showTab(main, sub);
+      await sleep(100);
+      const id = main === 'top' || sub ? sub : main;
+      root = document.querySelector(`[data-tab="${id}"]`) ?? document;
+      return root;
+    },
+    /** clicks the button; with doneLog: waits until a log line starts with it and no job runs */
+    click: async (text, doneLog, ms) => {
+      const b = t.button(text);
+      if (!b || b.disabled) { t.check(false, `button "${text}" ${b ? 'is disabled' : 'not found'}`); return false; }
+      const from = app.log.length;
+      b.click();
+      return doneLog ? until(() => t.logged(doneLog, from) && !app.busy, ms) : true;
+    },
   };
+  return t;
+}
 
-  check(button('Capture step response').disabled, 'test buttons disabled before connect');
-  await click('Connect');
-  check(await until(() => app.connected), 'connect (simulator)');
-  check(await until(() => app.status.tone === 'good', 5000), `status poll: ${app.status.text}`);
-  check(!button('Capture step response').disabled, 'test buttons enabled after connect');
-
-  const before = last.value;
-  check(await click('Capture step response', 'capture done'), 'capture');
-  check(last.value !== before && last.value?.measured?.length > 100, `capture plotted (${last.value?.measured?.length} samples)`);
-  check(document.querySelector('.metrics')?.textContent.includes('rise 10-90'), 'step metrics shown');
-
-  await click('Live');
-  check(await until(() => app.live), 'live mode on');
-  check(button('Capture step response').disabled && !button('Live').disabled, 'only Live / STOP while live');
-  const n0 = last.value;
-  cl.kp.d = 0.3;
-  piChanged();
-  await sleep(2000);
-  check(last.value !== n0, 'live captures arrive');
-  await click('Live');
-  check(await until(() => !app.live && !app.busy), 'live mode off');
-  cl.kp.d = 0;
-  check(await click('Read from target', ''), 'read gains');
-  check(await until(() => Math.abs(cl.kp.d - 0.3) < 1e-6, 5000), `the live edit reached the target (Kp_d ${cl.kp.d})`);
-
-  check(await click('Auto-tune selected axis', 'auto-tune finished', 120000), 'auto-tune Id');
-  check(Math.abs(cl.kp.d - 0.3) > 1e-4, `auto-tune result shown (Kp_d ${cl.kp.d})`);
-
-  await click('STOP');
-  check(await until(() => app.log.some((l) => l.text === 'safe state applied'), 10000), 'STOP -> safe state');
-  await click('Disconnect');
-  check(await until(() => !app.connected), 'disconnect');
+export async function selftest(only) {
+  const out = [];
+  const names = only ? String(only).split(',').map((s) => s.trim()).filter(Boolean) : Object.keys(TESTS);
+  for (const name of names) {
+    const mod = TESTS[name];
+    if (!mod) { out.push(`FAIL  unknown test ${name}`); continue; }
+    const t = helpers(out, `${name}: `);
+    try {
+      await mod.default(t);
+    } catch (e) {
+      t.check(false, `exception: ${e?.stack ?? e}`);
+    }
+    if (app.connected || app.monitor) {                 // the next test starts disconnected
+      await t.click('Disconnect');
+      await until(() => !app.connected && !app.monitor, 10000);
+    }
+  }
   return out;
+}
+
+/** screenshot demo of a tab (the test module's demo(t)) */
+export async function demo(name) {
+  const mod = TESTS[name];
+  if (!mod?.demo) throw new Error(`no demo "${name}"`);
+  await mod.demo(helpers([]));
 }

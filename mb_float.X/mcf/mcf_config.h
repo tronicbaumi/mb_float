@@ -274,6 +274,33 @@
 #define MCF_QEI_ALIGN_TIME      0.3f           /* s   duration of each of the two alignment steps            */
 
 /* ------------------------------------------------------------------ */
+/* Modulation (zero-sequence voltage of the PWM)                       */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only (the MC tuner writes it from the rotor position selection tab).  The
+ * line-to-line voltages are the same for every scheme; the zero sequence added to the three phase voltages differs:
+ *   0 = SVM (min/max centring, symmetrical zero vectors)  1 = flat top (max phase at the upper duty limit)
+ *   2 = flat bottom (min phase at the lower duty limit)  3 = third harmonic injection (1/6)
+ *   4 = 60 deg flat (DPWM1: the phase with the largest |voltage| clamped, 60 deg around its peak)
+ *   5 = Schoerner (DPWM0: 60 deg clamp shifted 30 deg after the peak)
+ * The clamped phase is held at the limit of the duty window (MCF_DUTY_MIN / MCF_DUTY_MAX: minimum pulse of the upper
+ * transistor, sampling window of the low-side shunts).  The harness firmware (mb_float.X) always uses SVM. */
+#define MCF_MODULATION          0.0f           /*     modulation scheme 0 ... 5, see above                    */
+
+/* ------------------------------------------------------------------ */
+/* Field weakening                                                     */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only (the MC tuner computes these values from the identified motor: rotor
+ * position selection tab, "Field weakening").  Above the speed where the back-EMF reaches the voltage limit, a negative d
+ * current lowers the stator flux: an integrator drives id so that |vdq| stays at MCF_FW_VOLT_RATIO x the voltage limit
+ * (voltage feedback, crossover MCF_FW_BW, gain scheduled with the speed and Ld), id >= -MCF_FW_ID_MAX, the torque current is
+ * limited to sqrt(iqMax^2 - id^2).  Below 30 % of the no-load base speed id returns to 0.  The harness firmware (mb_float.X)
+ * does not use these values. */
+#define MCF_FW_ENABLE           0.0f           /* 1 = field weakening above the voltage limit                 */
+#define MCF_FW_VOLT_RATIO       0.92f          /*     |vdq| / voltage limit held by the field weakening       */
+#define MCF_FW_BW               157.0796f      /* rad/s  crossover of the voltage loop (25 Hz)                */
+#define MCF_FW_ID_MAX           4.5f           /* A   largest negative d current (magnitude)                  */
+
+/* ------------------------------------------------------------------ */
 /* Dead-time / semiconductor voltage-drop compensation                 */
 /* ------------------------------------------------------------------ */
 /* Per phase the inverter loses  Vdt * clip(i_phase / knee, -1, 1)  (sign of the phase current; linear below the knee
