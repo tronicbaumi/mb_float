@@ -10,7 +10,7 @@
  "port": "COM23",
  "elf": "C:\\_data\\github\\mb_float_webgui\\mb_float.X\\out\\mb_float\\mb_float.elf",
  "xdir": "C:\\_data\\github\\mb_float\\generated",
- "xname": "act57blf02_pll_ft",
+ "xname": "act57blf02_hfi",
  "xopt": "2",
  "xoc": 21.2,
  "hfi_en": false,
@@ -160,5 +160,7 @@
   "trend_s": 30.0
  },
  "fw_en": false,
- "modulation": "flattop"
+ "modulation": "svm",
+ "autoconnect": true,
+ "advanced": false
 }

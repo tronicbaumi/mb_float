@@ -47,7 +47,7 @@
       <legend>Run</legend>
       <div class="run">
         <button class="go" onclick={runTurnkey} disabled={app.busy || tk.active || !!app.engineDown || !!boot.running}
-                title="not connected: connects first. When the chip runs a generated project (no tuner harness) or no application, the harness mb_float.X is loaded with the boot loader (after a confirmation), then the tuning starts">
+                title="not connected: connects first. When the chip runs a generated project (no tuner harness) or no application, the harness mb_float.X is loaded with the boot loader automatically (built first when needed), then the tuning starts">
           Run turnkey tuning</button>
         <button class="stop" onclick={stop} disabled={!app.connected}>STOP / SAFE STATE</button>
         <button onclick={clearFault} disabled={!app.connected || app.busy}>Clear fault</button>

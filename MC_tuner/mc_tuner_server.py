@@ -626,12 +626,14 @@ class Server(TuningMixin, RotorMixin, SensorsMixin, ExportMixin, X2cMixin, BootM
         -> {"action": "connect"} | {"action": "load", "what", "image", "request"} | {"action": "error", "errors"}"""
         if self.connected:
             return {"action": "connect"}
+        if hasattr(self, "x2c_close_own"):
+            self.x2c_close_own()                               # a generated project connected for the pyX2Cscope tab
         try:                                                   # the turnkey run needs the harness: build it when missing
             self.ensure_harness("the turnkey tuning needs it")
         except RpcError as exc:
             self.log("turnkey: not started - the harness can not be loaded with the boot loader")
             return {"action": "error", "errors": [str(exc)]}
-        candidates = boot_update.known_elfs(elf or DEFAULT_ELF, self.running_elf)
+        candidates = self._turnkey_candidates(elf)
         self.log("turnkey: checking the firmware on the chip ...")
 
         def work():
@@ -662,12 +664,22 @@ class Server(TuningMixin, RotorMixin, SensorsMixin, ExportMixin, X2cMixin, BootM
                 else os.path.splitext(os.path.basename(ident))[0])
         return {"action": "load", "what": what, "image": image, "request": crc is not None}
 
+    def _turnkey_candidates(self, elf: str = "") -> list:
+        """ELFs the firmware on the chip may belong to - the same as connect and the Boot loader tab: the ELF of the
+        connection, the build loaded last, the export project (the tab's, else the settings file's), the harness and
+        generated/*.X"""
+        out = boot_update.known_elfs(elf or DEFAULT_ELF, self.running_elf,
+                                     *(self.export_elf_candidates() if hasattr(self, "export_elf_candidates") else []))
+        if hasattr(self, "_boot_candidates"):
+            out += [e for e in self._boot_candidates(elf or DEFAULT_ELF) if e not in out]
+        return out
+
     def m_turnkey_load_harness(self, port: str, image: str, request: bool, baud: int = 115200):
         """loads the harness image with the boot loader (MDFU), then checks that it runs; returns that check"""
         if self.connected:
             raise RpcError("disconnect first")
         img = boot_image.load_image(image)[0]
-        candidates = boot_update.known_elfs(DEFAULT_ELF, self.running_elf)
+        candidates = self._turnkey_candidates("")
         self.log("turnkey: loading the tuner harness with the boot loader ...")
 
         def work():

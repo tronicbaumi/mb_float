@@ -1,6 +1,6 @@
 // Turnkey (one click) tab: state and actions (the page is Turnkey.svelte); MC_tuner.py: _build_turnkey_page, do_turnkey
 import { call, on } from '../lib/engine.js';
-import { askMotorData, confirmBox, messageBox } from '../lib/dialog.svelte.js';
+import { askMotorData, messageBox } from '../lib/dialog.svelte.js';
 import { app, conn, connect, disconnect, job, log, motorParams, showTargetValues } from '../lib/state.svelte.js';
 import { ident } from './ident.svelte.js';
 import { speedParams } from './speed.svelte.js';
@@ -86,8 +86,10 @@ export async function runTurnkey() {
   }
 }
 
-/** not connected: connect; when the chip runs another firmware (a generated project) or none, load the harness first */
-async function prepare() {
+/** not connected: connect; when the chip runs another firmware (a generated project) or none, the harness is loaded with
+ *  the boot loader first - automatically, the turnkey tuning needs it (the generated project can be loaded again on the
+ *  Boot loader tab or with Generate + build + program) */
+export async function prepare() {
   if (app.monitor) await disconnect();               // a firmware without harness, connected for the pyX2Cscope tab
   if (!app.sim) {
     prep('checking the firmware on the chip ...');
@@ -101,11 +103,7 @@ async function prepare() {
       return false;
     }
     if (chk.action === 'load') {
-      const yes = await confirmBox('Turnkey - load the tuner harness',
-        `The chip runs ${chk.what}, not the tuner harness mb_float.X that the turnkey tuning needs.\n\n`
-        + `Load the harness with the boot loader now and start the turnkey tuning afterwards?\n\n${chk.image}\n\n`
-        + 'The motor must be stopped (the boot request is ignored while it runs).');
-      if (!yes) { prep('not started'); return false; }
+      log(`turnkey: the chip runs ${chk.what}, not the tuner harness - loading ${chk.image} with the boot loader`);
       prep('loading the tuner harness with the boot loader ...');
       const verified = await job('turnkey.load_harness', { port: conn.port, image: chk.image, request: chk.request,
                                                             baud: conn.baud });
@@ -113,7 +111,17 @@ async function prepare() {
       prep('harness loaded - connecting ...');
     }
   }
-  if (!(await connect())) { prep('not started - no connection to the tuner harness'); return false; }
+  if (!(await connect())) {
+    if (app.monitor) {                                 // answers, but a build without harness the GUI does not know
+      prep('not started - the chip runs a firmware without the tuner harness');
+      await messageBox('Turnkey', `The chip runs ${app.monitor.split(/[\\/]/).pop()}, a firmware without the tuner harness, `
+        + 'and it could not be asked to enter the boot loader. Load the harness on the Boot loader tab (Harness build -> '
+        + 'Update firmware) and start the turnkey tuning again.');
+      return false;
+    }
+    prep('not started - no connection to the tuner harness');
+    return false;
+  }
   return true;
 }
 

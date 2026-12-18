@@ -7,6 +7,7 @@ import { app } from './lib/state.svelte.js';
 import { showTab } from './lib/nav.svelte.js';
 import * as currentLoop from './tabs/currentLoop.selftest.js';
 import * as turnkey from './tabs/turnkey.selftest.js';
+import * as tkharness from './tabs/tkharness.selftest.js';
 import * as ident from './tabs/ident.selftest.js';
 import * as speed from './tabs/speed.selftest.js';
 import * as rotorSelect from './tabs/rotorSelect.selftest.js';
@@ -23,7 +24,7 @@ import * as autoconnect from './lib/autoconnect.selftest.js';
 import * as optionsTest from './lib/options.selftest.js';
 import { setAdvanced } from './lib/options.svelte.js';
 
-export const TESTS = { options: optionsTest, currentLoop, turnkey, ident, speed, rotorSelect, estimator, hfi, hall, qei, export: exportTab, x2c, boot,
+export const TESTS = { options: optionsTest, currentLoop, turnkey, tkharness, ident, speed, rotorSelect, estimator, hfi, hall, qei, export: exportTab, x2c, boot,
                        board, hardware, autoconnect };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
