@@ -10,6 +10,7 @@
 import { call, on, openFile, saveFile } from '../lib/engine.js';
 import { app, conn, log, onConnected, onLoad, onSave } from '../lib/state.svelte.js';
 import { showTab } from '../lib/nav.svelte.js';
+import { auto } from '../lib/autoconnect.svelte.js';
 import { messageBox } from '../lib/dialog.svelte.js';
 
 export const MAX_CHANNELS = 8;
@@ -377,8 +378,11 @@ export async function refreshSession() {
 }
 
 onConnected(async (res) => {
+  const automatic = auto.connecting;                     // read before the await: the connect has returned by then
   await refreshSession();
-  if (res.monitor) showTab('x2c');                       // a firmware without the tuner harness: only this tab
+  // a firmware without the tuner harness: only this tab works - shown after Connect, not after the automatic connection
+  // (the GUI stays e.g. on Turnkey, whose Run loads the harness itself)
+  if (res.monitor && !automatic) showTab('x2c');
 });
 on('connected', (c) => { if (!c) setSession(null); });
 on('engine-exit', () => setSession(null));

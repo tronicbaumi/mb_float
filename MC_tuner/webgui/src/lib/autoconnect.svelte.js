@@ -16,6 +16,7 @@ export const auto = $state({
   enabled: true,
   suspended: false,              // Disconnect by hand
   text: '',                      // what it is doing (connection panel)
+  connecting: false,             // this module's connect() runs (the pyX2Cscope tab then does not take the focus)
 });
 
 const POLL_MS = 2000;            // port list
@@ -61,7 +62,9 @@ async function tick() {
     conn.port = r.found;
     auto.text = `auto: ${r.found} answers - connecting ...`;
     log(`autoconnect: ${r.found} answers (${r.elf ? basename(r.elf) : 'firmware of an unknown build'}) - connecting`);
-    const ok = await connect();
+    auto.connecting = true;
+    let ok = false;
+    try { ok = await connect(); } finally { auto.connecting = false; }
     if (!ok && !app.monitor) {
       failed = key;
       auto.text = `auto: ${r.found} answers, but the connection failed - see the log (Connect to try again)`;

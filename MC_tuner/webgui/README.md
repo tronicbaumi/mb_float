@@ -35,8 +35,8 @@ Every tab of the earlier PyQt GUI is in the web GUI:
 | Board editor (a Settings window in the PyQt GUI) | done: a window of the menu *Options > Board editor* (it keeps an edit in progress while closed) |
 
 The tuner harness `mb_float.X` is built automatically (XC-DSC, in the engine) when it is needed and not built yet:
-Connect (its ELF identifies the firmware on the chip), Run turnkey tuning (then loaded with the boot loader, after a
-confirmation, when the chip does not run it), the Boot loader tab (Harness build, Update firmware with the harness) and
+Connect (its ELF identifies the firmware on the chip), Run turnkey tuning (then loaded with the boot loader
+automatically when the chip runs a generated project or no application), the Boot loader tab (Harness build, Update firmware with the harness) and
 *Options > First installation* (which also builds the boot loader when its hex is missing).
 
 Zoom in the plots is drag-to-zoom / double-click (uPlot); the scope colour picker is the browser's. The settings are in

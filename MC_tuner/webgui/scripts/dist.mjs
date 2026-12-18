@@ -10,7 +10,24 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { packager } from '@electron/packager';
+import gfs from 'graceful-fs';
+
+// Windows: right after the Electron zip is unpacked, the virus scanner holds the new 240 MB executable and the packager's
+// rename of the template folder fails with EPERM. graceful-fs retries such renames in its callback API but not in
+// fs.promises, which the packager uses: retry there as well (up to 60 s, as graceful-fs does).
+for (const target of new Set([fs.promises, gfs.promises].filter(Boolean))) {
+  const rename = target.rename.bind(target);
+  target.rename = async (from, to) => {
+    const t0 = Date.now();
+    for (;;) {
+      try { return await rename(from, to); } catch (e) {
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(e.code) || Date.now() - t0 > 60000) throw e;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+  };
+}
+const { packager } = await import('@electron/packager');
 
 const WEBGUI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MC_TUNER = path.resolve(WEBGUI, '..');
@@ -36,6 +53,10 @@ const engineDir = path.join(BUILD, 'engine', 'mc_tuner_engine');
 if (!fs.existsSync(path.join(engineDir, 'mc_tuner_engine.exe'))) throw new Error('PyInstaller did not write the engine');
 
 console.log('3/4 Electron (@electron/packager)');
+const pack = path.join(BUILD, 'pack');                         // leftovers of an interrupted run (template-* folders)
+if (fs.existsSync(pack)) for (const f of fs.readdirSync(pack)) if (f.startsWith('win32-x64-template-')) {
+  try { fs.rmSync(path.join(pack, f), { recursive: true, force: true }); } catch { /* still held: it stays */ }
+}
 const keep = new Set(['', '/package.json', '/electron', '/dist']);
 const [appDir] = await packager({
   dir: WEBGUI, out: path.join(BUILD, 'pack'), name: 'MC_tuner', executableName: 'MC_tuner', platform: 'win32', arch: 'x64',
