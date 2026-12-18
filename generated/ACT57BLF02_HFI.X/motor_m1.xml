@@ -6,7 +6,7 @@
    <mfrCompanyName/>
    <mfrMotorName>motor 1</mfrMotorName>
    <mfrPartNumber/>
-   <mfrAdditionalInfo>measured with the MC tuner (MCLV-48V-300W) on 2026-12-16</mfrAdditionalInfo>
+   <mfrAdditionalInfo>measured with the MC tuner (MCLV-48V-300W) on 2026-12-18</mfrAdditionalInfo>
    <mchpDirectPartNumber/>
    <nameplate>
       <namePlateRatedCurrentContinuous>8.0 A</namePlateRatedCurrentContinuous>
@@ -23,25 +23,25 @@
 </pmsmMotorState>
 <motorParameters>
    <Rs>
-      <active>0.211 Ω_line_to_neutral</active>
+      <active>0.2041 Ω_line_to_neutral</active>
    </Rs>
    <Ld>
-      <active>0.00011768 H_line_to_neutral</active>
+      <active>0.00013089 H_line_to_neutral</active>
    </Ld>
    <Lq>
-      <active>0.00018644999999999998 H_line_to_neutral</active>
+      <active>0.00018171 H_line_to_neutral</active>
    </Lq>
    <Ke>
-      <active>0.038153599999999996 V/rad/s</active>
+      <active>0.038297199999999997 V/rad/s</active>
    </Ke>
    <B>
-      <active>0.00031829549311796 one</active>
+      <active>0.00030740366350753986 one</active>
    </B>
    <Tf>
-      <active>0.0009797972124138254 one</active>
+      <active>0.0024404730684824925 one</active>
    </Tf>
    <J>
-      <active>5.916042040848747e-05 one</active>
+      <active>6.0499753473048756e-05 one</active>
    </J>
 </motorParameters>
 </pmsm>

@@ -39,7 +39,7 @@
 
 #define MCF_NUM_MOTORS          1u            /* motor instances (1 ... 4); motors 2 ... need a hardware binding */
 
-#define MCF_HFI_BUILD           1u            /* 1: initial position detection + high-frequency injection start is compiled in */
+#define MCF_HFI_BUILD           0u            /* 1: initial position detection + high-frequency injection start is compiled in */
 #define MCF_HALL_BUILD          0u            /* 1: Hall-sensor commutation (mcf.motor[k].hall, MCF_HALL_ENABLE) is compiled in */
 #define MCF_QEI_BUILD           0u            /* 1: encoder commutation (mcf.motor[k].qei, MCF_QEI_ENABLE) is compiled in */
 #define MCF_FW_BUILD            0u            /* 1: field weakening (mcf.motor[k].fw, MCF_FW_ENABLE) is compiled in */
