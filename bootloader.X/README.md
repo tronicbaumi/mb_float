@@ -5,7 +5,7 @@ programmer. One boot loader serves both firmware projects: the harness `mb_float
 GUI (`generated/*.X`).
 
 It is Microchip's *dsPIC Bootloader MDFU*, example "dsPIC33A single image CRC UART boot demo" for the dsPIC33AK128MC106
-(`support/dspic-bootloader-mdfu-main/dspic33a/crc_uart_1_image/dspic33ak128mc106`, MDFU protocol v1.3, CRC-32Q, UART), adapted to the
+(folder `dspic33a/crc_uart_1_image/dspic33ak128mc106` of Microchip's MDFU boot loader release v1.4.1; MDFU protocol v1.3, CRC-32Q, UART), adapted to the
 MCLV-48V-300W board. The demo's README explains the flash protection regions and the IRT in detail; the demo is an engineering
 release "for reference only, not for production" - read its *Production concerns* section before using this in a product.
 

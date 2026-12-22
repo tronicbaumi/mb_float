@@ -10,7 +10,7 @@ folder above itself and ../mb_float.X, ../bootloader.X, ../hardware, ../motors):
 
   <install dir>\\MC_tuner\\app\\MC_tuner.exe     the program (no Node.js or Python needed)
   <install dir>\\MC_tuner\\fw_template\\          template of the generated firmware projects (tab Firmware export)
-  <install dir>\\MC_tuner\\README.md, docs\\      user guide, algorithm documentation with figures
+  <install dir>\\MC_tuner\\README.md, docs\\, webgui\\README.md   user guide, algorithm documentation with figures
   <install dir>\\mb_float.X\\                    harness firmware project + the built hex / ELF / update image (.bin)
   <install dir>\\bootloader.X\\                  MDFU boot loader project + the built hex (menu Options > First installation)
   <install dir>\\motors\\, hardware\\            motor files, board files + device-specific firmware files
@@ -44,7 +44,7 @@ import mplab_project  # noqa: E402
 OUT = os.path.join(HERE, "output")
 DEFAULT_APP = os.path.join(MCT, "webgui", "build", "app")
 # repository content of the installation (git-tracked files only)
-CONTENT = ["README.md", "MC_tuner/README.md", "MC_tuner/docs/ALGORITHMS.md", "MC_tuner/docs/img", "MC_tuner/fw_template",
+CONTENT = ["README.md", "MC_tuner/README.md", "MC_tuner/webgui/README.md", "MC_tuner/docs/ALGORITHMS.md", "MC_tuner/docs/img", "MC_tuner/fw_template",
            "mb_float.X", "bootloader.X", "motors", "hardware"]
 FIRMWARE = (("mb_float.X", (".hex", ".elf", ".bin")), ("bootloader.X", (".hex", ".elf")))
 

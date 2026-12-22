@@ -21,6 +21,8 @@ MPLABXLog.xml
 pyx2cscope.x2cscope.log
 MC_tuner/firmware_updates.log
 MC_tuner/backups/
+# captures of the board checks (hw_check.py, hw_hfi_check.py, test_hw_boot_negative.py)
+MC_tuner/hw_out/
 
 # web GUI (MC_tuner/webgui): npm install / vite build output (dist/ is covered above)
 MC_tuner/webgui/node_modules/

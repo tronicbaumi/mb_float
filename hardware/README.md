@@ -8,6 +8,12 @@ and one device at a time. This folder has everything needed to switch between th
 |---|---|---|---|
 | `mclv-48v-300w_dspic33ak128mc106.yaml` | MCLV-48V-300W (EV18H47A) | dsPIC33AK128MC106 DIM (EV68M17A) | reference build, verified on the board |
 | `mclv-48v-300w_dspic33ak512mc510.yaml` | MCLV-48V-300W (EV18H47A) | dsPIC33AK512MC510 DIM (EV67N21A) | builds; boot loader, X2Cscope and the ADC readings verified on the board; motor operation not yet tested |
+| `ev31s56a_drone-12s-esc_dspic33ak128mc105.yaml` | Drone 12S ESC Reference Design (EV31S56A Rev 2b) | none (dsPIC33AK128MC105 on the board) | **for motorBench only**: no firmware build for this device, the Hardware tab lists it but cannot apply it; not tested on the board |
+
+The Drone 12S ESC file was made from the schematic `../Schemantics.pdf`. It passes the motorBench 2.55 schema and the pin check
+(`python MC_tuner/board_model.py check <file>`), but has not been imported into motorBench. Entries marked `ASSUMPTION` in the file
+are not in the schematic and must be checked before running at power: continuous current (30 A placeholder), dead time, PWM
+frequency range, comparator threshold and ADC sampling time.
 
 ## Board files
 
@@ -115,7 +121,7 @@ Verified on the board (2026-12-01):
 - phase-current offsets near mid-scale
 - IBUS / IC_EXT at mid-scale
 - boot loader: boot request, update, refusal of a corrupted image, recovery (`test_hw_boot_negative.py`)
-- a generated project programmed through the boot loader, then the harness restored (`test_gui_hw_export_boot.py`, removed with the PyQt GUI; now `MC_tuner/test_hw_pwm_export.py`)
+- a generated project programmed through the boot loader, then the harness restored (`MC_tuner/test_hw_pwm_export.py`)
 
 Not verified yet:
 

@@ -4422,6 +4422,6 @@ class HfiTuner(MotorIdTuner):
         self.log("[HFI] " + "; ".join(res.notes))
 
 
-# logs pickled before the rename (dev/logs, *.pkl) refer to the module by its old name
+# captures pickled before the rename (docs/data/*.pkl) refer to the module by its old name
 import sys as _sys  # noqa: E402
 _sys.modules.setdefault("pi_tuner_core", _sys.modules[__name__])

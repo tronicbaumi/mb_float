@@ -141,10 +141,17 @@ def main():
     lst = c.call("hw.list", custom=[], select=None)
     labels = [b["label"] for b in lst["boards"]]
     check(any("AK128MC106" in n for n in labels) and any("AK512MC510" in n for n in labels), f"two supported boards: {labels}")
+    # boards for motorBench only (no firmware build for their device) are listed too, but cannot be applied
+    supported = {d.lower() for d in hw.devices()}
+    fw_boards = [b["path"] for b in lst["boards"] if hw.load_board(b["path"]).device.lower() in supported]
+    for p in (b["path"] for b in lst["boards"] if b["path"] not in fw_boards):
+        info = c.call("hw.select", path=p)
+        check(not info["apply_enabled"] and any("not supported" in e for e in info["errors"]),
+              f"listed, not applicable: {os.path.basename(p)}")
     dev = hw.project_device(hw.MB_FLOAT)
     check(dev.lower() in os.path.basename(lst["selected"]).lower() and lst["info"]["matches"]
           and "built for this board" in lst["info"]["status"], f"selected: the board the project is built for ({dev})")
-    other = next(b["path"] for b in lst["boards"] if dev.lower() not in os.path.basename(b["path"]).lower())
+    other = next(p for p in fw_boards if dev.lower() not in os.path.basename(p).lower())
     info = c.call("hw.select", path=other)
     check(not info["matches"] and f"built for {dev}" in info["status"] and info["apply_enabled"],
           f"other board: firmware does not match yet ({info['status'][:80]})")
@@ -189,7 +196,7 @@ def main():
     m = srv_board.BoardMixin()
     m.init_board()
     check(m.export_check_hardware({"hardware": {"board": other}}) is None, "export check: applied board passes")
-    ref512 = next(b["path"] for b in lst["boards"] if b["path"] != other and os.path.dirname(b["path"]) == hw.BOARDS_DIR)
+    ref512 = next(p for p in fw_boards if p != other)
     msg = m.export_check_hardware({"hardware": {"board": ref512}})
     check(msg and "Apply it first" in msg, f"export check: not applied -> {msg.splitlines()[0] if msg else None}")
     check(m.export_check_hardware({"hardware": {"board": ""}}) is None, "export check: no board selected")

@@ -1,8 +1,0 @@
-   1.11 state STOPPED vdc 13.81 gains {'kp_d': 0.21917279064655304, 'ki_d': 205.0874481201172, 'kp_q': 0.2858175039291382, 'ki_q': 205.0874481201172} est {'rs': 0.1088000014424324, 'l0': 0.00013395000132732093, 'flux': 0.009282249957323074, 'k_esdq': 731.8115234375, 'k_vel': 456.5429992675781}
-   1.14 entering D-axis test (rotor locked on d axis)
-   5.71 [M] I-f 220 rad/s el (300 rpm): driven |e| 1.320 V (~6.001 mV*s); coasting: back-EMF 1.023 V at 225 -> 171 rad/s el, flux 5.9872 mV*s (fit 3.8 %, |i| 255 mA)
-   8.70 [M] I-f 287 rad/s el (391 rpm): driven |e| 0.270 V (~0.942 mV*s); coasting: back-EMF 0.037 V at 461 -> -272 rad/s el, flux 0.0289 mV*s  (coasting capture not usable) (fit 242.9 %, |i| 194 mA)
-  11.48 leaving test, back to safe state
-  11.51 [M] flux linkage 5.9904 mV*s from 1 speeds; torque gain seed a = 515 (rad/s el)/s per A (J ~ 8.54e-04 kg*m^2)
-  11.51 BEMF: flux 5.9904 mV*s a_seed 515.4176303711893
-  11.52 final state INIT faults 0 last 0 gains {'kp_d': 0.21917279064655304, 'ki_d': 205.0874481201172, 'kp_q': 0.2858175039291382, 'ki_q': 205.0874481201172}

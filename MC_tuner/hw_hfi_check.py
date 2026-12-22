@@ -21,6 +21,7 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 ELF = os.path.normpath(os.path.join(HERE, "..", "mb_float.X", "out", "mb_float", "mb_float.elf"))
 THETA = "mcf.ctl.theta"
+os.makedirs(os.path.join(HERE, "hw_out"), exist_ok=True)
 
 
 def wrap(x):

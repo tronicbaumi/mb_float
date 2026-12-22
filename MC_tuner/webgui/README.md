@@ -1,6 +1,6 @@
 # MC tuner web GUI (Electron + Svelte)
 
-This is the GUI of the MC tuner, written in Node.js / Electron and Svelte 5 (it replaced the earlier PyQt5 GUI, which has been removed). The motor-control code stays in Python
+This is the GUI of the MC tuner, written in Node.js / Electron and Svelte 5. The motor-control code is in Python
 (pyX2Cscope, the tuners, the simulator). Electron starts it as a child process with no GUI of its own:
 `../mc_tuner_server.py`.
 
@@ -17,22 +17,20 @@ This is the GUI of the MC tuner, written in Node.js / Electron and Svelte 5 (it 
 
 ## Tabs and windows
 
-Every tab of the earlier PyQt GUI is in the web GUI:
-
-| Part of the GUI | Web GUI |
+| Part of the GUI | Functions |
 |---|---|
-| Connection (port, baud, connect, status poll), motor data (limits from the board), log | done; **Auto** (COM autoconnect, settings key `autoconnect`, default on): while not connected the saved port and every Microchip tool port (PKoB4, USB VID 0x04D8) are asked for the code CRC of the running firmware every 5 s (engine `ports.scan`; other serial devices are never probed) and the GUI connects when one answers - also to a generated project (pyX2Cscope tab). Disconnect pauses it until the board is unplugged or Auto is ticked again; off in the simulation |
-| Hardware (next to the motor data): board list, add / remove board files, apply to firmware (+ build) | done |
-| Turnkey (one click) | done: stage selection, motor data dialog, connects (and loads the harness with the boot loader) when not connected, progress, stage / result tables, live trace, restore after STOP |
-| Identification and Tuning (enabled with the menu *Options > Advanced*, off by default: settings key `advanced`) > Motor identification | done: measurement steps, measure all, cogging identify / compare / compensation, results table and plots, apply, clear |
-| Identification and Tuning > Current loop (Id / Iq) | done: capture, live, auto-tune, read / write / revert, PI design |
-| Identification and Tuning > Speed loop | done: capture, live, auto-tune, read / write / revert, PI design |
-| Rotor position > Selection, Sensorless estimator, HFI (standstill) | done: selection incl. the field weakening of the generated project (`fw.info`); estimator read / write / revert, capture, live, flux calibration, PLL tuning; HFI suggest, initial position, closed loop, spin-up |
-| Rotor position > Hall sensors, Encoder (QEI) | done; the simulator has neither, so their test runs need the board |
-| Parameters / firmware export | done: table with hand edits, motors 2-4, motorBench motor file, generate + build + program (boot loader); row *PWM frequency* (2 ... 60 kHz, the values are adapted on export - `../README.md`, export tab) |
-| pyX2Cscope | done: variable tree, watch, trend, scope with trigger and cursors, CSV / PNG, set-up files; also for a firmware without the tuner harness |
-| Boot loader (a Settings window in the PyQt GUI) | done: image check, update firmware; the first installation (build / program the boot loader with MPLAB X IPE) is the menu *Options > First installation*: always the boot loader + the mb_float firmware (no application choice) |
-| Board editor (a Settings window in the PyQt GUI) | done: a window of the menu *Options > Board editor* (it keeps an edit in progress while closed) |
+| Connection (port, baud, connect, status poll), motor data (limits from the board), log | **Auto** (COM autoconnect, settings key `autoconnect`, default on): while not connected the saved port and every Microchip tool port (PKoB4, USB VID 0x04D8) are asked for the code CRC of the running firmware every 5 s (engine `ports.scan`; other serial devices are never probed) and the GUI connects when one answers - also to a generated project (pyX2Cscope tab). Disconnect pauses it until the board is unplugged or Auto is ticked again; off in the simulation |
+| Hardware (next to the motor data) | board list, add / remove board files, apply to firmware (+ build) |
+| Turnkey (one click) | stage selection, motor data dialog, connects (and loads the harness with the boot loader) when not connected, progress, stage / result tables, live trace, restore after STOP |
+| Identification and Tuning (enabled with the menu *Options > Advanced*, off by default: settings key `advanced`) > Motor identification | measurement steps, measure all, cogging identify / compare / compensation, results table and plots, apply, clear |
+| Identification and Tuning > Current loop (Id / Iq) | capture, live, auto-tune, read / write / revert, PI design |
+| Identification and Tuning > Speed loop | capture, live, auto-tune, read / write / revert, PI design |
+| Rotor position > Selection, Sensorless estimator, HFI (standstill) | selection incl. the field weakening of the generated project (`fw.info`); estimator read / write / revert, capture, live, flux calibration, PLL tuning; HFI suggest, initial position, closed loop, spin-up |
+| Rotor position > Hall sensors, Encoder (QEI) | the simulator has neither, so their test runs need the board |
+| Parameters / firmware export | table with hand edits, motors 2-4, motorBench motor file, generate + build + program (boot loader); row *PWM frequency* (2 ... 60 kHz, the values are adapted on export - `../README.md`, export tab) |
+| pyX2Cscope | variable tree, watch, trend, scope with trigger and cursors, CSV / PNG, set-up files; also for a firmware without the tuner harness |
+| Boot loader | image check, update firmware; the first installation (build / program the boot loader with MPLAB X IPE) is the menu *Options > First installation*: always the boot loader + the mb_float firmware (no application choice) |
+| Board editor | a window of the menu *Options > Board editor* (it keeps an edit in progress while closed) |
 
 The tuner harness `mb_float.X` is built automatically (XC-DSC, in the engine) when it is needed and not built yet:
 Connect (its ELF identifies the firmware on the chip), Run turnkey tuning (then loaded with the boot loader
@@ -40,7 +38,7 @@ automatically when the chip runs a generated project or no application), the Boo
 *Options > First installation* (which also builds the boot loader when its hex is missing).
 
 Zoom in the plots is drag-to-zoom / double-click (uPlot); the scope colour picker is the browser's. The settings are in
-`mc_tuner_settings.json` (the engine merges its keys into the file, the keys of the PyQt GUI). Only one program can use the COM
+`mc_tuner_settings.json` (the engine merges its keys into the file). Only one program can use the COM
 port at a time.
 
 ## Running
@@ -141,7 +139,8 @@ python ../test_webcli_sim.py          # the command line: every group of actions
 npm run selftest                      # the GUI: clicks the real buttons of every tab against the simulator; exit 1 on a failure
 npm run selftest -- --only hall,qei   # some tabs (names: src/selftest.js TESTS, also options, autoconnect)
 build\app\MC_tuner.exe --sim --selftest # the same with the packaged program (npm run dist)
-npm run screenshot                    # sim demos -> ../docs/img/webgui_*.png
+npm run screenshot                    # the pictures of the documentation: sim demos of all tabs -> ../docs/img/webgui_*.png
+npm run screenshot -- hall qei        # some of them (names: scripts/screenshots.mjs)
 npm run check                         # svelte-check
 ```
 
@@ -164,7 +163,7 @@ the export project (the tab's or the settings file's), the harness and `generate
 build without the harness returns `{monitor: true, elf}` (pyX2Cscope tab only). `ports.scan` (quiet; `probe`: ask the saved port
 and the Microchip tool ports for that CRC) -> `{ports, found, elf, crc, busy}` serves the autoconnect and `--port auto`.
 
-## Porting a tab
+## Adding or changing a tab
 
 Each group of tabs has its own engine mixin and its own front-end files, so tabs can be worked on separately:
 
@@ -179,7 +178,7 @@ Each group of tabs has its own engine mixin and its own front-end files, so tabs
 | Board editor (window, `../panels/BoardWindow.svelte`), Hardware (next to the motor data) | `srv_board.py` | `Board.svelte`, `Hardware.svelte` (+ `*.svelte.js`) |
 
 A tab has `m_<tab>_<action>` methods in its engine mixin, its state and actions in `<tab>.svelte.js` and its page in
-`<Tab>.svelte` (the code comments still name the handlers of the removed PyQt GUI they were ported from). The current-loop tab
+`<Tab>.svelte` (code comments that name `MC_tuner.py` or `*_tab.py` mean the earlier PyQt GUI, which has been removed). The current-loop tab
 is the example to follow.
 
 Engine (`mc_tuner_server.Server`, the mixins are its base classes):
@@ -197,7 +196,7 @@ Front end (`src/lib/state.svelte.js` unless noted):
 
 - `job(method, params)` (errors go to the log), `call` / `on` (`lib/engine.js`), `motorParams()`, `app` (connected, busy,
   live, monitor, firmware = the reply of connect), `conn` (port, baud, elf).
-- `onLoad(fn(settings))` / `onSave(() => ({key: value}))`: the keys of `mc_tuner_settings.json`, the same as the PyQt GUI.
+- `onLoad(fn(settings))` / `onSave(() => ({key: value}))`: the keys of `mc_tuner_settings.json`.
 - `onConnected(fn(reply))`; `onTargetValues(fn(snapshot))`: the values on the target (`kp_d` ... `kp_w` `ki_w` `est_*`)
   after connect, a turnkey run or its restore - each tab shows its keys.
 - `onExportCtx(() => ({key: value}))`: the values the firmware export needs from this tab (`exportCtx()` collects them).
@@ -220,8 +219,9 @@ Front end (`src/lib/state.svelte.js` unless noted):
 | `src/lib/NumField.svelte`, `Plot.svelte`, `Tabs.svelte` | spin box, uPlot time plot, tab bar |
 | `src/lib/dialog.svelte.js`, `Dialog.svelte` | modal dialogs: motor data, yes / no, message, text, choice |
 | `src/panels/` | connection, motor data, log; `Install.svelte`: the window *Options > First installation* (state in `boot.svelte.js`); `BoardWindow.svelte`: the window *Options > Board editor* |
-| `src/tabs/<tab>.svelte.js`, `<Tab>.svelte` | one tab each (table "Porting a tab"); `rotor.svelte.js`: the rotor position selection |
+| `src/tabs/<tab>.svelte.js`, `<Tab>.svelte` | one tab each (table "Adding or changing a tab"); `rotor.svelte.js`: the rotor position selection |
 | `src/tabs/<tab>.selftest.js`, `src/lib/*.selftest.js` | the self-test (and the screenshot demo) of a tab / of autoconnect and the options |
 | `scripts/dist.mjs` | `npm run dist`: the program `build/app/MC_tuner.exe`; `npm run installer`: + the setup (`../installer/build_installer.py`, section *Installer*) |
+| `scripts/screenshots.mjs` | `npm run screenshot`: the pictures of the documentation |
 | `src/selftest.js` | runs the self-tests of the tabs |
 | `../mc_tuner_server.py`, `../srv_*.py` | the engine and its tab mixins; `../x2c_session.py`: the Qt-free pyX2Cscope sessions |

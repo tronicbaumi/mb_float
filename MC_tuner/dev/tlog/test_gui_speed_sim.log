@@ -1,5 +1,0 @@
-speed gains in GUI after connect: 0.0141 0.235
-after speed auto-tune: Kp_w=0.01200 Ki_w=0.1885
-rise 10-90 %: <b>13.6 ms</b> (includes the reference slew limit) &nbsp; overshoot: <b>12.1 %</b> &nbsp; settling 5 %: <b>85 ms</b> &nbsp; steady error: <b>-1.9 %</b> &nbsp; step: 196 rpm &nbsp; edges: 3 | <span style='color:#9c9'>design prediction (ideal plant, no slew): overshoot 11.4 %, settling 87 ms</span> | identified a = <b>7836</b> (rad/s el)/s per A &nbsp; b = <b>1.29</b> 1/s &nbsp; delay 
-live speed writes: 1 | state 1 guard 0 sqvel 0
-SPEED GUI SMOKE: PASS

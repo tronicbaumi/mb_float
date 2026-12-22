@@ -3,7 +3,7 @@ Generates the figures of docs/ALGORITHMS.md into docs/img/ (block diagrams, meas
 
   python docs/make_algorithm_figures.py
 
-Real board data come from dev/logs and hw_out (ACT57BLF02, industrial outrunner 7 pp and 3110 drone motor measured with the
+Real board data come from docs/data (ACT57BLF02, industrial outrunner 7 pp and 3110 drone motor measured with the
 tool); everything that needs a controlled experiment (closed-loop fits, PLL scan, cogging with / without compensation) is taken
 from the simulator of mc_tuner_core.SimBackend and is labelled as such.
 """
@@ -25,9 +25,10 @@ ROOT = os.path.normpath(os.path.join(HERE, ".."))
 sys.path.insert(0, ROOT)
 import mc_tuner_core as core                                    # noqa: E402
 from mc_tuner_core import FW                                    # noqa: E402
-sys.modules.setdefault("pi_tuner_core", core)    # logs in dev/logs were pickled when the module was called pi_tuner_core
+sys.modules.setdefault("pi_tuner_core", core)    # docs/data/*.pkl was written when the module was called pi_tuner_core
 
 OUT = os.path.join(HERE, "img")
+DATA = os.path.join(HERE, "data")               # measurements on the board
 os.makedirs(OUT, exist_ok=True)
 C = dict(blue="#cfe3ff", green="#d5f0d5", orange="#ffe3c2", grey="#e6e6e6", red="#ffd1d1", violet="#e5d8f5", line="#333333")
 plt.rcParams.update({"font.size": 9, "axes.grid": True, "grid.alpha": 0.25, "figure.dpi": 110, "savefig.dpi": 130,
@@ -142,7 +143,7 @@ def fig_current_model():
 
 # --------------------------------------------------------------------------------------------------- 3. R/L step data
 def fig_rl_step():
-    f = os.path.join(ROOT, "hw_out", "autotune_d_1794642979.csv")
+    f = os.path.join(DATA, "autotune_d.csv")
     d = np.genfromtxt(f, delimiter=",", names=True)
     t = d["t_s"] * 1e3
     sp, i, v = d["mcfctlidqCmdd"], d["mcfmeasidqd"], d["mcfctlvdqd"]
@@ -218,9 +219,7 @@ def fig_refine():
 
 # --------------------------------------------------------------------------------------------------- 5. DC ramp
 def fig_dc_ramp():
-    log = os.path.join(ROOT, "dev", "logs")
-    fn = sorted(f for f in os.listdir(log) if f.endswith("turnkey.log"))[0]
-    txt = open(os.path.join(log, fn), encoding="utf-8", errors="replace").read()
+    txt = open(os.path.join(DATA, "turnkey.log"), encoding="utf-8", errors="replace").read()
     m = re.search(r"DC ramp points \(A, V\): (.*?)  up/down V: (.*)", txt)
     pts = [tuple(map(float, p)) for p in re.findall(r"\(([\d.]+), ([\d.]+)\)", m.group(1))]
     ud = [tuple(map(float, p.split("/"))) for p in re.findall(r"[\d.]+/[\d.]+", m.group(2))]
@@ -299,7 +298,7 @@ def fig_bemf():
     # data: real captures
     import pickle
     fig, ax = plt.subplots(2, 2, figsize=(10.4, 6.0))
-    d = np.load(os.path.join(ROOT, "dev", "logs", "bemf_600.npz"))
+    d = np.load(os.path.join(DATA, "bemf_600.npz"))
     t = d["t"]
     ea, eb = d["mcf_ctl_vabApplied_alpha"], d["mcf_ctl_vabApplied_beta"]
     ia, ib = d["mcf_meas_iab_alpha"], d["mcf_meas_iab_beta"]
@@ -320,7 +319,7 @@ def fig_bemf():
     ax[1, 0].set_xlabel("ms")
     ax[1, 0].legend(fontsize=7)
     ax[1, 0].set_title(f"the current loop pulls i to ~0 within 2 ms (residual {p.i_rms * 1e3:.0f} mA rms): u is the back-EMF", fontsize=8)
-    res = pickle.load(open(os.path.join(ROOT, "dev", "logs", "135625_caps.pkl"), "rb"))[0]
+    res = pickle.load(open(os.path.join(DATA, "bemf_coast_caps.pkl"), "rb"))[0]
     w = np.array([abs(q.w_true) for q in res.points])
     e = np.array([q.amp for q in res.points])
     fl = np.array([q.flux for q in res.points])

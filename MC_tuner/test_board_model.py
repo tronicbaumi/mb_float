@@ -68,8 +68,12 @@ for p in hardware.builtin_board_paths():
     with open(q, encoding="utf-8") as fh:
         b = yaml.safe_load(fh)
     check("  saved copy has the same content", a == b)
-    check("  and the Hardware tab accepts it", not hardware.check_board(hardware.load_board(q))[0],
-          "; ".join(hardware.check_board(hardware.load_board(q))[0]))
+    b_err = hardware.check_board(hardware.load_board(q))[0]
+    if doc.device_name.lower() in {d.lower() for d in hardware.devices()}:
+        check("  and the Hardware tab accepts it", not b_err, "; ".join(b_err))
+    else:                                                   # a board for motorBench only: no firmware build for its device
+        check("  and the Hardware tab refuses it (no firmware for its device)", any("not supported" in e for e in b_err),
+              "; ".join(b_err))
 
 ref = bm.BoardDoc.load(os.path.join(hardware.BOARDS_DIR, "mclv-48v-300w_dspic33ak128mc106.yaml"))
 dev = ref.device()

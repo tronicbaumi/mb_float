@@ -25,7 +25,8 @@ export default async function selftest(t) {
   check(exportCtx().hardware?.board === orig, 'export context: the selected board');
 
   // the other board
-  const other = builtin.find((b) => b.path !== orig);
+  // (hardware/boards may also hold boards for motorBench only, without a firmware build: listed, Apply disabled)
+  const other = builtin.find((b) => b.path !== orig && b.label.includes('MCLV-48V-300W'));
   const sel = root.querySelector('select.board');
   sel.value = other.path;
   sel.dispatchEvent(new Event('change', { bubbles: true }));
