@@ -38,6 +38,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import fw_source
 import mchp_license
 import mplab_project
+import music as _music
 
 HERE = fw_source.HERE
 TEMPLATE_DIR = os.path.join(HERE, "fw_template")
@@ -143,6 +144,32 @@ def check_qei(updates: Dict[str, float]) -> List[str]:
     warn = []
     if cpr / pp < 200:
         warn.append(f"only {cpr / pp:.0f} counts per electrical revolution: coarse angle ({360 * pp / cpr:.1f} deg el per count)")
+    return warn
+
+
+POS_KEYS = ["MCF_POS_ENABLE", "MCF_POS_KP", "MCF_POS_KI", "MCF_POS_KD", "MCF_POS_SPEED_MAX"]
+
+
+def check_pos(updates: Dict[str, float]) -> List[str]:
+    """position control (MCF_POS_ENABLE = 1): needs the encoder, complete and plausible PID; raises on nonsense, returns warnings"""
+    if not updates.get("MCF_QEI_ENABLE", 0.0) > 0.5:
+        raise ValueError("the position control needs the encoder: select the rotor position solution Encoder (QEI)")
+    missing = [k for k in POS_KEYS if k not in updates]
+    if missing:
+        raise ValueError("position control selected, but " + ", ".join(missing) + " missing (position loop of the encoder tab)")
+    kp, ki, kd, vmax = (updates[k] for k in POS_KEYS[1:])
+    if not (0.1 <= kp <= 200.0):
+        raise ValueError(f"MCF_POS_KP = {kp:g}: 0.1 ... 200 1/s")
+    if not (0.0 <= ki <= 5000.0) or not (0.0 <= kd <= 5.0):
+        raise ValueError("position PID: Ki 0 ... 5000 1/s^2, Kd 0 ... 5")
+    if not (vmax >= 1.0):
+        raise ValueError("MCF_POS_SPEED_MAX must be at least 1 rpm")
+    warn = []
+    smax = updates.get("MCF_SPEED_MAX_RPM")
+    if smax is not None and vmax > smax:
+        warn.append(f"position control: speed limit {vmax:.0f} rpm is above the maximum speed {smax:.0f} rpm - the firmware uses {smax:.0f} rpm")
+    if ki > 0.25 * kp * kp:
+        warn.append(f"position PID: Ki {ki:g} 1/s^2 is above Kp^2 / 4 = {0.25 * kp * kp:.0f} 1/s^2 - the position overshoots")
     return warn
 
 
@@ -578,6 +605,8 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
         warn += check_hall(updates)
     if updates.get("MCF_QEI_ENABLE", 0.0) > 0.5:
         warn += check_qei(updates)
+    if updates.get("MCF_POS_ENABLE", 0.0) > 0.5:
+        warn += check_pos(updates)
     if updates.get("MCF_FW_ENABLE", 0.0) > 0.5:
         warn += check_fw(updates)
     mod = updates.get("MCF_MODULATION")
@@ -604,9 +633,10 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
     return warn
 
 
-def project_description(src: dict, name: str, opt_level: str, n_motors: int = 1) -> dict:
+def project_description(src: dict, name: str, opt_level: str, n_motors: int = 1, music: bool = False) -> dict:
     """the .mplab.json of a generated project from the source project's: the application files of the multi-motor
-    structure instead of mb_float's mcf/ (no test harness), the optimisation level, the image out/<name>/<name>.elf"""
+    structure instead of mb_float's mcf/ (no test harness), the optimisation level, the image out/<name>/<name>.elf;
+    music: the note tables of the music player (mcf/mcf_music_songs.h) are part of it"""
     d = copy.deepcopy(src)
     d.pop("importedFrom", None)
     for c in d.get("configurations", []):
@@ -616,7 +646,7 @@ def project_description(src: dict, name: str, opt_level: str, n_motors: int = 1)
     fs = mplab_project.file_set(d)
     keep = [f for f in fs.get("files", []) if not (isinstance(f, str) and (f.startswith("mcf/") or f == "Makefile"
                                                                             or "test_harness" in f or f.endswith(".mc3")))]
-    fs["files"] = keep + srcs + hdrs
+    fs["files"] = keep + srcs + hdrs + ([f"mcf/{_music.HEADER_NAME}"] if music else [])
     return d
 
 
@@ -640,7 +670,9 @@ def _config_header(src_cfg: str, updates: Dict[str, float], summary: Sequence[Tu
 def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequence[Tuple[str, str, str, str]],
                 motors: Optional[Sequence[dict]] = None, device: str = "dsPIC33AK128MC106",
                 linker_script: str = "p33AK128MC106.gld", i_fullscale: float = I_FULLSCALE_A,
-                pwm: Optional[PwmHal] = None, ibus_fullscale: Optional[float] = None) -> str:
+                pwm: Optional[PwmHal] = None, ibus_fullscale: Optional[float] = None,
+                extra: Sequence[str] = ()) -> str:
+    """the README.md of a generated project; extra: lines of further sections (before ## Safety)"""
     motors = list(motors) if motors else [dict(name="motor 1", macros=updates, rows=list(rows))]
     n = len(motors)
     pwm = pwm or PwmHal()
@@ -808,6 +840,19 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              "  again at the next start). Test without an encoder: `qei.simRpm` != 0 (while stopped) replaces the decoder by a",
              "  virtual encoder (`simTheta`, `errSim`). No count for 0.5 s while the speed loop asks for half the current limit or",
              "  more: `MCF_FLT_QEI` (`error` 6), the next start aligns again.",
+             "* **Position control on the encoder** (`MCF_POS_ENABLE` = 1: *Position loop* of the MC tuner's encoder tab; compiled in",
+             "  with the encoder): position PID -> speed PI -> current PI. **The angle command is `mcf.motor[k].pos.refDeg`** -",
+             "  mechanical degrees, multi-turn, sign = direction, on the scale of `pos.actDeg` (0 = electrical zero of the alignment",
+             "  after power-up; write 1 to `pos.setZero` to make the present position 0). To move: start the motor (button 1, or",
+             "  `cmd.remote = 1`, `cmd.runRemote = 1`), wait for `pos.active` = 1, write `pos.refDeg`. A start holds the present",
+             "  position: while the loop is not active `refDeg` follows `actDeg`, an earlier value is not kept. The potentiometer and",
+             "  `cmd.speedRefRpmRemote` have no effect; a stopped motor does not hold its position. `speedRef = kp err + ki integral(err)",
+             "  - kd speed` with `pos.kp` [1/s], `pos.ki` [1/s^2], `pos.kd` [1] (`MCF_POS_KP / KI / KD`), limited to `pos.speedMax`",
+             "  (`MCF_POS_SPEED_MAX`) and near the target to the speed the ramp `MCF_SPEED_DECEL_MECH` can stop from. Ki = Kd = 0 is a",
+             "  good start: the speed PI already removes the position error under load. Monitor: `pos.errDeg`, `pos.inPos` (within one",
+             "  count), `pos.pTerm / iTerm / dTerm`, `pos.speedRef`. All are writable while running; `pos.enable` = 0 switches to",
+             "  speed control (set the speed command first). Stall / encoder faults need a position error and half the current limit,",
+             "  so holding a load is no fault.",
              "* **modulation scheme** (`MCF_MODULATION`, rotor position selection tab of the MC tuner; `mcf.motor[k].ctl.modulation`",
              "  can be changed over X2Cscope, also while running): 0 SVM (min/max centring), 1 flat top, 2 flat bottom, 3 third",
              "  harmonic injection (1/6), 4 60 deg flat (DPWM1), 5 Schoerner (DPWM0, clamp 30 deg after the peak). The line-to-line",
@@ -823,7 +868,7 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              "  `voltRatio`, `bw`, `idMax`, `u`, `idRef`, `iqLim`, `active`, `wBase`). **Caution**: above the no-load speed the",
              "  back-EMF of the motor is higher than the bus can take when the inverter is switched off (fault, trap): the line-to-line",
              "  back-EMF peak at the maximum speed must stay below the overvoltage limit of the board and the supply.",
-              "",
+              ""] + list(extra) + [
               "## Safety",
               "",
               f"Overcurrent of motor 1: phase-peak fault `MCF_FAULT_I_PEAK` = {updates.get('MCF_FAULT_I_PEAK', 0):.1f} A (software, every control cycle; "
@@ -859,8 +904,14 @@ def project_sources(n_motors: int) -> Tuple[List[str], List[str]]:
 
 
 def _fill(template: str, **kw) -> str:
+    """the template with @KEY@ replaced by the values; a placeholder left over (template newer than this code - restart the
+    MC tuner) raises instead of writing a project that does not compile"""
     for k, v in kw.items():
         template = template.replace(f"@{k}@", str(v))
+    left = sorted(set(re.findall(r"@([A-Z][A-Z0-9_]*)@", template)))
+    if left:
+        raise RuntimeError(f"firmware template: no value for {', '.join(left)} - the template is newer than the running MC "
+                           "tuner engine: restart the MC tuner")
     return template
 
 
@@ -899,7 +950,7 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
                    rows: Sequence[Tuple[str, str, str, str]] = (), log: Callable[[str], None] = print,
                    more_motors: Sequence[dict] = (),
                    motor1_name: str = "motor 1", i_fullscale: Optional[float] = None,
-                   inertia: float = float("nan")) -> ExportResult:
+                   inertia: float = float("nan"), music_cfg: Optional[dict] = None) -> ExportResult:
     """more_motors: parameter sets of motors 2 ... (each {"name", "macros", "rows"}); up to 4 motors in total.
     Motor 1 is bound to the board, the others get skeleton hardware bindings.
     The device files, the linker script and the board values come from the source project (rewritten for the selected
@@ -907,7 +958,10 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     else the MCLV-48V-300W 22.04 A).
     PWM frequency: updates[MCF_PWM_FREQ_HZ] (default: the source project's) for the whole project (one PWM time base);
     every motor's values are adapted to it (pwm_adapt; inertia: motor 1's, for the speed PI).  parameters.json keeps the
-    values of the table (at the source rate), the configuration headers get the adapted ones."""
+    values of the table (at the source rate), the configuration headers get the adapted ones.
+    music_cfg: {amp [A], song (the song played over and over), gap [s] (silence in between), songs_file (optional)}
+    compiles the music player in (menu
+    Options > EE: the songs of music.py play through the motor windings); None: not built."""
     if not valid_name(name):
         raise ValueError("project name: letters, digits and _ only, starting with a letter")
     if opt_level not in ("1", "2", "3", "s"):
@@ -1068,8 +1122,24 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     fw_build = int(any(mo["macros"].get("MCF_FW_ENABLE", 0.0) > 0.5 for mo in motors))
     m1 = motors[0]["fw_macros"]
     ls_decim = int(round(m1.get("MCF_PLL_LS_DECIM") or src_cfg.value("MCF_PLL_LS_DECIM") or 8))
+    music_hdr = os.path.join(proj, "mcf", _music.HEADER_NAME)
+    if music_cfg:                                    # menu Options > EE: the songs as note tables
+        songs_file = music_cfg.get("songs_file") or _music.SONGS_FILE
+        songs = _music.load_songs(songs_file)
+        mus = _music.clean_cfg(dict(music_cfg, en=True), len(songs))
+        write(f"mcf/{_music.HEADER_NAME}", _music.songs_header(songs, songs_file))
+        n_copy += 1
+        log(f"music player: {len(songs)} songs ({', '.join(s.title for s in songs)}), {mus['amp']:.2f} A"
+            + f", song {mus['song']} over and over ({mus['gap']:g} s pause), from the motor start / button 2")
+    else:
+        songs, mus = [], None
+        if os.path.exists(music_hdr):                # an earlier export with the music
+            os.remove(music_hdr)
     write("mcf/mcf_app_config.h", _fill(tpl("mcf_app_config.h.in"), N=n_motors, POWER_ON_DELAY_MS=int(pod if pod else 50),
                                         HFI_BUILD=hfi_build, HALL_BUILD=hall_build, QEI_BUILD=qei_build, FW_BUILD=fw_build,
+                                        MUSIC_BUILD=int(mus is not None), MUSIC_AMP=f"{mus['amp'] if mus else 0.0:.3f}",
+                                        MUSIC_SONG=mus["song"] if mus else 1, MUSIC_GAP=f"{mus['gap'] if mus else 3.0:.3f}",
+                                        MUSIC_RUNNING=1,
                                         PWM_KHZ=f"{pwm_hal.freq / 1e3:.3f}", CTRL_DIV=pwm_hal.div, LS_DECIM=ls_decim))
     for k, mo in enumerate(motors, start=1):
         write(f"mcf/mcf_config_m{k}.h", _config_header(cfg_src, mo["fw_macros"], mo["rows"], motor=k, motor_name=mo["name"]))
@@ -1081,14 +1151,15 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     n_copy += 1
 
     # 3. MPLAB VS Code project description
-    desc = project_description(src_data, name, opt_level, n_motors)
+    desc = project_description(src_data, name, opt_level, n_motors, music=mus is not None)
     res.project_file = mplab_project.save(proj, desc, name)
     n_copy += 1
 
     # 4. documentation + machine readable parameter list
     with open(os.path.join(proj, "README.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(readme_text(name, opt_level, updates, rows, motors, device=device, linker_script=linker_script,
-                             i_fullscale=i_fullscale, pwm=pwm_hal, ibus_fullscale=ibus_fullscale))
+                             i_fullscale=i_fullscale, pwm=pwm_hal, ibus_fullscale=ibus_fullscale,
+                             extra=_music.readme_lines(songs, mus) if mus else ()))
     if board:                                                            # the hardware the project is built for
         with open(os.path.join(proj, "hardware.json"), "w", encoding="utf-8", newline="\n") as fh:
             json.dump(board, fh, indent=1)

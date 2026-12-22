@@ -25,8 +25,10 @@ MC_tuner/backups/
 # web GUI (MC_tuner/webgui): npm install / vite build output (dist/ is covered above)
 MC_tuner/webgui/node_modules/
 MC_tuner/webgui/dist-*/
-# npm run dist: PyInstaller / packager work folders and the program (MC_tuner/app/MC_tuner.exe, a build artifact)
+# npm run dist / installer: PyInstaller / packager work folders, the program (webgui/build/app/MC_tuner.exe) and the setup
+# (MC_tuner/installer/output/MC_Tuner_Setup.exe) - build artifacts
 MC_tuner/webgui/build/
+MC_tuner/installer/output/
 MC_tuner/app/
 MC_tuner/mc_tuner_settings.json.tmp
 

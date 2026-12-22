@@ -22,10 +22,11 @@ import * as board from './tabs/board.selftest.js';
 import * as hardware from './tabs/hardware.selftest.js';
 import * as autoconnect from './lib/autoconnect.selftest.js';
 import * as optionsTest from './lib/options.selftest.js';
+import * as ee from './lib/ee.selftest.js';
 import { setAdvanced } from './lib/options.svelte.js';
 
 export const TESTS = { options: optionsTest, currentLoop, turnkey, tkharness, ident, speed, rotorSelect, estimator, hfi, hall, qei, export: exportTab, x2c, boot,
-                       board, hardware, autoconnect };
+                       board, hardware, autoconnect, ee };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -13,7 +13,8 @@
     "selftest": "vite build && electron . --sim --selftest",
     "screenshot": "vite build && electron . --sim --screenshot ../docs/img/webgui_current_loop.png && electron . --sim --screenshot ../docs/img/webgui_turnkey.png --demo turnkey && electron . --sim --screenshot ../docs/img/webgui_ident.png --demo ident && electron . --sim --screenshot ../docs/img/webgui_hfi.png --demo hfi && electron . --sim --screenshot ../docs/img/webgui_export.png --demo export && electron . --sim --screenshot ../docs/img/webgui_x2c.png --demo x2c",
     "cli": "python ../mc_tuner_webcli.py",
-    "dist": "node scripts/dist.mjs"
+    "dist": "node scripts/dist.mjs",
+    "installer": "node scripts/dist.mjs --installer"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

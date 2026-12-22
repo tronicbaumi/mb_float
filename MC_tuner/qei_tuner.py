@@ -49,6 +49,8 @@ class QeiParams:
     offset_deg: float = 0.0
     pos_loop: bool = False           # position loop on top of the speed loop (implies the speed loop)
     pos_kp: float = 10.0             # 1/s
+    pos_ki: float = 0.0              # 1/s^2
+    pos_kd: float = 0.0              # derivative on the measured speed
     pos_speed_max: float = 500.0     # rpm mech
     pos_step_deg: float = 90.0       # position step of the test [deg mech]
     t_hold: float = 0.6
@@ -116,6 +118,13 @@ class QeiTuner(HallTuner):
         w(q("speedCmdRpm"), 0.0)
         w(q("posLoop"), 0)
         w(q("posKp"), float(qp.pos_kp))
+        for name, val in (("posKi", qp.pos_ki), ("posKd", qp.pos_kd)):
+            try:
+                w(q(name), float(val))
+            except KeyError:                                   # mb_float.X built before the position PID existed: P only
+                if qp.pos_loop and val:
+                    raise TunerAbort("the firmware on the chip has no position PID (Kp only) - build and flash the updated "
+                                     "mb_float.X, or set Ki and Kd to 0") from None
         w(q("posSpeedMax"), float(qp.pos_speed_max))
         w(q("speedLoop"), 1 if (qp.control == "speed" or qp.pos_loop) else 0)
         self.write_decoder(qp)

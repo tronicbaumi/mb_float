@@ -265,11 +265,12 @@ class SensorsMixin:
             for k in ("lines", "win"):
                 if isinstance(q.get(k), (int, float)):
                     q[k] = int(q[k])
-            for k in ("offset_deg", "filt", "ical"):
+            for k in ("offset_deg", "filt", "ical", "pos_kp", "pos_ki", "pos_kd", "pos_vmax"):
                 if isinstance(q.get(k), (int, float)):
                     q[k] = float(q[k])
-            if "swap" in q:
-                q["swap"] = bool(q["swap"])
+            for k in ("swap", "pos_en"):
+                if k in q:
+                    q[k] = bool(q[k])
             values["qei"] = q
 
     # ================================================================ firmware export (called by the export tab)
@@ -318,7 +319,8 @@ class SensorsMixin:
         cpr = 4 * lines
         d = -1 if int(cal[1]) < 0 else 1
         tab = "encoder tab"
-        return [("Encoder: commutation + speed loop, closed loop from standstill", "1", "", "rotor position selection",
+        pos = bool(q.get("pos_en", False))
+        rows = [("Encoder: commutation + speed loop, closed loop from standstill", "1", "", "rotor position selection",
                  "MCF_QEI_ENABLE", 1.0),
                 ("Encoder: counts per revolution (4 x lines)", f"{cpr}", "", f"{tab}: {lines} lines", "MCF_QEI_CPR", float(cpr)),
                 ("Encoder: counting direction (rising electrical angle)", f"{d:+d}", "", f"{tab} calibration", "MCF_QEI_DIR", float(d)),
@@ -329,7 +331,19 @@ class SensorsMixin:
                 ("Encoder: speed filter", f"{filt:.2f}", "", tab, "MCF_QEI_SPEED_FILT", float(filt)),
                 ("Encoder: alignment current after power-up", f"{ical:.2f}", "A", f"{tab}: calibration current",
                  "MCF_QEI_ALIGN_I", float(ical)),
-                ("Encoder: alignment time per step (90 deg, then 0 deg)", "0.3", "s", "default", "MCF_QEI_ALIGN_TIME", 0.3)]
+                ("Encoder: alignment time per step (90 deg, then 0 deg)", "0.3", "s", "default", "MCF_QEI_ALIGN_TIME", 0.3),
+                ("Position control: PID on top of the speed loop", f"{int(pos)}", "",
+                 f"{tab}, position loop: " + ("angle command mcf.motor[0].pos.refDeg [deg]" if pos else "off = speed control"),
+                 "MCF_POS_ENABLE", float(pos))]
+        if pos:
+            kp, ki, kd = (fnum(q.get(k), v) for k, v in (("pos_kp", 10.0), ("pos_ki", 0.0), ("pos_kd", 0.0)))
+            vmax = fnum(q.get("pos_vmax"), 500.0)
+            src = f"{tab}, position loop"
+            rows += [("Position PID: Kp", f"{kp:.4g}", "1/s", src, "MCF_POS_KP", float(kp)),
+                     ("Position PID: Ki", f"{ki:.4g}", "1/s^2", src, "MCF_POS_KI", float(ki)),
+                     ("Position PID: Kd", f"{kd:.4g}", "", src, "MCF_POS_KD", float(kd)),
+                     ("Position control: speed limit", f"{vmax:.0f}", "rpm", src, "MCF_POS_SPEED_MAX", float(vmax))]
+        return rows
 
     def export_check_hall(self, ctx: dict) -> Optional[str]:
         """the warning of _export_prepare (Qt GUI) when 'Hall sensors' is selected without a sector table; None: fine"""

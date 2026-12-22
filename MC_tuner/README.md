@@ -54,7 +54,7 @@ fields and buttons (its own screenshots: `docs/img/webgui_*.png`). The PyQt prog
 ## 1. Quick start
 
 1. Program the board once with the boot loader and the harness firmware: GUI menu **Options > First installation** ->
-   *Program boot loader + application* (onboard PKoB4, MPLAB X IPE's `ipecmd`; builds `bootloader.X` / `mb_float.X` first
+   *Program boot loader + mb_float firmware* (onboard PKoB4, MPLAB X IPE's `ipecmd`; builds `bootloader.X` / `mb_float.X` first
    when they are not built). Power the board with 24 V, shaft free, no load.
 2. Start the GUI: `cd MC_tuner/webgui`, `npm install` (once), `npm start`.
 3. With **Auto** ticked (default) the GUI finds the board (the saved port, else the PKoB4's port) and connects by itself;
@@ -76,9 +76,10 @@ npm install                            # Node.js 20+, once
 npm start                              # board;  npm start -- --sim: simulator;  -- --port COM22: port
 ```
 
-**Executable:** `cd webgui`, `npm run dist` writes `MC_tuner/app/MC_tuner.exe` (Electron with the engine frozen by PyInstaller -
-no Node.js or Python needed to run it; keep the `app` folder inside `MC_tuner`, it works on the firmware projects of the
-repository). Details: [webgui/README.md](webgui/README.md#executable).
+**Installer:** `cd webgui`, `npm run installer` writes `MC_tuner/installer/output/MC_Tuner_Setup.exe` (Electron with the
+engine frozen by PyInstaller, plus the firmware projects, motor and board files - no Node.js or Python needed to run it).
+The setup installs per user into `%LOCALAPPDATA%\Programs\MC_tuner` (Start menu, desktop shortcut, uninstall in *Apps &
+features*). Details: [webgui/README.md](webgui/README.md#installer).
 
 The GUI (`webgui/`, Electron + Svelte) starts the Python engine `mc_tuner_server.py` (tab modules `srv_*.py`, the tuner
 code of `mc_tuner_core.py`) as a child process; `MC_TUNER_PYTHON` selects another interpreter. The command line
@@ -410,6 +411,25 @@ virtual encoder (`simTheta`, `errSim`): on the board the speed was exact from 30
 one count; without an encoder the decoder stays at 0 counts (the alignment check then refuses the start). No count for 0.5 s at half
 the current limit or more while running: `MCF_FLT_QEI` (`error` 6), the next start aligns again.
 
+**Position control (generated firmware).** Encoder tab -> *Position loop* -> **enable the position loop**: besides the test on that tab
+the setting and the gains (saved in the settings) go into the export as `MCF_POS_ENABLE`, `MCF_POS_KP / KI / KD`, `MCF_POS_SPEED_MAX`.
+The firmware then runs the cascade position PID (1 kHz) -> speed PI -> current PI. **The angle command is `mcf.motor[k].pos.refDeg`**
+[deg mech, multi-turn, sign = direction], on the scale of `pos.actDeg` (0 = the electrical zero of the alignment after power-up; write
+1 to `pos.setZero` to make the present position 0). In a watch view the names are `mcf.motor.pos.refDeg[0]` ...
+
+1. start the motor: button 1, or `cmd.remote = 1` and `cmd.runRemote = 1` (the first start after power-up aligns the rotor)
+2. wait for `pos.active` = 1: the present position is held (`refDeg` follows `actDeg` until then, so an earlier value is lost)
+3. write `pos.refDeg`
+
+The potentiometer and the remote speed have no effect in this mode, and a stopped motor does not hold its position. The law is
+`speedRef = kp err + ki integral(err) - kd speed`, limited to `pos.speedMax` and near the target to the speed the ramp
+`MCF_SPEED_DECEL_MECH` can stop from (no overshoot after long moves). Start with Ki = Kd = 0: the speed PI already removes the position
+error under load; keep Kp below about a quarter of the speed-loop bandwidth in rad/s. Everything in `pos.*` can be changed while running;
+`pos.enable` = 0 switches to speed control. Within one encoder count the error counts as 0 (`pos.inPos`). In position control the stall and
+encoder faults need a position error and half the current limit, so holding a load is no fault. mb_float.X has the same PID in its encoder
+test mode (`mcf.qei.posCmd`, `posKp`, `posKi`, `posKd`). `test_pos_loop.py` runs the firmware's C code against a motor model; position
+control has not been run on hardware yet.
+
 **Modulation (generated firmware).** Rotor position tab -> *Selection* -> *Modulation* (settings key `modulation`, macro
 `MCF_MODULATION`, `modulation.py`): SVM (default, min/max centring), flat top (DPWMMAX), flat bottom (DPWMMIN), third harmonic
 injection (1/6), 60 deg flat (DPWM1: the phase with the largest |voltage| clamped 60 deg around each peak), Schoerner (DPWM0:
@@ -589,8 +609,8 @@ Both firmware projects (the harness `mb_float.X` and the projects generated on t
 uses**, without a programmer.
 
 **One-time installation** (needs the PKoB4 programmer, MPLAB X IPE): menu *Options > First installation* -> *Program boot loader +
-application* (default: the boot loader and the harness firmware `mb_float.X`, each built first when needed; or the image of the
-Boot loader tab). This erases the chip and programs the boot loader together with the application as one hex. *Do not* program an application hex with a programmer on its own (it would replace the
+mb_float firmware* (always the boot loader and the harness firmware `mb_float.X`, each built first when needed; other applications
+go over the boot loader afterwards). This erases the chip and programs the boot loader together with the harness as one hex. *Do not* program an application hex with a programmer on its own (it would replace the
 boot loader's reset vector); `dev/flash.sh` and `hw_hfi_export.py` already do it the right way.
 
 **Self-commissioning firmware ELF** (top of the tab, read only): the ELF of the tuner harness, by default
@@ -739,7 +759,7 @@ the speed, estimator, BEMF, friction and inertia steps (up to the rated speed of
 | Estimator buttons greyed out / "measure only" | the firmware has no run-time estimator parameters - build and flash the current firmware |
 | Values gone after a reset | they were only in RAM - see [section 10](#10-keeping-the-results-separate-project) |
 | *auto: COMx is used by another program* | a second MC tuner (also `MC_tuner.exe`), the command line, a terminal or MPLAB Data Visualizer holds the port: close it, *Auto* connects then by itself |
-| `MC_tuner.exe`: *the MC_tuner folder of the repository was not found* | the program folder `app` must stay inside `MC_tuner` (it works on the firmware projects of the repository), or set `MC_TUNER_HOME` to the `MC_tuner` folder |
+| `MC_tuner.exe`: *the MC_tuner folder (fw_template and ../mb_float.X) was not found* | the program folder `app` must stay inside `MC_tuner` of the installation (it works on the firmware projects next to it): install with `MC_Tuner_Setup.exe`, or set `MC_TUNER_HOME` to the `MC_tuner` folder |
 | The GUI window stays empty / *the Python engine stopped* | the engine could not start: run `python mc_tuner_server.py` in `MC_tuner/` to see the error (missing package: `pip install -r requirements.txt`), or set `MC_TUNER_PYTHON` |
 | Speed ripple at the electrical frequency | known board effect (current offset / gain mismatch), not a speed-loop problem - see the reference below |
 
@@ -835,6 +855,7 @@ python test_webcli_sim.py                        # the command line: every group
 python test_hardware.py [--build]               # board files, checks, device switch AK128 <-> AK512 of copies of mb_float.X / bootloader.X (with headless builds)
 python test_board_model.py                       # board editor model: all dsPIC33A devices, conflicts, load / save
 python test_hall_export.py                       # Hall commutation in the generated firmware: table checks, export, build, X2Cscope variables
+python test_pos_loop.py                          # position control: the firmware's C code against a motor / encoder model (host gcc)
 python test_qei_export.py                        # encoder commutation in the generated firmware: checks, export, build, X2Cscope variables
 python test_fieldweak.py                         # field weakening: parameters, the firmware algorithm on a PMSM model, export, builds
 python test_modulation.py                        # modulation schemes: zero sequence (line voltages, duty window, clamping), export, build

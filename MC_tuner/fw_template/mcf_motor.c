@@ -541,12 +541,12 @@ static void ControlReset(MCF_MOTOR *m)
 #endif
 }
 
-static void VelocityLoop(MCF_MOTOR *m, float omegaFb, float accelElMax, float cmdLimitRpm)
+static void VelocityLoopAt(MCF_MOTOR *m, float speedCmdRpm, float omegaFb, float accelElMax, float cmdLimitRpm)
 {
     const MCF_MOTOR_CFG *c = m->cfg;
     /* the speed command is always limited to the configured range */
     const float vmaxRpm = ((cmdLimitRpm > 0.0f) && (cmdLimitRpm < c->speedMaxRpm)) ? cmdLimitRpm : c->speedMaxRpm;
-    const float cmdRpm  = clampf(m->ctl.speedCmdRpm, -vmaxRpm, vmaxRpm);
+    const float cmdRpm  = clampf(speedCmdRpm, -vmaxRpm, vmaxRpm);
     const float target = cmdRpm * c->radPerRpmEl;
     const float delta  = target - m->ctl.omegaCmd;
     const bool slowing = (m->ctl.omegaCmd > 0.0f) ? (delta < 0.0f) : (delta > 0.0f);
@@ -570,6 +570,12 @@ static void VelocityLoop(MCF_MOTOR *m, float omegaFb, float accelElMax, float cm
 #else
     m->ctl.idqRef.d = 0.0f;
 #endif
+}
+
+/* speed control: the command of the user interface */
+static void VelocityLoop(MCF_MOTOR *m, float omegaFb, float accelElMax, float cmdLimitRpm)
+{
+    VelocityLoopAt(m, m->ctl.speedCmdRpm, omegaFb, accelElMax, cmdLimitRpm);
 }
 
 static void CurrentLoop(MCF_MOTOR *m)
@@ -602,6 +608,15 @@ static void CurrentLoop(MCF_MOTOR *m)
         if ((m->ctl.direction > 0) ? (iqRef < 0.0f) : (iqRef > 0.0f))
             iqRef = 0.0f;
     }
+#if MCF_MUSIC_BUILD
+    /* music on top of the running motor (music.mode 2; 0 while muted): the note current in the d axis + its feed-forward */
+    float vdMusic = 0.0f;
+    if ((m->music.active != 0u) && (m->music.x.own == 0u) && (m->sys.state == MCF_ST_RUNNING) && !m->sys.coastTracking)
+    {
+        idRef  += m->music.idRef;
+        vdMusic = m->music.x.ff;
+    }
+#endif
 
     m->ctl.piD.outMax =  vlim;
     m->ctl.piD.outMin = -vlim;
@@ -614,6 +629,9 @@ static void CurrentLoop(MCF_MOTOR *m)
     m->ctl.vdq.q = PiStep(&m->ctl.piQ, iqRef, m->meas.idq.q, c->ts);
 #if MCF_FW_BUILD
     FwMeasure(m, vlim);                         /* voltage usage of the current loop (before the HF injection) */
+#endif
+#if MCF_MUSIC_BUILD
+    m->ctl.vdq.d += vdMusic;                    /* feed-forward of the note (not in the voltage usage of the field weakening) */
 #endif
 #if MCF_HFI_BUILD
     m->ctl.vdq.d += m->hfi.vInj;                /* HF voltage in the estimated d axis */
@@ -703,6 +721,233 @@ static void OutputStage(MCF_MOTOR *m)
     m->ctl.vabApplied.alpha = (2.0f * ua - ub - uc) * (1.0f / 3.0f);
     m->ctl.vabApplied.beta  = (ub - uc) * MCF_K_INV_SQRT3;
 }
+
+#if MCF_MUSIC_BUILD
+/* ------------------------------------------------------------------ */
+/* Music through the motor (menu Options > EE of the MC tuner)          */
+/* ------------------------------------------------------------------ */
+/* The selected song (music.select) plays over and over, music.gap seconds of silence between the repetitions.  It starts
+ *  - when the motor is started (music.whileRunning = 1): it plays while the motor runs and ends when the motor is stopped;
+ *  - with button 2 (one-motor projects) or music.play = k over X2Cscope, at standstill or while running: it plays until
+ *    button 2 is pressed again / play = 0 is written (a start or a stop of the motor does not end it).
+ * A sinusoidal d current at the frequency of each note.
+ *  - motor STOPPED (music.mode 1): the player owns the inverter, the current flows along the fixed axis theta = 0 (alpha
+ *    axis).  The mean torque is zero, the rotor stays where it is; the alternating force makes stator and rotor sound.
+ *  - motor RUNNING (mode 2): the note current is added to the d current reference of the running motor (estimated d axis:
+ *    no torque from it with a surface magnet rotor, the speed loop is not disturbed).  Its amplitude is reduced so that
+ *    |idq| stays below 90 % of the |idq| fault.  Muted (mode 3, the song goes on) while the motor starts, stops, runs on
+ *    the HFI observer or coasts.  With whileRunning = 0 the motor start does not start a song and ends a playing one.
+ * Current control: the d / q PI plus the feed-forward Rs i + Ld di/dt, its phase advanced by the delay between the duty
+ * update and the current sample, so the current follows the note also above the current-loop bandwidth.  Each note has a
+ * short attack / release ramp (no clicks) and ends with a moment of silence.  The supervision of the active states
+ * (overcurrent, |idq|, undervoltage) runs as well.  Songs: mcf_music_songs.h (music_songs.json of the MC tuner). */
+#include "mcf_music_songs.h"
+#define MUSIC_RAMP_S      0.004f  /* attack / release of each note [s]                      */
+#define MUSIC_HZ_MAX_TS   0.2f    /* highest note frequency x Ts (4 kHz at 20 kHz control)   */
+#define MUSIC_FF_LEAD     2.0f    /* feed-forward phase lead [control cycles]: the duty update reaches the current sample
+                                     about 2 cycles later (model of the loop: amplitude within 10 % up to 2 kHz)            */
+#define MUSIC_IMAG_REL    0.9f    /* while running: |id| + |iq| incl. the note at most this part of the |idq| fault     */
+
+enum { MUSIC_MODE_OFF = 0u, MUSIC_MODE_STANDSTILL, MUSIC_MODE_RUNNING, MUSIC_MODE_MUTED };
+
+static void MusicInit(MCF_MOTOR *m)
+{
+    const MCF_MOTOR_CFG *c = m->cfg;
+    MCF_MUSIC_DATA *u = &m->music;
+    u->songs = MCF_MUSIC_SONG_COUNT;
+    u->amp   = MCF_MUSIC_AMP;
+    u->tempo = 1.0f;
+    u->whileRunning = MCF_MUSIC_RUNNING;
+    u->select = MCF_MUSIC_SELECT;
+    u->gap    = MCF_MUSIC_GAP;
+    u->x.ticksPerMs = 0.001f / c->ts;
+    u->x.envStep    = c->ts / MUSIC_RAMP_S;
+    u->x.rampTicks  = (uint32_t)(MUSIC_RAMP_S / c->ts);
+}
+
+static inline bool MusicWanted(const MCF_MOTOR *m)
+{
+    return (m->music.play >= 1u) && (m->music.play <= MCF_MUSIC_SONG_COUNT);
+}
+
+/* the motor states in which a song may go on (STOPPED always, the others with whileRunning) */
+static inline bool MusicAllowed(const MCF_MOTOR *m)
+{
+    const MCF_STATE s = m->sys.state;
+    return (s == MCF_ST_STOPPED)
+        || ((m->music.whileRunning != 0u) && ((s == MCF_ST_STARTING) || (s == MCF_ST_RUNNING) || (s == MCF_ST_STOPPING)));
+}
+
+/* the song is over (or stopped): at standstill the inverter goes back to the standstill output; play = 0 */
+static void MusicStop(MCF_MOTOR *m)
+{
+    MCF_MUSIC_DATA *u = &m->music;
+    if (u->x.own != 0u)
+    {
+        m->hw->pwmMinimalImpact();
+        m->ctl.idqRef.d = m->ctl.idqRef.q = 0.0f;
+    }
+    u->x.own  = 0u;
+    u->x.byRun = 0u;
+    u->active = 0u;
+    u->mode   = MUSIC_MODE_OFF;
+    u->play   = 0u;
+    u->song   = 0u;
+    u->note   = 0u;
+    u->freq   = 0.0f;
+    u->idRef  = 0.0f;
+    u->x.ff   = 0.0f;
+}
+
+/* note u->note of song u->song: times in control cycles (one division per note) */
+static void MusicNote(MCF_MOTOR *m)
+{
+    const MCF_MOTOR_CFG *c = m->cfg;
+    MCF_MUSIC_DATA *u = &m->music;
+    const MCF_MUSIC_NOTE *n = &mcfMusicSongs[u->song - 1u].notes[u->note];
+    const float tempo = (u->tempo >= 0.25f) ? minf(u->tempo, 4.0f) : 1.0f;     /* also catches NaN */
+    const float k = u->x.ticksPerMs / tempo;
+    u->x.t    = 0u;
+    u->x.tOn  = (uint32_t)((float)n->onMs * k);
+    u->x.tEnd = (uint32_t)((float)n->ms * k);
+    if (u->x.tEnd < 1u) u->x.tEnd = 1u;
+    u->freq     = ((n->hz > 0.0f) && (n->hz * c->ts <= MUSIC_HZ_MAX_TS)) ? n->hz : 0.0f;
+    u->x.omega  = MCF_K_TWO_PI * u->freq;
+    u->x.dphase = u->x.omega * c->ts;
+    u->x.phase  = 0.0f;
+    u->x.env    = 0.0f;
+}
+
+/* the silence between two repetitions of the song (note = count of the song, music.gap seconds) */
+static void MusicPause(MCF_MOTOR *m)
+{
+    MCF_MUSIC_DATA *u = &m->music;
+    const float gap = ((u->gap >= 0.0f) && (u->gap <= 60.0f)) ? u->gap : 3.0f;   /* also catches NaN */
+    u->x.t      = 0u;
+    u->x.tOn    = 0u;
+    u->x.tEnd   = (uint32_t)(gap * 1000.0f * u->x.ticksPerMs);
+    if (u->x.tEnd < 1u) u->x.tEnd = 1u;
+    u->freq     = 0.0f;
+    u->x.omega  = 0.0f;
+    u->x.dphase = 0.0f;
+}
+
+/* every control cycle, before the state machine: start / switch / end of the song, the note, its envelope; the outputs
+ * u->idRef (current of the note) and u->x.ff (its feed-forward voltage) are used by the standstill control (STOPPED) or
+ * added in CurrentLoop (RUNNING) */
+static void MusicSequence(MCF_MOTOR *m)
+{
+    const MCF_MOTOR_CFG *c = m->cfg;
+    MCF_MUSIC_DATA *u = &m->music;
+    const MCF_STATE s = m->sys.state;
+
+    if (u->active == 0u)
+    {
+        if (!MusicWanted(m) || !MusicAllowed(m)) return;
+        u->song   = u->play;
+        u->note   = 0u;
+        u->active = 1u;
+        MusicNote(m);
+    }
+    else if (!MusicAllowed(m)                     /* whileRunning switched off while the motor runs */
+             || ((u->x.byRun != 0u) && ((s == MCF_ST_STOPPING) || ((s == MCF_ST_STOPPED) && !m->sys.runRequest))))
+    {
+        MusicStop(m);                             /* ... or the song of a motor start: the motor is stopped */
+        return;
+    }
+    if (u->play != u->song)                       /* another song written, or 0: stop */
+    {
+        if (!MusicWanted(m)) { MusicStop(m); return; }
+        u->song = u->play;
+        u->note = 0u;
+        MusicNote(m);
+    }
+    if (u->x.t >= u->x.tEnd)
+    {
+        const uint16_t count = mcfMusicSongs[u->song - 1u].count;
+        if (u->note >= count)                     /* the pause is over: the song again */
+        {
+            u->note = 0u;
+            MusicNote(m);
+        }
+        else if (++u->note >= count)              /* the song is over: the pause */
+        {
+            u->played++;
+            MusicPause(m);
+        }
+        else
+        {
+            MusicNote(m);
+        }
+    }
+
+    /* audible at standstill, or on top of the closed loop (not while starting / stopping / coasting / on HFI) */
+    bool running = (s == MCF_ST_RUNNING) && !m->sys.coastTracking;
+#if MCF_HFI_BUILD
+    running = running && (m->hfi.active == 0u);
+#endif
+    const bool audible = (s == MCF_ST_STOPPED) ? !m->sys.runRequest : running;
+
+    /* envelope: attack, hold, release so that it is 0 at the end of the sounding time */
+    const bool sounding = audible && (u->freq > 0.0f) && (u->x.t + u->x.rampTicks < u->x.tOn);
+    u->x.env = clampf(u->x.env + (sounding ? u->x.envStep : -u->x.envStep), 0.0f, 1.0f);
+    u->x.t++;
+    u->x.phase = wrapPi(u->x.phase + u->x.dphase);
+
+    float amp = (u->amp > 0.0f) ? minf(u->amp, c->iqMax) : 0.0f;                /* also catches NaN */
+    if (s != MCF_ST_STOPPED)                     /* room left by the torque / field weakening current */
+    {
+        const float room = MUSIC_IMAG_REL * c->faultIMag - absf(m->ctl.idqRef.q) - absf(m->ctl.idqRef.d);
+        amp = (room > 0.0f) ? minf(amp, room) : 0.0f;
+    }
+    const float a = amp * u->x.env;
+    MCF_SINCOS sn, sf;
+    sincosOf(u->x.phase, &sn);
+    sincosOf(wrapPi(u->x.phase + MUSIC_FF_LEAD * u->x.dphase), &sf);
+    u->idRef = a * sn.sin;
+    u->x.ff  = a * (c->rs * sf.sin + c->ld * u->x.omega * sf.cos);
+    u->mode  = (u->x.own != 0u) ? MUSIC_MODE_STANDSTILL : (audible ? MUSIC_MODE_RUNNING : MUSIC_MODE_MUTED);
+}
+
+/* STOPPED: the player takes the inverter (also when a song goes on after the motor has stopped) */
+static void MusicStandstillEnter(MCF_MOTOR *m)
+{
+    ControlReset(m);
+    m->ctl.theta = 0.0f;
+    sincosOf(m->ctl.theta, &m->ctl.sc);
+    m->sys.ocTimer = 0u;
+    m->music.x.own = 1u;
+    m->music.mode  = MUSIC_MODE_STANDSTILL;
+    m->hw->pwmEnableMinDuty();
+}
+
+/* one control cycle of the standstill music (state STOPPED): current control on the fixed axis theta = 0 */
+static void MusicStandstillStep(MCF_MOTOR *m)
+{
+    const MCF_MOTOR_CFG *c = m->cfg;
+    const float idRef = m->music.idRef;
+    m->ctl.idqRef.d = idRef;
+    m->ctl.idqRef.q = 0.0f;
+
+    /* the measured current in the fixed frame theta = 0: d = alpha, q = beta */
+    ClarkeAB(m->meas.ia, m->meas.ib, &m->meas.iab);
+    m->meas.idq.d = m->meas.iab.alpha;
+    m->meas.idq.q = m->meas.iab.beta;
+    m->meas.iMag  = sqrtPos(m->meas.idq.d * m->meas.idq.d + m->meas.idq.q * m->meas.idq.q);
+    m->meas.pElec = 1.5f * (m->ctl.vabApplied.alpha * m->meas.iab.alpha + m->ctl.vabApplied.beta * m->meas.iab.beta);
+
+    const float vlim = c->vlimPerVdc * m->meas.vdc;
+    m->ctl.vLimit = vlim;
+    m->ctl.piD.outMax =  vlim;
+    m->ctl.piD.outMin = -vlim;
+    m->ctl.vdq.d = clampf(PiStep(&m->ctl.piD, idRef, m->meas.idq.d, c->ts) + m->music.x.ff, -vlim, vlim);
+    const float vqMax = sqrtPos(vlim * vlim - m->ctl.vdq.d * m->ctl.vdq.d);
+    m->ctl.piQ.outMax =  vqMax;
+    m->ctl.piQ.outMin = -vqMax;
+    m->ctl.vdq.q = PiStep(&m->ctl.piQ, 0.0f, m->meas.idq.q, c->ts);
+    OutputStage(m);
+}
+#endif /* MCF_MUSIC_BUILD */
 
 #if MCF_HFI_BUILD
 /* ------------------------------------------------------------------ */
@@ -1471,6 +1716,16 @@ static void QeiTrack(MCF_MOTOR *m)
     q->x.posLast = pos;
     q->x.stuckCnt = (d1 != 0) ? 0u : ((q->x.stuckCnt < 0xFFFFFFF0u) ? (q->x.stuckCnt + 1u) : q->x.stuckCnt);
     q->posDeg = (float)q->x.acc * ((q->dir < 0) ? -360.0f : 360.0f) / (float)q->x.cprApplied;
+    if (m->pos.setZero != 0u)                          /* the present position becomes 0; the command moves with it */
+    {
+        m->pos.setZero = 0u;
+        m->pos.refDeg -= q->posDeg;
+        m->pos.x.refOk = m->pos.refDeg;
+        q->x.acc  = 0;
+        q->posDeg = 0.0f;
+    }
+    m->pos.actDeg = q->posDeg;
+    if (m->pos.active == 0u) m->pos.refDeg = q->posDeg;        /* a start holds the present position */
 
     const uint16_t n = (q->speedCycles < 4u) ? 4u : q->speedCycles;
     if (++q->x.cnt >= n)
@@ -1540,6 +1795,96 @@ static void QeiAlignStep(MCF_MOTOR *m)
         q->state = MCF_QEI_RUN;
         m->start.complete = true;                       /* STARTING -> RUNNING: speed loop on the encoder speed */
     }
+}
+
+/* ------------------------------------------------------------------ */
+/* Position control on the encoder: PID, output = speed command         */
+/* ------------------------------------------------------------------ */
+#define POS_REF_MAX      1.0e6f     /* [deg] largest angle command                                             */
+#define POS_DECEL_USE    0.7f       /* part of the speed-command ramp the approach is planned with             */
+#define POS_NEAR_DEG     1.0f       /* [deg] smaller errors may take long to settle under load: no stall       */
+#define POS_DIR_RPM      5.0f       /* [rpm] above it the measured speed tells driving from braking            */
+#define DEGS_TO_RPM      (1.0f / 6.0f)
+
+static void PosLoad(MCF_MOTOR *m)
+{
+    MCF_POS_DATA *p = &m->pos;
+    const MCF_MOTOR_CFG *c = m->cfg;
+    p->enable   = (c->posEnable > 0.5f) ? 1u : 0u;
+    p->kp       = c->posKp;
+    p->ki       = c->posKi;
+    p->kd       = c->posKd;
+    p->speedMax = c->posSpeedMax;
+    p->x.decel  = POS_DECEL_USE * c->decelLimEl / c->velTs * c->rpmPerRadEl * 6.0f;
+}
+
+static void PosStop(MCF_MOTOR *m)
+{
+    m->pos.active = 0u;
+    m->pos.inPos  = 0u;
+    m->pos.errDeg = m->pos.pTerm = m->pos.iTerm = m->pos.dTerm = m->pos.speedRef = 0.0f;
+}
+
+/* every speed-loop period while RUNNING on the encoder: refDeg, actDeg -> speed command [rpm mech] */
+static float PosStep(MCF_MOTOR *m)
+{
+    MCF_POS_DATA *p = &m->pos;
+    const MCF_MOTOR_CFG *c = m->cfg;
+    if (p->active == 0u)
+    {
+        PosStop(m);
+        p->refDeg = p->x.refOk = p->actDeg;            /* hold the present position */
+        p->active = 1u;
+    }
+    if (!(absf(p->refDeg) <= POS_REF_MAX)) p->refDeg = p->x.refOk;         /* out of range or NaN: ignored */
+    const bool fixedRef = (p->refDeg == p->x.refOk);   /* target at rest (not a command that moves on every period) */
+    p->x.refOk = p->refDeg;
+
+    float e = p->refDeg - p->actDeg;
+    p->inPos = (absf(e) * (float)m->qei.x.cprApplied < 360.0f) ? 1u : 0u;
+    if (p->inPos != 0u) e = 0.0f;                      /* finer than the encoder resolves: no hunting between two counts */
+    /* the shaft reached (or crossed) a fixed target: the integral would only drive it past; while following a moving
+     * command it is kept (it removes the lag) */
+    if (fixedRef && ((p->inPos != 0u) || (e * p->errDeg < 0.0f))) p->iTerm = 0.0f;
+    p->errDeg = e;
+
+    /* speed limit; far from the target also the speed that the deceleration can still take away (v^2 = 2 a s, joined
+     * tangentially to the proportional range v = kp e at e = a / kp^2) */
+    float lim = clampf(p->speedMax, 0.0f, c->speedMaxRpm);
+    if (p->kp > 0.01f)
+    {
+        const float eLin = p->x.decel / (p->kp * p->kp);
+        const float ea = absf(e);
+        if (ea > eLin) lim = minf(lim, sqrtPos(2.0f * p->x.decel * (ea - 0.5f * eLin)) * DEGS_TO_RPM);
+    }
+
+    p->pTerm = p->kp * e * DEGS_TO_RPM;
+    p->dTerm = -p->kd * m->qei.rpm;
+    const float i = clampf(p->iTerm + p->ki * e * c->velTs * DEGS_TO_RPM, -lim, lim);
+    float out = p->pTerm + i + p->dTerm;
+    if (out > lim)       { out =  lim; if (e < 0.0f) p->iTerm = i; }       /* conditional integration (anti-windup) */
+    else if (out < -lim) { out = -lim; if (e > 0.0f) p->iTerm = i; }
+    else                 { p->iTerm = i; }
+    p->speedRef = out;
+
+    /* driving or braking (regeneration limit of the bus voltage): from the motion, at standstill from the command */
+    const float dirRpm = (absf(m->qei.rpm) > POS_DIR_RPM) ? m->qei.rpm : out;
+    m->ctl.direction = (dirRpm < 0.0f) ? -1 : 1;
+    return out;
+}
+
+/* position control with the shaft rightly at rest (no stall, no lost encoder): in position, or less than half the current
+ * limit, or the last bit of the way against friction while there is current left */
+static bool PosHolds(const MCF_MOTOR *m)
+{
+    const float iq = absf(m->ctl.idqRef.q), iqMax = m->cfg->iqMax;
+    return (m->pos.active != 0u)
+        && ((m->pos.inPos != 0u) || (iq < 0.5f * iqMax) || ((absf(m->pos.errDeg) < POS_NEAR_DEG) && (iq < 0.95f * iqMax)));
+}
+
+static inline bool PosControl(const MCF_MOTOR *m)
+{
+    return (m->pos.enable != 0u) && (m->qei.enable != 0u);
 }
 #endif /* MCF_QEI_BUILD */
 
@@ -1663,7 +2008,21 @@ static void ActiveStep(MCF_MOTOR *m)
         if (qeiCtl)
         {
             if (running && (m->qei.state == MCF_QEI_RUN))
-                VelocityLoop(m, m->qei.omega, 0.0f, 0.0f);   /* speed loop on the encoder speed from 0 rpm */
+            {
+                if (m->pos.enable != 0u)
+                {
+                    VelocityLoopAt(m, PosStep(m), m->qei.omega, 0.0f, 0.0f);   /* position PID -> speed loop */
+                }
+                else
+                {
+                    if (m->pos.active != 0u)                 /* switched to speed control while running */
+                    {
+                        PosStop(m);
+                        m->ctl.direction = (m->ctl.speedCmdRpm < 0.0f) ? -1 : 1;
+                    }
+                    VelocityLoop(m, m->qei.omega, 0.0f, 0.0f);   /* speed loop on the encoder speed from 0 rpm */
+                }
+            }
         }
         else
 #endif
@@ -1754,6 +2113,16 @@ static void EnterFault(MCF_MOTOR *m, uint16_t flags)
 #if MCF_HFI_BUILD
     HfiStop(m);
 #endif
+#if MCF_MUSIC_BUILD
+    m->music.active = 0u;                          /* the song ends (the inverter goes off below) */
+    m->music.x.own  = 0u;
+    m->music.x.byRun = 0u;
+    m->music.mode   = 0u;
+    m->music.play   = 0u;
+    m->music.song   = 0u;
+    m->music.idRef  = 0.0f;
+    m->music.x.ff   = 0.0f;
+#endif
 #if MCF_HALL_BUILD
     m->hall.active = 0u;
 #endif
@@ -1761,6 +2130,7 @@ static void EnterFault(MCF_MOTOR *m, uint16_t flags)
     m->qei.active = 0u;
     m->qei.state = MCF_QEI_OFF;
     if ((flags & MCF_FLT_QEI) != 0u) m->qei.zeroOk = 0u;    /* the zero may be wrong: align again at the next start */
+    PosStop(m);
 #endif
     m->hw->pwmOff();
 }
@@ -1773,7 +2143,10 @@ static void FaultChecks(MCF_MOTOR *m)
 
     if (s == MCF_ST_INIT || s == MCF_ST_FAULT) return;
 
-    const bool active = (s == MCF_ST_STARTING) || (s == MCF_ST_RUNNING) || m->sys.coastTracking;
+    bool active = (s == MCF_ST_STARTING) || (s == MCF_ST_RUNNING) || m->sys.coastTracking;
+#if MCF_MUSIC_BUILD
+    active = active || (m->music.x.own != 0u);     /* the standstill music drives current as well */
+#endif
 
     if (m->hw->pwmFaultActive())
         f |= MCF_FLT_HW_FAULT;
@@ -1808,7 +2181,15 @@ static void FaultChecks(MCF_MOTOR *m)
         if (absf(m->ctl.rpmEst) > c->overspeedRpm)
             f |= MCF_FLT_OVERSPEED;
 
-        if (absf(wFb) < c->stallRatio * absf(m->ctl.omegaCmd))
+        bool stalled = absf(wFb) < c->stallRatio * absf(m->ctl.omegaCmd);
+#if MCF_QEI_BUILD
+        if (PosHolds(m))
+        {
+            stalled = false;
+            m->qei.x.stuckCnt = 0u;                    /* the time without a count starts when the shaft should move */
+        }
+#endif
+        if (stalled)
         {
             if (++m->sys.stallTimer >= c->stallTicks)
                 f |= MCF_FLT_STALL;
@@ -1927,6 +2308,9 @@ static void StopBegin(MCF_MOTOR *m, bool track)
 #if MCF_HFI_BUILD
     HfiStop(m);
 #endif
+#if MCF_QEI_BUILD
+    PosStop(m);
+#endif
     m->ctl.idqRef.d = m->ctl.idqRef.q = 0.0f;
     m->ctl.piW.integ = 0.0f;
     if (!track) m->hw->pwmMinimalImpact();
@@ -1976,6 +2360,27 @@ static void StateMachineStep(MCF_MOTOR *m)
         break;
 
     case MCF_ST_STOPPED:
+#if MCF_MUSIC_BUILD
+        if (m->music.active != 0u)                     /* MusicSequence started it (or it goes on after a stop) */
+        {
+            if (!m->sys.runRequest)
+            {
+                if (m->music.x.own == 0u) MusicStandstillEnter(m);
+                MusicStandstillStep(m);
+                break;
+            }
+            if (m->music.whileRunning == 0u)
+                MusicStop(m);                          /* a run command ends the song and starts the motor */
+            else
+                m->music.x.own = 0u;                   /* the song goes on with the motor (muted until RUNNING) */
+        }
+        else if (m->sys.runRequest && (m->music.whileRunning != 0u) && (m->music.play == 0u))
+        {
+            /* the motor starts: its song (from the next cycle on, muted until RUNNING; it ends with the stop) */
+            m->music.play    = ((m->music.select >= 1u) && (m->music.select <= MCF_MUSIC_SONG_COUNT)) ? m->music.select : 1u;
+            m->music.x.byRun = 1u;
+        }
+#endif
         if (m->sys.runRequest)
         {
 #if MCF_QEI_BUILD
@@ -2113,6 +2518,10 @@ void MCF_MotorInit(MCF_MOTOR *m, const MCF_MOTOR_CFG *cfg, const MCF_MOTOR_HW *h
 #endif
 #if MCF_QEI_BUILD
     QeiLoad(m);
+    PosLoad(m);
+#endif
+#if MCF_MUSIC_BUILD
+    MusicInit(m);
 #endif
 }
 
@@ -2127,6 +2536,9 @@ void MCF_MotorIsrStep(MCF_MOTOR *m)
 #endif
     m->meas.pElec = 0.0f;                         /* set by ActiveStep while the inverter is on */
     m->pwr.x.pCu = m->pwr.x.torque = m->pwr.x.pMech = 0.0f;
+#if MCF_MUSIC_BUILD
+    MusicSequence(m);                             /* the note of this cycle (standstill control / added while running) */
+#endif
     StateMachineStep(m);
     PowerStep(m);
     FaultChecks(m);
@@ -2144,6 +2556,12 @@ void MCF_MotorTick(MCF_MOTOR *m)
 #if MCF_HFI_BUILD
     HfiParUpdate(m);                              /* divisions / trigonometry of the parameters (1 kHz) */
 #endif
+#if MCF_MUSIC_BUILD
+    /* a request in a state where no song may play is dropped: INIT, FAULT, and without whileRunning STARTING / RUNNING /
+     * STOPPING */
+    if ((m->music.play != 0u) && !MusicAllowed(m))
+        m->music.play = 0u;
+#endif
     if (m->cmd.remote != 0u)
     {
         const MCF_MOTOR_CFG *c = m->cfg;
@@ -2158,6 +2576,14 @@ void MCF_MotorPotCommand(MCF_MOTOR *m, bool runEnable, float speedRpm)
 {
     const MCF_MOTOR_CFG *c = m->cfg;
     if (m->cmd.remote != 0u) return;
+#if MCF_QEI_BUILD
+    if (PosControl(m))                                 /* position control: run / stop only, the angle command is pos.refDeg */
+    {
+        m->sys.runRequest  = runEnable;
+        m->ctl.speedCmdRpm = 0.0f;
+        return;
+    }
+#endif
     /* Inside the dead zone (|speed| < minimum, with hysteresis while running) the motor is stopped; on the other
      * side of centre it is stopped (coasting, never braking) and restarted in the new direction. */
     const bool  active = MCF_MotorIsActive(m);

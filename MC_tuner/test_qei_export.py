@@ -33,7 +33,7 @@ def check(name, cond, info=""):
 sets = sorted(glob.glob(os.path.join(ROOT, "generated", "*.X", "parameters.json")))
 base = fe.load_parameter_set(sets[0])[0] if sets else dict(macros={"MCF_POLE_PAIRS": 7.0, "MCF_I_RATED": 8.0, "MCF_IQ_MAX": 8.0,
                                                                    "MCF_FAULT_I_PEAK": 20.0})
-macros = {k: v for k, v in base["macros"].items() if not k.startswith(("MCF_HFI_", "MCF_HALL_", "MCF_QEI_"))}
+macros = {k: v for k, v in base["macros"].items() if not k.startswith(("MCF_HFI_", "MCF_HALL_", "MCF_QEI_", "MCF_POS_"))}
 qei = {"MCF_QEI_ENABLE": 1.0, "MCF_QEI_CPR": 4000.0, "MCF_QEI_DIR": -1.0, "MCF_QEI_SWAP_AB": 0.0, "MCF_QEI_OFFSET": 0.0,
        "MCF_QEI_SPEED_CYCLES": 100.0, "MCF_QEI_SPEED_FILT": 0.4, "MCF_QEI_ALIGN_I": 2.0, "MCF_QEI_ALIGN_TIME": 0.3}
 oc = macros.get("MCF_FAULT_I_PEAK", 20.0)
@@ -55,10 +55,12 @@ except ValueError as exc:
     check("refused: encoder without the settings", "missing" in str(exc), str(exc)[:90])
 
 tmp = tempfile.mkdtemp(prefix="qeiexp_")
-r = fe.export_project(tmp, "qei_test", {**macros, **qei}, opt_level="2", oc_peak_a=oc, log=lambda m: None)
+pos = {"MCF_POS_ENABLE": 1.0, "MCF_POS_KP": 12.0, "MCF_POS_KI": 3.0, "MCF_POS_KD": 0.1, "MCF_POS_SPEED_MAX": 400.0}
+r = fe.export_project(tmp, "qei_test", {**macros, **qei, **pos}, opt_level="2", oc_peak_a=oc, log=lambda m: None)
 cfg = fw_source.FirmwareSource(os.path.join(r.project_dir, "mcf", "mcf_config_m1.h"))
 check("settings in mcf_config_m1.h", cfg.value("MCF_QEI_ENABLE") == 1.0 and cfg.value("MCF_QEI_CPR") == 4000.0
       and cfg.value("MCF_QEI_DIR") == -1.0 and abs(cfg.value("MCF_QEI_ALIGN_I") - 2.0) < 1e-9)
+check("position PID in mcf_config_m1.h", all(abs(cfg.value(k) - v) < 1e-6 for k, v in pos.items()))
 app = open(os.path.join(r.project_dir, "mcf", "mcf_app_config.h"), encoding="utf-8").read()
 check("MCF_QEI_BUILD 1, MCF_HALL_BUILD 0", "#define MCF_QEI_BUILD           1u" in app and "#define MCF_HALL_BUILD          0u" in app)
 check("README describes the encoder operation", "Quadrature encoder" in open(os.path.join(r.project_dir, "README.md"), encoding="utf-8").read())
@@ -78,6 +80,10 @@ if mplab_project.find_compiler():
                  "simTheta", "errSim"]
         missing = [n for n in names if gp.get_var_info(f"mcf.motor.qei.{n}[0]") is None]
         check("X2Cscope test variables mcf.motor[0].qei.*", not missing, ", ".join(missing))
+        names = ["refDeg", "setZero", "enable", "kp", "ki", "kd", "speedMax", "active", "inPos", "actDeg", "errDeg", "pTerm", "iTerm",
+                 "dTerm", "speedRef"]
+        missing = [n for n in names if gp.get_var_info(f"mcf.motor.pos.{n}[0]") is None]
+        check("X2Cscope variables mcf.motor[0].pos.* (angle command refDeg, PID)", not missing, ", ".join(missing))
     # Hall + encoder in one build (two motors, one each) compiles as well
     hall = {"MCF_HALL_ENABLE": 1.0, "MCF_HALL_INTERP": 1.0, "MCF_HALL_OFFSET": 0.0, "MCF_HALL_BIT_A": 4.0, "MCF_HALL_BIT_B": 5.0,
             "MCF_HALL_BIT_C": 6.0, "MCF_HALL_INVERT": 0.0}

@@ -57,6 +57,9 @@
 #ifndef MCF_FW_BUILD
 #define MCF_FW_BUILD 0u            /* application configuration written before the field weakening existed */
 #endif
+#ifndef MCF_MUSIC_BUILD
+#define MCF_MUSIC_BUILD 0u         /* application configuration written before the music player existed */
+#endif
 
 #if MCF_HFI_BUILD
 /* initial position detection + high-frequency injection of one motor (visible and tunable over X2Cscope) */
@@ -196,6 +199,40 @@ typedef struct
         float    omegaF, simFrac;
     } x;
 } MCF_QEI_DATA;
+
+/* Position control of one motor on its encoder (visible and tunable over X2Cscope, also while running).
+ * Cascade: position PID (every speed-loop period) -> speed command -> speed PI -> current PI.
+ *     speedRef = kp * err + ki * integral(err) - kd * speed        [deg/s, shown in rpm]
+ * THE ANGLE COMMAND IS refDeg: mechanical degrees, multi-turn (720 = two turns), sign = direction, on the scale of actDeg
+ * (0 = electrical zero of the alignment after power-up, or the position where setZero was written).  While the loop is not
+ * active refDeg follows actDeg: a start (or enable = 1) holds the present position and never jumps - write refDeg once
+ * active = 1.  With enable = 1 the speed commands (remote speed, potentiometer) are ignored, run / stop work as before;
+ * a stopped motor does not hold its position.  The speed command is limited to speedMax and, towards the target, to the speed
+ * from which the ramp MCF_SPEED_DECEL_MECH can still stop in time.  Within one encoder count the error counts as 0 (inPos). */
+typedef struct
+{
+    /* ---- command ---- */
+    float    refDeg;          /* ANGLE COMMAND [deg mech, multi-turn], +-1e6                              */
+    uint16_t setZero;         /* write 1: the present position becomes 0 deg (the motor does not move)    */
+    /* ---- parameters (start values from the configuration; writable at any time) ---- */
+    uint16_t enable;          /* 1 = position control, 0 = speed control (needs qei.enable = 1)           */
+    float    kp;              /* proportional gain [1/s]                                                  */
+    float    ki;              /* integral gain [1/s^2]; 0: the speed PI already removes the load error    */
+    float    kd;              /* derivative gain [1] on the measured speed (no kick at a command step)    */
+    float    speedMax;        /* speed limit while positioning [rpm mech]                                 */
+    /* ---- monitor ---- */
+    uint16_t active;          /* 1 = the position loop commands the speed now                             */
+    uint16_t inPos;           /* 1 = within one encoder count of refDeg                                   */
+    float    actDeg;          /* actual position [deg mech, multi-turn], also while stopped (= qei.posDeg) */
+    float    errDeg;          /* refDeg - actDeg [deg mech], 0 within one count                           */
+    float    pTerm, iTerm, dTerm;   /* the three parts of the PID output [rpm mech]                       */
+    float    speedRef;        /* PID output: speed command to the speed loop [rpm mech]                   */
+    struct
+    {
+        float refOk;          /* last usable refDeg                                                       */
+        float decel;          /* deceleration the approach is planned with [deg/s^2]                      */
+    } x;
+} MCF_POS_DATA;
 #endif
 
 #if MCF_FW_BUILD
@@ -222,6 +259,45 @@ typedef struct
     float    iqLim;           /* torque current left for the speed PI [A]                             */
     float    wBase;           /* no-load base speed vLimit / flux [rad/s el]                          */
 } MCF_FW_DATA;
+#endif
+
+#if MCF_MUSIC_BUILD
+/* Music through the motor (menu Options > EE of the MC tuner; visible and writable over X2Cscope).
+ * The selected song plays over and over with gap seconds of silence in between: from the motor start until the motor is
+ * stopped (whileRunning = 1), or from button 2 / play = k until button 2 again / play = 0.  Nothing plays after power-up.
+ * A sinusoidal d current at the frequency of each note.  Motor STOPPED: on the fixed axis 0 deg el (zero mean torque: the
+ * rotor does not turn, the windings and the rotor sound).  Motor RUNNING: added to the d current reference (no torque from
+ * it, the speed is not disturbed); muted while starting / stopping.  A fault ends the song.  The songs are in
+ * mcf_music_songs.h (from music_songs.json of the MC tuner). */
+typedef struct
+{
+    /* ---- commands / parameters (writable at any time) ---- */
+    uint16_t play;            /* write k = 1 ... songs: play song k over and over; 0 = stop                           */
+    uint16_t select;          /* the song of the motor start and of button 2 (start value MCF_MUSIC_SELECT)           */
+    float    gap;             /* silence between the repetitions [s] (0 ... 60, start value MCF_MUSIC_GAP)            */
+    uint16_t songs;           /* number of songs in the firmware                                                      */
+    float    amp;             /* d current amplitude [A] (at most the speed-PI current limit), start value MCF_MUSIC_AMP */
+    float    tempo;           /* speed factor 0.25 ... 4 (1 = as written)                                             */
+    uint16_t whileRunning;    /* 1 = the motor start plays the song, it goes on while the motor runs (MCF_MUSIC_RUNNING);
+                                 0 = standstill only, a run command ends the song                                   */
+    /* ---- monitor ---- */
+    uint16_t active;          /* 1 while a song plays                                                                 */
+    uint16_t mode;            /* 0 off, 1 standstill (the player drives the inverter), 2 on top of the running motor,
+                                 3 muted (the motor starts / stops / coasts / runs on HFI - the song goes on)          */
+    uint16_t song;            /* song playing (1 ...), 0 = none                                                       */
+    uint16_t note;            /* index of the note playing                                                            */
+    uint16_t played;          /* repetitions played to the end since power-up                                         */
+    float    freq;            /* frequency of the note [Hz], 0 = rest                                                 */
+    float    idRef;           /* d current reference now [A]                                                          */
+    struct
+    {
+        float    phase, dphase, omega, env, envStep, ticksPerMs;
+        float    ff;          /* feed-forward voltage of the note [V]          */
+        uint32_t t, tOn, tEnd, rampTicks;
+        uint16_t own;         /* 1 = the standstill player drives the inverter */
+        uint16_t byRun;       /* 1 = started by the motor start: ends with the stop */
+    } x;
+} MCF_MUSIC_DATA;
 #endif
 
 /* modulation schemes (ctl.modulation, MCF_MODULATION): the zero-sequence voltage added to the three phase voltages */
@@ -382,11 +458,18 @@ typedef struct
 #if MCF_QEI_BUILD
     /* ---------------- quadrature encoder ------------------------------------- */
     MCF_QEI_DATA qei;
+    /* ---------------- position control on the encoder (angle command pos.refDeg) --- */
+    MCF_POS_DATA pos;
 #endif
 
 #if MCF_FW_BUILD
     /* ---------------- field weakening ---------------------------------------- */
     MCF_FW_DATA fw;
+#endif
+
+#if MCF_MUSIC_BUILD
+    /* ---------------- music through the motor (motor stopped) ---------------- */
+    MCF_MUSIC_DATA music;
 #endif
 
     /* ---------------- internal ------------------------------------------ */

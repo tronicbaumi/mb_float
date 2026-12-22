@@ -279,6 +279,18 @@
 #define MCF_QEI_ALIGN_TIME      0.3f           /* s   duration of each of the two alignment steps            */
 
 /* ------------------------------------------------------------------ */
+/* Position control on the encoder                                     */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only (the MC tuner writes these values from the position loop of its encoder
+ * tab).  With MCF_POS_ENABLE = 1 (needs MCF_QEI_ENABLE = 1) a position PID commands the speed loop; the angle command is
+ * mcf.motor[k].pos.refDeg [deg mech, multi-turn].  The harness firmware has the same PID in its encoder test mode (mcf.qei). */
+#define MCF_POS_ENABLE          0.0f           /* 1 = position control, 0 = speed control                    */
+#define MCF_POS_KP              10.0f          /* 1/s    proportional gain                                    */
+#define MCF_POS_KI              0.0f           /* 1/s^2  integral gain (0: the speed PI removes the load error) */
+#define MCF_POS_KD              0.0f           /*        derivative gain on the measured speed                */
+#define MCF_POS_SPEED_MAX       500.0f         /* rpm    speed limit while positioning (mechanical)           */
+
+/* ------------------------------------------------------------------ */
 /* Modulation (zero-sequence voltage of the PWM)                       */
 /* ------------------------------------------------------------------ */
 /* Used by the generated production firmware only (the MC tuner writes it from the rotor position selection tab).  The

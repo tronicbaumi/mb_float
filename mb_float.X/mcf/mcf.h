@@ -384,7 +384,9 @@ typedef struct
     float calRate;           /* calibration field speed [rad/s electrical]                              */
     float offset;            /* added to the encoder angle [rad el] (manual fine adjustment)            */
     uint16_t posLoop;        /* 1 = position loop on top of the speed loop (needs speedLoop = 1)        */
-    float posKp;             /* position loop gain [1/s]: speed command = posKp * position error        */
+    float posKp;             /* position PID, proportional gain [1/s]: speed command = posKp * error ... */
+    float posKi;             /*   + posKi * integral of the error [1/s^2]                               */
+    float posKd;             /*   - posKd * measured speed [1] (derivative without a kick at a step)    */
     float posSpeedMax;       /* speed limit of the position loop [rpm mech]                             */
     float posCmd;            /* position command [deg mech, multi-turn, 0 = position at the start]      */
 
@@ -403,6 +405,8 @@ typedef struct
     float calTheta;          /* forced field angle during the calibration [rad el]                      */
     float posAct;            /* multi-turn position since the start of the run [deg mech]               */
     float posErr;            /* position error of the position loop [deg mech]                          */
+    float posInteg;          /* integral part of the position PID [rpm mech]                            */
+    uint16_t inPos;          /* 1 = position loop within one encoder count of posCmd                    */
     float speedRef;          /* speed command given to the speed loop [rpm mech]                        */
 } MCF_QEI;
 

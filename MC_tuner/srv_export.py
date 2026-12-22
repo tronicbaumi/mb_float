@@ -14,6 +14,7 @@ PyQt spin boxes):
     export    {dir, name, opt, oc, nmot, m1name}            (this tab)
     hardware  {board}, boot {baud, image}, rotor {sel}, hfi, hall, qei (the other tabs; their mixins add rows / checks:
               export_rows_hfi / _hall / _qei(ctx), export_check_hall / _qei / _hardware(ctx))
+    ee        {en, amp, song, gap}                          (menu Options > EE: music through the motor, music.py)
 
 The values edited by hand in the table (x_overrides) and the parameter sets of motors 2-4 (x_sets) are kept here.
 """
@@ -40,6 +41,7 @@ import hardware
 import modulation
 import motor_xml
 import mplab_project
+import music
 from mc_tuner_core import (MCF_RPM_TO_RADS, VLIM_PER_VDC, HardwareBackend, MotorMeasurement, SimBackend, ke_text,
                            ke_v_per_krpm)
 from srv_common import HERE, RpcError, fnum
@@ -99,7 +101,8 @@ class ExportMixin:
             nmot=min(fw_export.MAX_MOTORS, max(1, nmot)),
             m1name=str(x.get("m1name") or "").strip() or "motor 1",
             fw_en=bool((ctx.get("fw") or {}).get("en")),
-            modulation=str((ctx.get("modulation") or {}).get("id") or modulation.DEFAULT))
+            modulation=str((ctx.get("modulation") or {}).get("id") or modulation.DEFAULT),
+            ee=ctx.get("ee") if isinstance(ctx.get("ee"), dict) and ctx["ee"].get("en") else None)
 
     def export_project_dir(self, ctx: Optional[dict]) -> str:
         c = self._xctx(ctx)
@@ -210,6 +213,7 @@ class ExportMixin:
         rows.append(self.pwm_row(c))
         rows.append(modulation.export_row(c.modulation))
         rows += fieldweak.export_rows(c.fw_en, self.fw_params(c))
+        rows += music.export_rows(c.ee)
         for part in ("hfi", "hall", "qei"):              # rows of the rotor position tabs (their mixins)
             fn = getattr(self, f"export_rows_{part}", None)
             if fn is None:
@@ -324,6 +328,11 @@ class ExportMixin:
         if c.i_rated > 0.9 * c.oc and "MCF_IQ_MAX" not in self.x_overrides:
             w.append(f"speed-PI current limit set to {lim['iq_max']:.1f} A (90 % of the overcurrent trip "
                      f"{c.oc:.1f} A) instead of the rated {c.i_rated:.1f} A")
+        if c.ee:
+            try:
+                music.load_songs()
+            except (OSError, ValueError) as exc:
+                w.append(f"music (Options > EE): {exc}")
         try:
             w += self.pwm_preview(c, self._export_macros(ctx)[0])
         except Exception:                                  # noqa: BLE001
@@ -591,13 +600,15 @@ class ExportMixin:
         self.x_project_dir = proj
         return dict(out=c.dir, name=c.name, updates=updates, table=table, more=more, m1name=c.m1name,
                     pre_warn=self.export_warnings(ctx), proj=proj, overwrite=bool(overwrite), src_project=SRC_PROJECT,
-                    opt=c.opt, oc=c.oc, mx=self.motor_xml_for_export(c, updates, c.m1name), inertia=float(self.meas.inertia))
+                    opt=c.opt, oc=c.oc, mx=self.motor_xml_for_export(c, updates, c.m1name), inertia=float(self.meas.inertia),
+                    music=self._export_music(c))
 
     def _export_run(self, p: dict):
         """worker side of the export: the project (with parameters.json) + the motorBench motor file of motor 1"""
         res = fw_export.export_project(p["out"], p["name"], p["updates"], src_project=p["src_project"], opt_level=p["opt"],
                                        overwrite=p["overwrite"], oc_peak_a=p["oc"], rows=p["table"], log=self.log,
-                                       more_motors=p["more"], motor1_name=p["m1name"], inertia=p.get("inertia", float("nan")))
+                                       more_motors=p["more"], motor1_name=p["m1name"], inertia=p.get("inertia", float("nan")),
+                                       music_cfg=p.get("music"))
         mx = p["mx"]
         path = os.path.join(res.project_dir, self.EXPORT_MOTOR_XML)
         motor_xml.save_motor_xml(path, mx)
@@ -606,6 +617,35 @@ class ExportMixin:
                  + (f" (not measured, left out: {', '.join(missing)})" if missing else ""))
         self.log(f"parameter set (load it as motor 2-4 of another project): {os.path.join(res.project_dir, 'parameters.json')}")
         return res
+
+    # -------------------------------------------------------------- menu Options > EE: music through the motor
+    def _export_music(self, c: SimpleNamespace) -> Optional[dict]:
+        """music_cfg of fw_export.export_project (None: off); a songs file that does not load refuses the export"""
+        if not c.ee:
+            return None
+        try:
+            songs = music.load_songs()
+        except (OSError, ValueError) as exc:
+            raise RpcError(f"music (Options > EE): {exc}") from None
+        return music.clean_cfg(c.ee, len(songs))
+
+    def m_ee_unlock(self, password: str = ""):
+        """the password of the menu Options > EE -> {ok}"""
+        ok = music.check_password(password)
+        self.log("Options > EE unlocked" if ok else "Options > EE: wrong password")
+        return {"ok": ok}
+
+    def m_music_songs(self, ctx: Optional[dict] = None):
+        """the songs of the music player -> {file, songs: [{k, title, notes, seconds, lo_hz, hi_hz, ...}], error,
+        default_amp (a quarter of the speed-PI current limit of the export), amp_min, amp_max}"""
+        c = self._xctx(ctx)
+        out = {"file": music.SONGS_FILE, "songs": [], "error": "", "default_amp": music.default_amp(self.run_limits(c)["iq_max"]),
+               "amp_min": music.AMP_MIN, "amp_max": music.AMP_MAX}
+        try:
+            out["songs"] = music.summary(music.load_songs())
+        except (OSError, ValueError) as exc:
+            out["error"] = str(exc)
+        return out
 
     def _export_exclusive(self, fn):
         """one export at a time (no board access: not THE job, the tuner tabs keep working)"""

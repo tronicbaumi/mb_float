@@ -7,7 +7,8 @@
 // File dialogs are native: openFile / saveFile / openDir of lib/engine.js.
 import { motor } from './state.svelte.js';
 
-export const dlg = $state({ open: false, kind: '', title: '', text: '', motor: null, value: '', choices: [], resolve: null });
+export const dlg = $state({ open: false, kind: '', title: '', text: '', motor: null, value: '', password: false, choices: [],
+                            resolve: null });
 
 function show(kind, title, text, extra = {}) {
   return new Promise((resolve) => Object.assign(dlg, { open: true, kind, title, text, ...extra, resolve }));
@@ -29,9 +30,12 @@ export async function askMotorData() {
 export const confirmBox = (title, text) => show('confirm', title, text).then((r) => !!r);
 export const messageBox = (title, text) => show('message', title, text);
 
-export async function promptBox(title, text, value = '') {
-  const ok = await show('prompt', title, text, { value: String(value ?? '') });
-  return ok ? dlg.value : null;
+/** opts.password: the input hides the text */
+export async function promptBox(title, text, value = '', opts = {}) {
+  const ok = await show('prompt', title, text, { value: String(value ?? ''), password: !!opts.password });
+  const v = dlg.value;
+  dlg.value = '';
+  return ok ? v : null;
 }
 
 export async function choiceBox(title, text, choices) {

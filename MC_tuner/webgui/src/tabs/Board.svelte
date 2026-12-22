@@ -198,6 +198,20 @@
                 {/each}
               </div>
             </fieldset>
+            <fieldset class="group" data-field="pwm-pins"
+                      title="Optional (MC tuner extension, not in the motorBench schema): put a PWM output on a remappable pin (PPS output). Empty = the fixed pin of the generator. A generator without fixed pins needs both outputs here.">
+              <legend>PWM output pins (remappable, PPS)</legend>
+              <div class="pwmpins">
+                <span></span><span class="dim">Upper (PWMxH)</span><span class="dim">Lower (PWMxL)</span>
+                {#each ['a', 'b', 'c'] as k (k)}
+                  <span>Phase {k.toUpperCase()}</span>
+                  {#each ['upper', 'lower'] as s (s)}
+                    <BoardCombo path="{P}.pwm.pins.{k}.{s}"
+                                noneText={v.pwm_fixed?.[k]?.[s] ? `fixed pin ${v.pwm_fixed[k][s]}` : '- select -'} />
+                  {/each}
+                {/each}
+              </div>
+            </fieldset>
             <fieldset class="group"><legend>Gate signal polarity</legend>
               <div class="rows">
                 {#each ['upper', 'lower'] as k (k)}
@@ -385,6 +399,8 @@
   .note { color: var(--dim); font-size: 11px; }
   .opamps { display: flex; flex-direction: column; gap: 4px; }
   .check { display: inline-flex; align-items: center; gap: 4px; }
+  .pwmpins { display: grid; grid-template-columns: auto auto auto; gap: 4px 8px; align-items: center; }
+  .pwmpins .dim { color: var(--dim); font-size: 11px; }
   .table { overflow: auto; border: 1px solid var(--border); background: var(--field); min-height: 60px; max-height: 300px; }
   table { border-collapse: collapse; width: 100%; }
   th { position: sticky; top: 0; background: var(--panel2); font-weight: normal; text-align: left; padding: 2px 6px; }

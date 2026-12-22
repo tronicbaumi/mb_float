@@ -40,16 +40,22 @@ export default async function selftest(t) {
   // settings key "qei" (as written by the PyQt GUI)
   loadQei({ qei: { cal: [1234, 3], lines: 500 } });
   check(qe.cal === null && qe.lines === 500, 'calibration with an invalid direction ignored');
-  loadQei({ qei: { cal: [1234, -1], lines: 500, swap: true, offset_deg: -4.0, win: 200, filt: 0.3, ical: 1.5 } });
+  loadQei({ qei: { cal: [1234, -1], lines: 500, swap: true, offset_deg: -4.0, win: 200, filt: 0.3, ical: 1.5,
+                   pos_en: true, pos_kp: 12, pos_ki: 3, pos_kd: 0.1, pos_vmax: 400 } });
   await t.sleep(50);
   check(qe.cal?.join() === '1234,-1' && qe.swap && qe.off === -4 && qe.win === 200 && qe.filt === 0.3 && qe.ical === 1.5,
         'settings loaded (cal, lines, swap, offset, window, filter, current)');
   check(cprText() === '2000' && text().includes('2000'), 'counts per revolution follow the lines');
   check(text().includes('zero count 1234, direction -'), 'calibration of the settings shown');
   const s = collectSettings().qei;
-  check(s && Object.keys(s).sort().join() === 'cal,filt,ical,lines,offset_deg,swap,win' && s.cal.join() === '1234,-1'
+  check(s && Object.keys(s).sort().join() === 'cal,filt,ical,lines,offset_deg,pos_en,pos_kd,pos_ki,pos_kp,pos_vmax,swap,win' && s.cal.join() === '1234,-1'
         && s.lines === 500, `settings key qei: ${JSON.stringify(s)}`);
   check(exportCtx().qei?.cal?.length === 2, 'export context: qei');
+  const xp = exportCtx().qei, tp = qeiParams();
+  check(xp.pos_en === true && xp.pos_kp === 12 && xp.pos_ki === 3 && xp.pos_kd === 0.1 && xp.pos_vmax === 400,
+        'export context: position loop and its PID gains');
+  check(tp.pos_loop && tp.pos_ki === 3 && tp.pos_kd === 0.1, 'test parameters: position PID');
+  loadQei({ qei: { pos_en: false } });
   qe.reuse = true;
   const qp = qeiParams();
   check(!qp.calibrate && qp.zero === 1234 && qp.dir === -1, 'reuse on: the stored zero / direction are sent');

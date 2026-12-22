@@ -24,6 +24,8 @@
   import X2c from './tabs/X2c.svelte';
   import Boot from './tabs/Boot.svelte';
   import BoardWindow from './panels/BoardWindow.svelte';
+  import EeWindow from './panels/EeWindow.svelte';
+  import { openEe } from './lib/ee.svelte.js';
   import Hardware from './tabs/Hardware.svelte';
   import { cl } from './tabs/currentLoop.svelte.js';
   import { rotor } from './tabs/rotor.svelte.js';
@@ -125,6 +127,9 @@
             <button role="menuitem" onclick={() => { menuOpen = false; showTab('board'); }}
                     title="motorBench custom board files (YAML) for any dsPIC33A device: create, check, save, use in the Hardware tab">
               Board editor ...</button>
+            <div class="sep"></div>
+            <button role="menuitem" onclick={() => { menuOpen = false; openEe(); }} data-field="ee" title="password">
+              EE ...</button>
           </div>
         {/if}
       </div>
@@ -158,6 +163,7 @@
   <Log />
 </div>
 <BoardWindow />
+<EeWindow />
 <Install />
 <Dialog />
 <svelte:window onclick={(e) => { if (!e.target?.closest?.('.menucheck')) menuOpen = false; }} onkeydown={(e) => e.key === 'Escape' && (menuOpen = false)} />

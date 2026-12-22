@@ -43,6 +43,11 @@
 #define MCF_HALL_BUILD          @HALL_BUILD@u            /* 1: Hall-sensor commutation (mcf.motor[k].hall, MCF_HALL_ENABLE) is compiled in */
 #define MCF_QEI_BUILD           @QEI_BUILD@u            /* 1: encoder commutation (mcf.motor[k].qei, MCF_QEI_ENABLE) is compiled in */
 #define MCF_FW_BUILD            @FW_BUILD@u            /* 1: field weakening (mcf.motor[k].fw, MCF_FW_ENABLE) is compiled in */
+#define MCF_MUSIC_BUILD         @MUSIC_BUILD@u            /* 1: music player (mcf.motor[k].music, songs in mcf_music_songs.h) is compiled in */
+#define MCF_MUSIC_AMP           @MUSIC_AMP@f         /* music: start value of music.amp, d current amplitude [A] */
+#define MCF_MUSIC_SELECT        @MUSIC_SONG@u            /* music: start value of music.select, the song of the motor start / button 2 */
+#define MCF_MUSIC_GAP           @MUSIC_GAP@f         /* music: start value of music.gap, silence between the repetitions [s] */
+#define MCF_MUSIC_RUNNING       @MUSIC_RUNNING@u            /* music: start value of music.whileRunning (1 = the motor start plays the song) */
 
 /* PWM frequency of every motor (one PWM time base; the period is in hal_params.h) and PWM periods per control cycle (one
  * ADC trigger / current sample / control step every MCF_APP_CTRL_DIV periods: PG1EVT1bits.ADTR1PS = MCF_APP_CTRL_DIV - 1).

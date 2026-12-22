@@ -55,6 +55,20 @@ export default async function selftest(t) {
   check(/error\(s\)/.test(root.querySelector('.status')?.textContent ?? ''), 'status shows the errors');
   check(field('identification.id')?.value === 'my-board', 'ID field shows the new board');
 
+  // ---- PWM outputs on remappable pins (PPS): empty = the fixed pin of the generator; a pin selected goes into the file
+  await click('PWM / protection');
+  const up = 'peripherals.pwm.pins.a.upper';
+  const pins = root.querySelectorAll('[data-field="pwm-pins"] select');
+  check(pins.length === 6, `PWM output pins: upper + lower of the three phases (${pins.length})`);
+  check(options(up)[0] === `fixed pin ${view.value.pwm_fixed.a.upper}` && view.value.pwm_fixed.a.upper,
+        `empty = the fixed pin (${options(up)[0]})`);
+  check(options(up).length > 10, `remappable pins offered (${options(up).length - 1})`);
+  await pick(up, (t) => /^R[A-K]\d+/.test(t));
+  check(await until(() => typeof get(up, null) === 'string', 3000) && view.value.yaml.includes('pins:'),
+        `remapped: ${get(up, null)} in the file`);
+  await pick(up, (t) => t.startsWith('fixed pin'));
+  check(await until(() => get(up, null) == null, 3000), 'back to the fixed pin');
+
   // ---- edit
   await click('Power stage');
   for (const [p, txt] of [['identification.id', 'selftest-board'], ['identification.displayName', 'Selftest board'],

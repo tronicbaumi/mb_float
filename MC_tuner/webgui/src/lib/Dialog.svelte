@@ -30,7 +30,12 @@
         </div>
       {:else if dlg.kind === 'prompt'}
         {#if dlg.text}<div class="text">{dlg.text}</div>{/if}
-        <input class="prompt" type="text" bind:value={dlg.value} onkeydown={(e) => e.key === 'Enter' && closeDialog(true)} />
+        {#if dlg.password}
+          <input class="prompt" type="password" bind:value={dlg.value} data-field="password"
+                 onkeydown={(e) => e.key === 'Enter' && closeDialog(true)} />
+        {:else}
+          <input class="prompt" type="text" bind:value={dlg.value} onkeydown={(e) => e.key === 'Enter' && closeDialog(true)} />
+        {/if}
       {:else}
         <div class="text">{dlg.text}</div>
       {/if}

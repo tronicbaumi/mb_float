@@ -122,5 +122,36 @@ try:
 except bm.BoardModelError as exc:
     check("a dsPIC33C board is refused", "not a dsPIC33A" in str(exc), str(exc))
 
+# ---- PWM outputs on remappable pins (PPS, editor extension peripherals.pwm.pins.<phase>.<upper|lower>)
+pp = bm.BoardDoc(copy.deepcopy(ref.data))
+up = "peripherals.pwm.pins.a.upper"
+rp = [v for v, _t in pp.choices(up)]
+check("PPS: remappable pins offered for a PWM output, not the pins in use", rp and "RD2" not in rp
+      and all(p in pp.device().rp_pins() for p in rp), f"{len(rp)} pins")
+pin = rp[0]
+pp.set(up, pin)
+check("PPS: a remapped output on a free pin is fine", not pp.problem(up) and not any("PWM phase" in e for e in pp.check()[0]))
+check("PPS: the pin is in use (not offered as GPIO any more)",
+      pin not in [v for v, _t in pp.choices("peripherals.gpio.MCAF_LED1.pin")])
+check("PPS: the fixed pins of the generator stay in use", "RD2" not in [v for v, _t in pp.choices("peripherals.gpio.MCAF_LED1.pin")])
+again = bm.BoardDoc.load(pp.save(os.path.join(tmp, "pps.yaml")))
+check("PPS: saved and loaded back", again.get(up) == pin and "pins:" in again.to_yaml())
+check("PPS: the firmware refuses it (pins differ from the DIM mapping)",
+      any("pwm.pins.a.upper" in e for e in hardware.check_board(hardware.load_board(again.path))[0]))
+pp.set("peripherals.pwm.pins.b.lower", pin)
+check("PPS: one pin for two outputs is refused", "also used by" in pp.problem("peripherals.pwm.pins.b.lower"))
+pp.set("peripherals.pwm.pins.b.lower", None)
+nogen = bm.BoardDoc.new("dsPIC33AK256MC205")
+gens = [v for v, _t in nogen.choices("peripherals.pwm.generators.c")]
+dev = nogen.device()
+pps_only = [g for g in gens if g not in dev.generators()]
+check("PPS: generators without fixed pins are offered (dsPIC33AK256MC205: PG5 ... PG8)", pps_only == [5, 6, 7, 8], str(gens))
+nogen.set("peripherals.pwm.generators.c", 5)
+need = [e for e in nogen.check()[0] if "PG5 has no fixed pins" in e]
+check("PPS: such a generator needs both output pins", len(need) == 2, "; ".join(need))
+for side in ("upper", "lower"):
+    nogen.set(f"peripherals.pwm.pins.c.{side}", nogen.choices(f"peripherals.pwm.pins.c.{side}")[0][0])
+check("PPS: ... and is fine with them", not any("PWM phase" in e or "PG5" in e for e in nogen.check()[0]))
+
 print("BOARD MODEL:", "PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

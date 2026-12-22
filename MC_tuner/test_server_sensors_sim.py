@@ -201,6 +201,16 @@ def part_fake_tuner():
     r = s.m_qei_run(True, dict(QP, calibrate=False, zero=1234, dir=-1, pos_loop=True))
     qp = s.tuner.calls[-1][1]
     check(not qp.calibrate and qp.zero == 1234 and qp.dir == -1 and qp.pos_loop, "qei.run(full=True) reuses zero / direction")
+    q = dict(cal=[1234, -1], lines=2500, swap=False, offset_deg=0.0, win=100, filt=0.4, ical=3.0, pos_en=True, pos_kp=12, pos_ki=3,
+             pos_kd=0.1, pos_vmax=400)
+    rows = {r[4]: r[5] for r in s.export_rows_qei(dict(rotor="qei", qei=q))}
+    check(rows["MCF_POS_ENABLE"] == 1.0 and [rows[f"MCF_POS_{k}"] for k in ("KP", "KI", "KD", "SPEED_MAX")] == [12.0, 3.0, 0.1, 400.0],
+          "export rows: position loop on -> MCF_POS_* with the PID gains of the tab")
+    rows = {r[4]: r[5] for r in s.export_rows_qei(dict(rotor="qei", qei=dict(q, pos_en=False)))}
+    check(rows["MCF_POS_ENABLE"] == 0.0 and "MCF_POS_KP" not in rows, "export rows: position loop off -> speed control")
+    v = dict(qei=dict(q, pos_en=1))
+    s.settings_fix_sensors(v)
+    check(v["qei"]["pos_en"] is True and isinstance(v["qei"]["pos_kp"], float), "settings: position loop saved")
     check(r["cap"] and len(r["cap"]["pos_act"]) == n and r["cap"]["pos_cmd"][0] == 90 and r["pos_error_deg"] == 1.0,
           "encoder result: capture with the position")
     k = len(s.tuner.calls)

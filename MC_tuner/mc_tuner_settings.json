@@ -1,7 +1,7 @@
 {
  "v": 24.0,
  "i": 8.0,
- "n": 3200.0,
+ "n": 3000.0,
  "pp": 4,
  "kv": 0.0,
  "bw": 1000.0,
@@ -10,12 +10,12 @@
  "port": "COM23",
  "elf": "C:\\_data\\github\\mb_float_webgui\\mb_float.X\\out\\mb_float\\mb_float.elf",
  "xdir": "C:\\_data\\github\\mb_float\\generated",
- "xname": "act57blf02_hfi",
+ "xname": "act57blf02_pos",
  "xopt": "2",
  "xoc": 21.2,
  "hfi_en": false,
  "hfi_pct": 15,
- "rotor": "",
+ "rotor": "qei",
  "hall": {
   "table": [
    [
@@ -46,15 +46,20 @@
  },
  "qei": {
   "cal": [
-   4054,
-   1
+   620,
+   -1
   ],
-  "lines": 1024,
+  "lines": 2500,
   "swap": false,
   "offset_deg": 0.0,
   "win": 100,
   "filt": 0.4,
-  "ical": 3.0
+  "ical": 3.0,
+  "pos_en": false,
+  "pos_kp": 10.0,
+  "pos_ki": 0.0,
+  "pos_kd": 0.0,
+  "pos_vmax": 500.0
  },
  "boot_image": "C:\\_data\\github\\mb_float_webgui\\mb_float.X\\out\\mb_float\\mb_float.bin",
  "boot_baud": 460800,
@@ -72,79 +77,59 @@
     "unit": "",
     "fmt": "auto",
     "trend": false
+   },
+   {
+    "name": "mcf.motor.qei.pos[0]",
+    "sfr": false,
+    "live": true,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
+   },
+   {
+    "name": "mcf.motor.qei.posDeg[0]",
+    "sfr": false,
+    "live": true,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
+   },
+   {
+    "name": "mcf.motor.pos.refDeg[0]",
+    "sfr": false,
+    "live": true,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
+   },
+   {
+    "name": "mcf.motor.pos.enable[0]",
+    "sfr": false,
+    "live": false,
+    "scale": 1.0,
+    "offset": 0.0,
+    "unit": "",
+    "fmt": "auto",
+    "trend": false
    }
   ],
   "scope": [
    {
-    "name": "mcf.motor.meas.idq.q[0]",
+    "name": "mcf.motor.pos.refDeg[0]",
     "sfr": false,
-    "on": false,
-    "gain": 1.0,
-    "offset": 0.0,
-    "color": [
-     240,
-     200,
-     80
-    ]
-   },
-   {
-    "name": "mcf.motor.ctl.vabc.a[0]",
-    "sfr": false,
-    "on": false,
-    "gain": 1.0,
-    "offset": 0.0,
-    "color": [
-     200,
-     120,
-     240
-    ]
-   },
-   {
-    "name": "mcf.motor.ctl.vabc.b[0]",
-    "sfr": false,
-    "on": false,
-    "gain": 1.0,
-    "offset": 0.0,
-    "color": [
-     80,
-     220,
-     220
-    ]
-   },
-   {
-    "name": "mcf.motor.ctl.vabApplied.alpha[0]",
-    "sfr": false,
-    "on": false,
-    "gain": 1.0,
-    "offset": 0.0,
-    "color": [
-     240,
-     110,
-     170
-    ]
-   },
-   {
-    "name": "mcf.motor.ctl.vab.alpha[0]",
-    "sfr": false,
-    "on": false,
+    "on": true,
     "gain": 1.0,
     "offset": 0.0,
     "color": [
      90,
      170,
      255
-    ]
-   },
-   {
-    "name": "mcf.motor.ctl.duty.a[0]",
-    "sfr": false,
-    "on": true,
-    "gain": 1.0,
-    "offset": 0.0,
-    "color": [
-     255,
-     120,
-     70
     ]
    }
   ],
@@ -153,7 +138,7 @@
   "edge": 0,
   "level": 0.0,
   "pre": 20,
-  "factor": 1,
+  "factor": 100,
   "ts_us": 50.0,
   "live": true,
   "interval": 250,
@@ -162,5 +147,11 @@
  "fw_en": false,
  "modulation": "svm",
  "autoconnect": true,
- "advanced": false
+ "advanced": false,
+ "ee": {
+  "en": false,
+  "amp": 5,
+  "song": 1,
+  "gap": 3
+ }
 }
