@@ -98,19 +98,27 @@
     </fieldset>
 
     <fieldset class="group">
-      <legend>Position loop (on top of the speed loop)</legend>
+      <legend>Position loop (PID on top of the speed loop)</legend>
       <div class="grid4">
-        <label class="check span4" title="cascade: position error x gain = speed command (limited) for the speed loop; implies the speed loop. The position is multi-turn and counted from the start of the run (0 = start position).">
-          <input type="checkbox" bind:checked={qe.posEn} /> enable the position loop</label>
-        <span>Position gain</span>
+        <label class="check span4" title="cascade: position PID = speed command (limited) for the speed loop; implies the speed loop. In this test the position is multi-turn and counted from the start of the run (0 = start position). The firmware export takes the setting and the gains over.">
+          <input type="checkbox" bind:checked={qe.posEn} /> enable the position loop (test and generated firmware)</label>
+        <span>Kp</span>
         <NumField bind:value={qe.posKp} min={0.1} max={200} decimals={1} step={1} suffix=" 1/s" width={60} disabled={!qe.posEn}
                   title="speed command per position error: 10 1/s = 600 rpm per revolution of error; the speed loop must be several times faster (position bandwidth ~ Kp / 2 pi)" />
         <span>Speed limit</span>
         <NumField bind:value={qe.posVmax} min={1} max={20000} decimals={0} step={50} suffix=" rpm" width={60} disabled={!qe.posEn}
                   title="speed limit of the position loop (also limited by the speed limit above)" />
+        <span>Ki</span>
+        <NumField bind:value={qe.posKi} min={0} max={5000} decimals={1} step={1} suffix=" 1/s²" width={60} disabled={!qe.posEn}
+                  title="integral gain; start with 0 - the speed loop has an integrator and already removes the position error under load. Above Kp² / 4 the position overshoots" />
+        <span>Kd</span>
+        <NumField bind:value={qe.posKd} min={0} max={5} decimals={2} step={0.05} width={60} disabled={!qe.posEn}
+                  title="derivative gain on the measured speed (no kick at a command step): more damping, slower approach; start with 0" />
         <span>Test step</span>
         <NumField bind:value={qe.posStep} min={-36000} max={36000} decimals={0} step={10} suffix=" deg" width={60} disabled={!qe.posEn}
                   title="position step applied in the test (mechanical degrees, relative to the start position)" />
+        <span class="span4 caltext">Generated firmware: angle command <code>mcf.motor[0].pos.refDeg</code> [deg, multi-turn] - write it
+          while <code>pos.active</code> = 1</span>
       </div>
     </fieldset>
 

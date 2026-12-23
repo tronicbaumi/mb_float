@@ -215,7 +215,7 @@ for _k in range(6):
 # writable fields of the quadrature-encoder mode (mcf.qei.*) and the range the tool may write
 QEI_FIELDS = {
     "run": (0, 1), "calibrate": (0, 1), "speedLoop": (0, 1), "swapAB": (0, 1), "useIndex": (0, 1),
-    "posLoop": (0, 1), "posKp": (0.1, 200.0), "posSpeedMax": (1.0, 60000.0), "posCmd": (-36000.0, 36000.0),
+    "posLoop": (0, 1), "posKp": (0.1, 200.0), "posKi": (0.0, 5000.0), "posKd": (0.0, 5.0), "posSpeedMax": (1.0, 60000.0), "posCmd": (-36000.0, 36000.0),
     "cpr": (4, 65535), "dir": (-1, 1), "speedCycles": (4, 2000), "speedFilt": (0.02, 1.0), "zero": (0, 65534), "zeroOk": (0, 1),
     "iqCmd": (-9.0, 9.0), "idCmd": (-8.0, 8.0), "speedCmdRpm": (-30000.0, 30000.0), "iSlew": (1.0, 1e5),
     "maxRpm": (10.0, 60000.0), "calCurrent": (0.2, 5.0), "calRate": (0.5, 20.0), "offset": (-3.2, 3.2),
@@ -4422,6 +4422,6 @@ class HfiTuner(MotorIdTuner):
         self.log("[HFI] " + "; ".join(res.notes))
 
 
-# logs pickled before the rename (dev/logs, *.pkl) refer to the module by its old name
+# captures pickled before the rename (docs/data/*.pkl) refer to the module by its old name
 import sys as _sys  # noqa: E402
 _sys.modules.setdefault("pi_tuner_core", _sys.modules[__name__])

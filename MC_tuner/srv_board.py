@@ -40,7 +40,9 @@ ADC_BASES = [f"{_ADC}.current.a", f"{_ADC}.current.b", f"{_ADC}.current.c", f"{_
              f"{_ADC}.voltage.dcLink", f"{_ADC}.voltage.a", f"{_ADC}.voltage.b", f"{_ADC}.voltage.c",
              f"{_ADC}.other.potentiometer", f"{_ADC}.other.bridgeTemperature", f"{_ADC}.voltage.absoluteReference"]
 RESOURCE_PATHS = (["peripherals.debugger.channel"] + [f"{b}.channel" for b in ADC_BASES]
-                  + [f"peripherals.pwm.generators.{k}" for k in bm.PHASES] + ["peripherals.comparator.source"]
+                  + [f"peripherals.pwm.generators.{k}" for k in bm.PHASES]
+                  + [f"peripherals.pwm.pins.{k}.{s}" for k in bm.PHASES for s in ("upper", "lower")]
+                  + ["peripherals.comparator.source"]
                   + ["peripherals.uart.instance", "peripherals.uart.pins.RX", "peripherals.uart.pins.TX"]
                   + ["peripherals.qei.instance", "peripherals.qei.pins.A", "peripherals.qei.pins.B", "peripherals.qei.pins.Z"]
                   + [f"characteristics.gateDriver.pins.{k}" for k in bm.GATE_PINS])
@@ -149,7 +151,14 @@ class BoardMixin:
                 why = "; ".join(dict.fromkeys(f"{pin} is used by {bm.label(o, doc.data)}" for pin, o in b))
             text = dict(doc.possible(dev, "opamp")).get(k, f"OA{k}") if dev else f"OA{k}"
             opamps.append(dict(n=k, text=text, checked=on, enabled=on or (exists and not why), bad=bool(on and why), why=why))
+        # the fixed pins of the PWM outputs of each phase ('' = the generator has none / none selected)
+        pwm_fixed = {}
+        for k in bm.PHASES:
+            gen = doc.get(f"peripherals.pwm.generators.{k}")
+            pwm_fixed[k] = {s: (dev.func.get(f"PWM{gen}{h}", [""])[0] if dev and gen is not None else "")
+                            for s, h in (("upper", "H"), ("lower", "L"))}
         out = dict(data=copy.deepcopy(doc.data), texts={p: _text(v) for p, v in bm._walk(doc.data)}, choices=choices,
+                   pwm_fixed=pwm_fixed,
                    device=doc.device_name, devices=bm.device_names(), summary=f"{dev.name} - {dev.summary()}" if dev else "",
                    fault_sources=dev.fault_sources() if dev else [], clock_sources=list(bm.CLOCK_SOURCES), errors=errors, warnings=warnings, yaml=doc.to_yaml(),
                    usage=usage, opamps=opamps, gpio=list(gpio), gpio_free=[n for n in bm.GPIO_NAMES if n not in gpio],

@@ -1,0 +1,127 @@
+# motorBench(R) custom board file (schema: motorBench 2.55 "Custom board configuration file definition")
+# Drone 12S ESC Reference Design, EV31S56A (SCH 02-01806 / PCB 04-12782 Rev 2b), dsPIC33AK128MC105 (48-pin)
+#
+# Source: Schemantics.pdf, 4 sheets.  Values are calculated from the component values in the schematic, except those marked
+#   ASSUMPTION  not in the schematic: check against the board specification / a measurement before running at power
+#
+# PWM net names and PWM generators are NOT the same on this board (sheets 2 and 4):
+#   phase A: net PWM2H/L -> pins RD2/RD3 = PWM1H/L = generator 1
+#   phase B: net PWM3H/L -> pins RC3/RC4 = PWM3H/L = generator 3
+#   phase C: net PWM1H/L -> pins RD0/RD1 = PWM2H/L = generator 2
+# Current sensing: phase A = CS1 -> op-amp 1, phase B = CS2 -> op-amp 3, phase C = CS3 -> op-amp 2
+#
+# Not on the board: DC-link shunt, buttons, encoder / Hall connector, gate-driver fault or enable signal.
+# Not described here (no motorBench entry): CAN transceiver U6 (TXD RD6, RXD RD5, standby RD4).
+identification:
+  id: ev31s56a-drone-12s-esc
+  displayName: "Drone 12S ESC (EV31S56A)"
+  description: "Drone 12S ESC Reference Design EV31S56A Rev 2b with dsPIC33AK128MC105"
+characteristics:
+  device: dsPIC33AK128MC105
+  voltage:
+    phase:
+      timeConstant: 5.09e-6         # s   (47.5k || 2.43k) x 2200 pF
+      fullscale: 67.806             # V   3.3 V x (47.5k + 2.43k) / 2.43k; the 10k star to BEMF_N (R50-R52) also loads the dividers
+    dcLink:
+      timeConstant: 231.2e-6        # s   (R62 47.5k || R69 2.43k) x C40 0.1 uF
+      fullscale: 67.806             # V   3.3 V x 20.547 (the net is named VBUS/17, but the resistors divide by 20.5)
+      minimum: 18.0                 # V   sheet 2: VBUS = 18 V ... 50 V
+      maximum: 50.0                 # V   sheet 2 (a full 12S LiPo at 4.2 V per cell is 50.4 V)
+      default: 44.4                 # V   12S nominal, 3.7 V per cell
+  current:
+    phase:
+      fullscale: 113.63             # A   1.65 V / (1 mohm x 14.521); gain = 10k / 10.34k x (1 + 9.53k / 680R), bias 1.629 V
+      maximum:
+        continuous: 30.0            # A   ASSUMPTION: rating not in the schematic, conservative placeholder
+      timeConstant: 410.0e-9        # s   340R / 1000 pF input filters and 9.53k / 27 pF feedback (equivalent delay, -3 dB at 486 kHz)
+  pwm:
+    frequency:
+      minimum: 10000                # ASSUMPTION
+      maximum: 40000                # ASSUMPTION
+      default: 20000
+    deadTime:                       # ASSUMPTION: MIC4604 (no interlock), gate resistors 68R on / 10R off; verify with a scope
+      minimum: 400.0e-9
+      maximum: 2.0e-6
+      default: 750.0e-9
+    dutyCycle:                      # at 20 kHz and 750 ns dead time
+      minimum: 0.03                 # 2 x dead time / period
+      maximum: 0.885                # low side on long enough for the shunt signal to settle (5 time constants)
+peripherals:
+  oscillator:
+    clockSource: "internal FRC 8 MHz"  # OSCI/RC1 and OSCO/RC0 are not connected
+  adc:
+    current:                        # shunt high side on the op-amp + input: current into the motor lowers the output
+      a:
+        channel: AD1AN0             # OA1OUT/RA2, shunt R42
+        inverted: true
+        signed: false
+      b:
+        channel: AD1AN3             # OA3OUT/RA5, shunt R43 (same ADC as phase A: sampled one after the other)
+        inverted: true
+        signed: false
+      c:
+        channel: AD2AN1             # OA2OUT/RB0, shunt R44
+        inverted: true
+        signed: false
+    voltage:
+      dcLink:
+        channel: AD2AN3             # VBUS/17, RA1 (also AD1AN7; do not enable DACOUT1 on this pin)
+        signed: false
+      a:
+        channel: AD1AN6             # BEMF_A, RA7
+        signed: false
+      b:
+        channel: AD1AN9             # BEMF_B, RA9
+        signed: false
+      c:
+        channel: AD2AN6             # BEMF_C, RA0
+        signed: false
+    other:
+      bridgeTemperature:
+        channel: AD2AN8             # TEMPERATURE, RB7: U5 MCP9700A, 0.5 V at 0 degC, 10 mV/K
+        signed: false
+        offset: 0.5
+        gain: 0.50354               # 3300 mV / 65536 x 10, as in the motorBench LVMC example (10 mV/K sensor, 3.3 V)
+      potentiometer:
+        channel: AD1AN8             # throttle input CONTROL_R, RB6 (J5 pin 8, filter 2.43k / 0.1 uF)
+        signed: false
+    custom:
+      - name: BEMF_N
+        channel: AD2AN9             # BEMF_N, RA8: star point of the phase voltages
+        signed: false
+    samplingTime:                   # ASSUMPTION: as in the MCLV-48V-300W file with the same ADC
+      default: 25.0e-9
+      minimum: 25.0e-9
+      maximum: 25.0e-9
+  pwm:
+    polarity:
+      upper: active-high            # MIC4604 HI
+      lower: active-high            # MIC4604 LI
+    generators:
+      a: 1                          # RD2/RD3 (net PWM2H/PWM2L -> U2)
+      b: 3                          # RC3/RC4 (net PWM3H/PWM3L -> U8)
+      c: 2                          # RD0/RD1 (net PWM1H/PWM1L -> U7)
+    fault:
+      polarity: active-high
+      source: CMP1
+  opamp:
+    enabled:
+      - 1
+      - 2
+      - 3
+  comparator:                       # sees phase A only, and only current from the phase into the shunt (also shoot-through)
+    source: CMP1A                   # OA1OUT/RA2
+    inverted: false
+    threshold: 0.76                 # ASSUMPTION: 60 A = (0.76 x 3.3 V - 1.629 V) / 14.52 mV/A, twice the continuous placeholder
+  gpio:
+    MCAF_LED1:
+      pin: RC6                      # STATUS, red LED D12
+      direction: output
+      polarity: active-high
+  uart:
+    instance: 1
+    pins:
+      RX: RD7                       # UART_RX, J5 pin 6
+      TX: RD8                       # UART_TX, J5 pin 4
+  debugger:
+    channel: 1                      # PGEC1/PGED1 RB4/RB3, J7

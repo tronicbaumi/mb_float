@@ -131,7 +131,7 @@ def _defaults() -> dict:
                      speed=300.0, hold=0.5, run=1.5, maxrpm=1000.0, slew=100.0, interp=True, off=0.0),
         "qei": dict(lines=1000, swap=False, index=False, win=100, filt=0.4, ical=3.0, rate=4.0, reuse=False, cal=None,
                     control="torque", iq=1.0, speed=300.0, hold=0.5, run=1.5, maxrpm=1000.0, slew=100.0, off=0.0,
-                    posEn=False, posKp=10.0, posVmax=500.0, posStep=90.0),
+                    posEn=False, posKp=10.0, posKi=0.0, posKd=0.0, posVmax=500.0, posStep=90.0),
         "export": dict(dir="", name="sensorless_foc", opt="2", oc=22.0, nmot=1, m1name="motor 1"),
         "boot": dict(image="", baud=460800, request=True),
         "hw": dict(custom=[], board=""),
@@ -253,9 +253,12 @@ class Gui:
             v["hall"]["interp"] = bool(h["interp"])
         q = s.get("qei") if isinstance(s.get("qei"), dict) else {}
         for k, key, typ in (("lines", "lines", int), ("win", "win", int), ("offset_deg", "off", float), ("filt", "filt", float),
-                            ("ical", "ical", float)):
+                            ("ical", "ical", float), ("pos_kp", "posKp", float), ("pos_ki", "posKi", float),
+                            ("pos_kd", "posKd", float), ("pos_vmax", "posVmax", float)):
             if isinstance(q.get(k), (int, float)):
                 v["qei"][key] = typ(q[k])
+        if "pos_en" in q:
+            v["qei"]["posEn"] = bool(q["pos_en"])
         if "swap" in q:
             v["qei"]["swap"] = bool(q["swap"])
         cal = q.get("cal")
@@ -381,13 +384,15 @@ class Gui:
                     i_slew=q["slew"], cal_current=q["ical"], cal_rate=q["rate"], calibrate=not reuse,
                     zero=q["cal"][0] if reuse else None, dir=q["cal"][1] if reuse else 1, swap_ab=bool(q["swap"]),
                     use_index=bool(q["index"]), speed_cycles=int(q["win"]), speed_filt=q["filt"], offset_deg=q["off"],
-                    pos_loop=bool(q["posEn"]), pos_kp=q["posKp"], pos_speed_max=q["posVmax"], pos_step_deg=q["posStep"],
+                    pos_loop=bool(q["posEn"]), pos_kp=q["posKp"], pos_ki=q["posKi"], pos_kd=q["posKd"],
+                    pos_speed_max=q["posVmax"], pos_step_deg=q["posStep"],
                     t_hold=q["hold"], t_run=q["run"])
 
     def qei_settings(self) -> dict:
         q = self.v["qei"]
         return dict(cal=q["cal"], lines=int(q["lines"]), swap=bool(q["swap"]), offset_deg=float(q["off"]), win=int(q["win"]),
-                    filt=float(q["filt"]), ical=float(q["ical"]))
+                    filt=float(q["filt"]), ical=float(q["ical"]), pos_en=bool(q["posEn"]), pos_kp=float(q["posKp"]),
+                    pos_ki=float(q["posKi"]), pos_kd=float(q["posKd"]), pos_vmax=float(q["posVmax"]))
 
     def export_ctx(self) -> dict:
         """exportCtx() of the web GUI: the values of every tab the firmware export needs"""

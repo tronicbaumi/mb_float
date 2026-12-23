@@ -1,5 +1,0 @@
-identified: 13.91 mNm pp
-curves: torque 720 pp 13.9 mNm | speed ripple without 12.52 rpm pp, with 0.73
-comparison: 12.44 -> 0.98 rpm pp
-switch: Compensation: ON
-COGGING GUI TEST: PASS

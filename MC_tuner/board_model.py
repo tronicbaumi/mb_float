@@ -108,13 +108,26 @@ class Device:
         return {k: v for k, v in self.info["adc_internal"].items() if k not in self.func}
 
     def generators(self) -> List[int]:
-        """PWM generators with both outputs PWMxH / PWMxL on pins of this package"""
+        """PWM generators with both outputs PWMxH / PWMxL on (fixed) pins of this package"""
         out = []
         for f in self.func:
             m = re.match(r"^PWM(\d+)H$", f)
             if m and f"PWM{m.group(1)}L" in self.func:
                 out.append(int(m.group(1)))
         return sorted(out)
+
+    def pwm_remappable(self, gen, side: str) -> bool:
+        """can the output PWM<gen>H (side 'upper') / PWM<gen>L ('lower') be put on a remappable pin (PPS output)?"""
+        return f"PWM{gen}{'H' if side == 'upper' else 'L'}" in self.info.get("pps_out", [])
+
+    def pps_generators(self) -> List[int]:
+        """PWM generators whose two outputs can both go to remappable pins (PPS)"""
+        return sorted({int(m.group(1)) for f in self.info.get("pps_out", []) for m in [re.match(r"^PWM(\d+)H$", f)]
+                       if m and self.pwm_remappable(m.group(1), "lower")})
+
+    def all_generators(self) -> List[int]:
+        """the generators a phase can use: on fixed pins, or with both outputs on remappable pins"""
+        return sorted(set(self.generators()) | set(self.pps_generators()))
 
     def opamps(self) -> List[int]:
         return [n for n in self.info["opa"] if all(f"OA{n}{s}" in self.func for s in ("OUT", "IN+", "IN-"))]
@@ -166,6 +179,8 @@ def field_kind(path: str) -> Optional[str]:
         return "adc_any"
     if re.match(r"^peripherals\.pwm\.generators\.[abc]$", path):
         return "generator"
+    if re.match(r"^peripherals\.pwm\.pins\.[abc]\.(upper|lower)$", path):
+        return "pwm_pin"
     if re.match(r"^peripherals\.gpio\.[^.]+\.pin$", path) or path == "characteristics.gateDriver.pins.outputEnable":
         return "pin"
     if re.match(r"^peripherals\.(uart\.pins\.(RX|TX)|qei\.pins\.(A|B|Z))$", path) or \
@@ -194,7 +209,7 @@ def claims_of(dev: Device, key: str, kind: str, value) -> List[Claim]:
         return [Claim(key, p, "adc") for p in pins]
     if kind == "generator":
         return [Claim(key, p, "digital") for s in "HL" for p in dev.func.get(f"PWM{value}{s}", [])]
-    if kind in ("pin", "rp"):
+    if kind in ("pin", "rp", "pwm_pin"):
         return [Claim(key, str(value), "digital")]
     if kind == "comparator":
         return [Claim(key, p, "cmp") for p in dev.func.get(str(value), [])]
@@ -229,6 +244,9 @@ def label(path: str, data: Optional[dict] = None) -> str:
     m = re.match(r"^peripherals\.opamp\.(\d+)$", path)
     if m:
         return f"op-amp {m.group(1)}"
+    m = re.match(r"^peripherals\.pwm\.pins\.([abc])\.(upper|lower)$", path)
+    if m:
+        return f"PWM phase {m.group(1).upper()} {m.group(2)} output pin"
     s = re.sub(r"^(peripherals|characteristics)\.", "", path)
     s = re.sub(r"\.(channel|pin)$", "", s).replace("pins.", "")
     return s.replace(".", " ")
@@ -372,7 +390,13 @@ class BoardDoc:
                     out.append((m.pin, o.key))
         return out
 
-    def possible(self, dev: Device, kind: str) -> List[Tuple[Any, str]]:
+    def pwm_output(self, key: str) -> Tuple[Any, str, str]:
+        """(generator, side, PWM output name) of a field peripherals.pwm.pins.<phase>.<upper|lower>"""
+        _p, _w, _x, phase, side = key.split(".")
+        gen = self.get(f"peripherals.pwm.generators.{phase}")
+        return gen, side, f"PWM{gen}{'H' if side == 'upper' else 'L'}"
+
+    def possible(self, dev: Device, kind: str, key: str = "") -> List[Tuple[Any, str]]:
         """(value, text) of everything the device has for a kind of field, ignoring what is already used"""
         if kind in ("adc", "adc_any"):
             out = [(c, f"{c}  ({', '.join(dev.func[c])}{'; ' + dev.pin_text(dev.func[c][0], c) if dev.pin_text(dev.func[c][0], c) else ''})")
@@ -381,8 +405,15 @@ class BoardDoc:
                 out += [(c, f"{c}  (internal: {t})") for c, t in sorted(dev.adc_internal().items(), key=lambda x: _natural(x[0]))]
             return out
         if kind == "generator":
-            return [(n, f"PG{n}  (PWM{n}H {'/'.join(dev.func[f'PWM{n}H'])}, PWM{n}L {'/'.join(dev.func[f'PWM{n}L'])})")
-                    for n in dev.generators()]
+            fixed = dev.generators()
+            return [(n, f"PG{n}  (PWM{n}H {'/'.join(dev.func[f'PWM{n}H'])}, PWM{n}L {'/'.join(dev.func[f'PWM{n}L'])})"
+                     if n in fixed else f"PG{n}  (no fixed pins: both outputs on remappable pins)")
+                    for n in dev.all_generators()]
+        if kind == "pwm_pin":
+            gen, side, name = self.pwm_output(key)
+            if gen is None or not dev.pwm_remappable(gen, side):
+                return []
+            return [(p, f"{p}  ({dev.pin_text(p)})" if dev.pin_text(p) else p) for p in dev.rp_pins()]
         if kind in ("pin", "rp"):
             pins = dev.rp_pins() if kind == "rp" else dev.port_pins()
             return [(p, f"{p}  ({dev.pin_text(p)})" if dev.pin_text(p) else p) for p in pins]
@@ -406,7 +437,7 @@ class BoardDoc:
             return []
         kind = kind or field_kind(key)
         claims = self.claims(dev)
-        return [(v, t) for v, t in self.possible(dev, kind) if not self.blockers(dev, key, kind, v, claims)]
+        return [(v, t) for v, t in self.possible(dev, kind, key) if not self.blockers(dev, key, kind, v, claims)]
 
     def problem(self, key: str, kind: Optional[str] = None, value=None) -> str:
         """why the present value of a field is not possible ('' = fine)"""
@@ -415,7 +446,11 @@ class BoardDoc:
         value = self.get(key) if value is None else value
         if dev is None or value is None:
             return ""
-        values = [v for v, _t in self.possible(dev, kind)]
+        values = [v for v, _t in self.possible(dev, kind, key)]
+        if kind == "pwm_pin" and not values:
+            gen, _side, name = self.pwm_output(key)
+            return (f"select the generator of phase {key.split('.')[3].upper()} first" if gen is None
+                    else f"{name} cannot be put on a remappable pin on the {dev.name}")
         if value not in values or type(value) not in {type(v) for v in values}:
             return f"{value} does not exist on the {dev.name} ({dev.package})"
         b = self.blockers(dev, key, kind, value)
@@ -593,6 +628,16 @@ class BoardDoc:
             choice(f"peripherals.pwm.polarity.{k}", POLARITIES)
         for k in PHASES:
             resource(f"peripherals.pwm.generators.{k}")
+            # output pins on remappable pins (PPS, MC tuner extension): optional with fixed pins, required without
+            gen = get(f"peripherals.pwm.generators.{k}")
+            fixed = dev is not None and gen in dev.generators()
+            for side in ("upper", "lower"):
+                path = f"peripherals.pwm.pins.{k}.{side}"
+                if get(path) is None:
+                    if dev is not None and gen is not None and not fixed and gen in dev.all_generators():
+                        errors.append(f"{label(path)}: PG{gen} has no fixed pins on the {dev.name} - select a remappable pin")
+                    continue
+                resource(path)
         choice("peripherals.pwm.fault.polarity", POLARITIES)
         text("peripherals.pwm.fault.source")
         src = str(get("peripherals.pwm.fault.source", "") or "")
@@ -710,7 +755,8 @@ _MAPPINGS = ["identification", "characteristics.voltage", "characteristics.volta
              "characteristics.gateDriver", "characteristics.gateDriver.pins", "characteristics.gateDriver.configuration",
              "peripherals.oscillator", "peripherals.debugger", "peripherals.adc", "peripherals.adc.current",
              "peripherals.adc.voltage", "peripherals.adc.other", "peripherals.adc.samplingTime", "peripherals.pwm",
-             "peripherals.pwm.polarity", "peripherals.pwm.generators", "peripherals.pwm.fault", "peripherals.comparator",
+             "peripherals.pwm.polarity", "peripherals.pwm.generators", "peripherals.pwm.fault", "peripherals.pwm.pins",
+             "peripherals.pwm.pins.a", "peripherals.pwm.pins.b", "peripherals.pwm.pins.c", "peripherals.comparator",
              "peripherals.opamp", "peripherals.uart", "peripherals.uart.pins", "peripherals.qei", "peripherals.qei.pins",
              "peripherals.gpio"]
 

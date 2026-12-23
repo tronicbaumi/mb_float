@@ -1180,7 +1180,49 @@ static bool     qeiBack;
 static int32_t  qeiAcc;               /* multi-turn position count since the start of the run */
 static uint32_t qeiPosLast;
 static bool     qeiPosLoopPrev;
+static float    qeiPosCmdPrev;
 static float    qeiSpeedRef;
+
+#define MCF_QEI_POS_DECEL    0.7f    /* part of the speed-command ramp (decelMech) the approach is planned with  */
+#define MCF_QEI_POS_DIR_RPM  5.0f    /* [rpm] above it the measured speed tells driving from braking             */
+
+/* 1 kHz position PID -> speed command [rpm mech]; the same law as PosStep() of the generated firmware (MC_tuner/fw_template/
+ * mcf_motor.c) - keep both alike, so that the gains found here fit there */
+static float QeiPosStep(void)
+{
+    volatile MCF_QEI *q = &mcf.qei;
+    if (!qeiPosLoopPrev)                                       /* enabling holds the present position */
+    {
+        q->posCmd = qeiPosCmdPrev = q->posAct;
+        q->posInteg = 0.0f;  q->posErr = 0.0f;
+    }
+    const bool fixedCmd = (q->posCmd == qeiPosCmdPrev);        /* target at rest */
+    qeiPosCmdPrev = q->posCmd;
+
+    float e = q->posCmd - q->posAct;
+    q->inPos = (absf(e) * (float)q->cprApplied < 360.0f) ? 1u : 0u;
+    if (q->inPos != 0u) e = 0.0f;                              /* finer than the encoder resolves: no hunting */
+    if (fixedCmd && ((q->inPos != 0u) || (e * q->posErr < 0.0f))) q->posInteg = 0.0f;   /* a fixed target is reached */
+    q->posErr = e;
+
+    /* speed limit; far from the target also the speed the deceleration ramp can still take away */
+    float lim = minf(q->posSpeedMax, q->maxRpm);
+    if (q->posKp > 0.01f)
+    {
+        const float a    = MCF_QEI_POS_DECEL * mcf.mot.decelMech * (360.0f / MCF_TWO_PI);    /* deg/s^2 */
+        const float eLin = a / (q->posKp * q->posKp);
+        const float ea   = absf(e);
+        if (ea > eLin) lim = minf(lim, sqrtPos(2.0f * a * (ea - 0.5f * eLin)) * (60.0f / 360.0f));
+    }
+
+    /* deg * 1/s -> rev/s -> rpm */
+    const float i = clampf(q->posInteg + q->posKi * e * MCF_VEL_TS * (60.0f / 360.0f), -lim, lim);
+    float out = q->posKp * e * (60.0f / 360.0f) + i - q->posKd * q->rpm;
+    if (out > lim)       { out =  lim; if (e < 0.0f) q->posInteg = i; }    /* conditional integration (anti-windup) */
+    else if (out < -lim) { out = -lim; if (e > 0.0f) q->posInteg = i; }
+    else                 { q->posInteg = i; }
+    return out;
+}
 
 static void QeiInit(void)
 {
@@ -1266,7 +1308,7 @@ static void QeiEnterRun(uint16_t pp)
     mcf.ctl.omegaCmd = 0.0f;
     qeiIdRamp = qeiIqRamp = 0.0f;
     qeiAcc = 0;  qeiPosLast = pos;  qeiPosLoopPrev = false;  qeiSpeedRef = 0.0f;
-    q->posAct = 0.0f;  q->posErr = 0.0f;  q->posCmd = 0.0f;  q->speedRef = 0.0f;
+    q->posAct = 0.0f;  q->posErr = 0.0f;  q->posInteg = 0.0f;  q->inPos = 0u;  q->posCmd = 0.0f;  q->speedRef = 0.0f;
     q->state = MCF_QEI_RUN;
 }
 
@@ -1405,7 +1447,9 @@ static void QeiStep(void)
             }
             else
             {
-                mcf.ctl.direction = (qeiSpeedRef < 0.0f) ? -1 : 1;
+                /* position loop: driving or braking follows from the motion, at standstill from the command */
+                const float dirRpm = ((q->posLoop != 0u) && (absf(q->rpm) > MCF_QEI_POS_DIR_RPM)) ? q->rpm : qeiSpeedRef;
+                mcf.ctl.direction = (dirRpm < 0.0f) ? -1 : 1;
             }
             break;
         }
@@ -1679,13 +1723,7 @@ static void ActiveStep(void)
         {
             volatile MCF_QEI *q = &mcf.qei;
             float ref = clampf(q->speedCmdRpm, -q->maxRpm, q->maxRpm);
-            if (q->posLoop != 0u)                                          /* position loop on top of the speed loop */
-            {
-                if (!qeiPosLoopPrev) q->posCmd = q->posAct;                /* enabling holds the present position */
-                q->posErr = q->posCmd - q->posAct;
-                const float lim = minf(q->posSpeedMax, q->maxRpm);
-                ref = clampf(q->posKp * q->posErr * (60.0f / 360.0f), -lim, lim);   /* deg * 1/s -> rev/s -> rpm */
-            }
+            if (q->posLoop != 0u) ref = QeiPosStep();                      /* position PID on top of the speed loop */
             qeiPosLoopPrev = (q->posLoop != 0u);
             qeiSpeedRef = ref;
             q->speedRef = ref;

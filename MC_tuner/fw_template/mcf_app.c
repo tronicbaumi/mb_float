@@ -106,6 +106,23 @@ void MCF_TickStep(void)
         mcf.ui.motorSel = (uint16_t)((mcf.ui.motorSel + 1u) % MCF_NUM_MOTORS);
         mcf.ui.runEnable = false;
     }
+#elif MCF_MUSIC_BUILD
+    /* button 2 (one motor, no motor selection): the selected song over and over, while the motor is stopped (with
+     * music.whileRunning also while it runs); pressed again: stop */
+    if (press2)
+    {
+        MCF_MOTOR *m0 = &mcf.motor[0];
+        if (m0->music.active != 0u)
+        {
+            m0->music.play = 0u;
+        }
+        else if (((m0->sys.state == MCF_ST_STOPPED) || ((m0->music.whileRunning != 0u) && MCF_MotorIsActive(m0)))
+                 && (m0->music.songs > 0u))
+        {
+            m0->music.x.byRun = 0u;                 /* button song: a stop of the motor does not end it */
+            m0->music.play = ((m0->music.select >= 1u) && (m0->music.select <= m0->music.songs)) ? m0->music.select : 1u;
+        }
+    }
 #else
     (void)press2;
 #endif

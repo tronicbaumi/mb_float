@@ -1,0 +1,98 @@
+{
+ "format": "mc_tuner_songs",
+ "version": 1,
+ "about": "Melodies the generated firmware can play through the motor windings (menu Options > EE of the MC tuner, music.py). Edit or add songs here; the next firmware export takes them.",
+ "notation": [
+  "notes: one string per bar, tokens separated by blanks; '|' is allowed as a bar line inside a string",
+  "token: <pitch><octave>[/<length>][.]   pitch C D E F G A B, optionally # (sharp) or b (flat); octave 0 ... 8 (A4 = 440 Hz, C5 = 523 Hz)",
+  "       R[/<length>][.]                 a rest",
+  "length: 1 whole, 2 half, 4 quarter (default), 8 eighth, 16 sixteenth; a trailing '.' makes it dotted (x 1.5)",
+  "tempo_bpm: quarter notes per minute; time: the time signature (each bar is checked against it; the first bar may be a pick-up, the last may be short)",
+  "articulation: the part of each note that sounds (0.5 ... 1, default 0.88): the gap lets repeated notes be heard as separate notes",
+  "transpose: semitones added to every note (optional, default 0); the motor sounds best between about 400 and 2000 Hz"
+ ],
+ "songs": [
+  {
+   "id": "jingle_bells",
+   "title": "Jingle Bells",
+   "credit": "James Lord Pierpont (1857), chorus - public domain",
+   "time": "4/4",
+   "tempo_bpm": 190,
+   "articulation": 0.85,
+   "transpose": 0,
+   "notes": [
+    "E5/4 E5/4 E5/2",
+    "E5/4 E5/4 E5/2",
+    "E5/4 G5/4 C5/4. D5/8",
+    "E5/1",
+    "F5/4 F5/4 F5/4. F5/8",
+    "F5/4 E5/4 E5/4 E5/8 E5/8",
+    "E5/4 D5/4 D5/4 E5/4",
+    "D5/2 G5/2",
+    "E5/4 E5/4 E5/2",
+    "E5/4 E5/4 E5/2",
+    "E5/4 G5/4 C5/4. D5/8",
+    "E5/1",
+    "F5/4 F5/4 F5/4 F5/4",
+    "F5/4 E5/4 E5/4 E5/8 E5/8",
+    "G5/4 G5/4 F5/4 D5/4",
+    "C5/1"
+   ]
+  },
+  {
+   "id": "we_wish_you",
+   "title": "We Wish You a Merry Christmas",
+   "credit": "English traditional (West Country carol) - public domain",
+   "time": "3/4",
+   "tempo_bpm": 170,
+   "articulation": 0.88,
+   "transpose": 0,
+   "notes": [
+    "D5/4",
+    "G5/4 G5/8 A5/8 G5/8 F#5/8",
+    "E5/4 E5/4 E5/4",
+    "A5/4 A5/8 B5/8 A5/8 G5/8",
+    "F#5/4 D5/4 D5/4",
+    "B5/4 B5/8 C6/8 B5/8 A5/8",
+    "G5/4 E5/4 D5/8 D5/8",
+    "E5/4 A5/4 F#5/4",
+    "G5/2 D5/4",
+    "G5/4 G5/4 G5/4",
+    "F#5/2 F#5/4",
+    "G5/4 F#5/4 E5/4",
+    "D5/2 A5/4",
+    "B5/4 A5/4 G5/4",
+    "D6/4 D5/4 D5/8 D5/8",
+    "E5/4 A5/4 F#5/4",
+    "G5/2."
+   ]
+  },
+  {
+   "id": "autumn_rain",
+   "title": "Autumn Rain",
+   "credit": "original melody written for the MC tuner (slow rock ballad in A minor) - free to use",
+   "time": "4/4",
+   "tempo_bpm": 80,
+   "articulation": 0.92,
+   "transpose": 0,
+   "notes": [
+    "A5/4 C6/8 B5/8 A5/4 E5/4",
+    "F5/4. G5/8 A5/2",
+    "G5/4 E5/8 D5/8 C5/4 D5/4",
+    "E5/1",
+    "A5/4 C6/8 D6/8 E6/4 D6/8 C6/8",
+    "B5/4. C6/8 D6/2",
+    "C6/4 B5/8 A5/8 G#5/4 B5/4",
+    "A5/1",
+    "F5/4 A5/8 C6/8 F6/4 E6/8 D6/8",
+    "E6/4. D6/8 C6/2",
+    "D6/4 C6/8 B5/8 A5/4 G#5/4",
+    "A5/2 R/2",
+    "E5/4 A5/8 B5/8 C6/4 B5/8 A5/8",
+    "G5/4. F5/8 E5/2",
+    "F5/4 E5/8 D5/8 E5/4 G#5/4",
+    "A5/1"
+   ]
+  }
+ ]
+}

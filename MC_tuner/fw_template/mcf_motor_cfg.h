@@ -73,6 +73,7 @@ typedef struct
     float    radPerRpmEl;        /* rpm mech -> rad/s el                              */
     float    rpmPerRadEl;
     float    rs;                 /* ohm (line-neutral)                               */
+    float    ld;                 /* d inductance [H] (feed-forward of the music player) */
     float    invFlux;            /* 1 / flux linkage [rad/(V*s)]                      */
     /* power measurement (pwr.*) */
     float    pCuCoef;            /* 1.5 Rs [ohm]: copper loss = pCuCoef |idq|^2       */
@@ -129,6 +130,10 @@ typedef struct
     float    qeiSpeedFilt;                   /* speed low-pass per measurement 0.02 ... 1                           */
     float    qeiAlignI;                      /* d current of the alignment after power-up [A]                       */
     uint32_t qeiAlignTicks;                  /* duration of each of the two alignment steps [ISRs]                  */
+    /* position control on the encoder (MCF_QEI_BUILD): start values of pos.*, writable over X2Cscope */
+    float    posEnable;                      /* 1 = position PID on top of the speed loop, angle command pos.refDeg  */
+    float    posKp, posKi, posKd;            /* PID gains [1/s], [1/s^2], [1]                                        */
+    float    posSpeedMax;                    /* speed limit while positioning [rpm mech]                             */
     /* field weakening (MCF_FW_BUILD): start values of fw.*, writable over X2Cscope */
     float    fwEnable;                       /* 1 = negative d current above the voltage limit                       */
     float    fwVoltRatio;                    /* |vdq| / voltage limit held by the field weakening                    */
@@ -216,6 +221,22 @@ typedef struct
 #ifndef MCF_QEI_ALIGN_TIME
 #define MCF_QEI_ALIGN_TIME   0.3f
 #endif
+/* configurations written before the position control existed: speed control */
+#ifndef MCF_POS_ENABLE
+#define MCF_POS_ENABLE       0.0f
+#endif
+#ifndef MCF_POS_KP
+#define MCF_POS_KP           10.0f
+#endif
+#ifndef MCF_POS_KI
+#define MCF_POS_KI           0.0f
+#endif
+#ifndef MCF_POS_KD
+#define MCF_POS_KD           0.0f
+#endif
+#ifndef MCF_POS_SPEED_MAX
+#define MCF_POS_SPEED_MAX    500.0f
+#endif
 /* configurations written before the modulation choice existed: SVM */
 #ifndef MCF_MODULATION
 #define MCF_MODULATION       0.0f
@@ -250,7 +271,7 @@ typedef struct
     .offsetCalSamples = MCF_OFFSET_CAL_SAMPLES, .offsetCalRange = MCF_OFFSET_CAL_RANGE,              \
     .polePairs = MCF_POLE_PAIRS, .radPerRpmEl = MCF_RPM_TO_RADS * MCF_POLE_PAIRS,                    \
     .rpmPerRadEl = 1.0f / (MCF_RPM_TO_RADS * MCF_POLE_PAIRS),                                        \
-    .rs = MCF_RS, .invFlux = 1.0f / MCF_FLUX_E, .iqMax = MCF_IQ_MAX,                                 \
+    .rs = MCF_RS, .ld = MCF_LD, .invFlux = 1.0f / MCF_FLUX_E, .iqMax = MCF_IQ_MAX,                   \
     .pCuCoef = 1.5f * MCF_RS, .torqueFlux = 1.5f * MCF_POLE_PAIRS * MCF_FLUX_E,                      \
     .torqueRel = 1.5f * MCF_POLE_PAIRS * (MCF_LD - MCF_LQ), .invPolePairs = 1.0f / MCF_POLE_PAIRS,   \
     .powerTau = MCF_POWER_TAU,                                                                       \
@@ -289,6 +310,8 @@ typedef struct
     .hallSeq = { (uint16_t)MCF_HALL_SEQ0, (uint16_t)MCF_HALL_SEQ1, (uint16_t)MCF_HALL_SEQ2,                                  \
                  (uint16_t)MCF_HALL_SEQ3, (uint16_t)MCF_HALL_SEQ4, (uint16_t)MCF_HALL_SEQ5 },                                \
     .hallEdge = { MCF_HALL_EDGE0, MCF_HALL_EDGE1, MCF_HALL_EDGE2, MCF_HALL_EDGE3, MCF_HALL_EDGE4, MCF_HALL_EDGE5 },              .qeiEnable = MCF_QEI_ENABLE, .qeiCpr = (uint32_t)MCF_QEI_CPR, .qeiDir = (MCF_QEI_DIR < 0.0f) ? -1 : 1,                        .qeiSwapAB = (uint16_t)MCF_QEI_SWAP_AB, .qeiOffset = MCF_QEI_OFFSET,                                                          .qeiSpeedCycles = (uint16_t)MCF_QEI_SPEED_CYCLES, .qeiSpeedFilt = MCF_QEI_SPEED_FILT,                                        .qeiAlignI = MCF_QEI_ALIGN_I, .qeiAlignTicks = MCF_CFG_TICKS_(MCF_QEI_ALIGN_TIME),                                       \
+    .posEnable = MCF_POS_ENABLE, .posKp = MCF_POS_KP, .posKi = MCF_POS_KI, .posKd = MCF_POS_KD,       \
+    .posSpeedMax = MCF_POS_SPEED_MAX,                                                                \
     .fwEnable = MCF_FW_ENABLE, .fwVoltRatio = MCF_FW_VOLT_RATIO, .fwBw = MCF_FW_BW, .fwIdMax = MCF_FW_ID_MAX,   \
     .fwLd = MCF_LD,                                                                                  \
     .faultIPeak = MCF_FAULT_I_PEAK, .faultIMag = MCF_FAULT_I_MAG,                                    \

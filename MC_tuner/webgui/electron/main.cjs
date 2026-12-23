@@ -9,7 +9,8 @@
 //   MC_TUNER_DIST=dist-x electron . ...                  (the renderer built into another folder: vite build --outDir dist-x)
 //   MC_TUNER_SETTINGS=file                               (the engine: another settings file - the self-test uses a temporary one)
 //   MC_TUNER_HOME=<repo>\MC_tuner                        (the MC_tuner folder; packaged: found above the executable)
-// Packaged (npm run dist -> MC_tuner/app/MC_tuner.exe): the same arguments, the engine is the bundled frozen one.
+// Packaged (npm run dist -> webgui/build/app/MC_tuner.exe, npm run installer -> the setup): the same arguments, the engine
+// is the bundled frozen one.
 'use strict';
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const { spawn } = require('child_process');
@@ -18,8 +19,8 @@ const fs = require('fs');
 const readline = require('readline');
 
 // The MC_tuner folder of the repository (the tool works on its firmware projects): MC_TUNER_HOME, else - packaged
-// (MC_tuner/app/MC_tuner.exe, npm run dist) - the first folder above the executable that holds fw_template/ and a
-// ../mb_float.X; in development the folder above webgui/.
+// (webgui/build/app/MC_tuner.exe of npm run dist, <install dir>/MC_tuner/app/MC_tuner.exe of the setup) - the first folder
+// above the executable that holds fw_template/ and a ../mb_float.X; in development the folder above webgui/.
 function findMcTunerDir() {
   if (process.env.MC_TUNER_HOME) return path.resolve(process.env.MC_TUNER_HOME);
   if (!app.isPackaged) return path.resolve(__dirname, '..', '..');
@@ -192,8 +193,8 @@ ipcMain.handle('open-path', (_ev, p) => shell.openPath(p));
 
 app.whenReady().then(() => {
   if (!MC_TUNER_DIR) {
-    dialog.showErrorBox('MC tuner', 'The MC_tuner folder of the repository was not found.\n\nKeep the app folder inside '
-      + 'MC_tuner (MC_tuner\\app\\MC_tuner.exe) or set MC_TUNER_HOME to the MC_tuner folder.');
+    dialog.showErrorBox('MC tuner', 'The MC_tuner folder (fw_template and ../mb_float.X) was not found above the program.\n\n'
+      + 'Install the MC tuner with MC_Tuner_Setup.exe, or set MC_TUNER_HOME to the MC_tuner folder.');
     app.quit();
     return;
   }

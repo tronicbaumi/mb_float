@@ -442,7 +442,7 @@ speed command = a percentage of the nominal speed (3000 rpm), rotor at a random 
 | Sine 3 kHz, PLL 40 Hz | 10 / 20 / 30 / 40 % (300 ... 1200 rpm): locked, speed within 1 % of the command, 6.6 ... 7.3 deg rms at the PLL input |
 | Square wave, PLL 20 Hz | 10 / 20 / 30 % and 20 / 30 % in the negative direction: locked, speed within 1 %, 14 ... 18 deg rms; 6 of 6 starts at 20 % (with 4 pulse pairs one of four failed the polarity check: more pairs and `polMin` 0.6 % fixed it) |
 
-**Start-up with IPD + HFI in the generated firmware** (`mcf_motor.c`, `python MC_tuner/hw_hfi_export.py`, `hw_gui_export_hfi.py`; ACT57BLF02, 24 V, handover at 20 % = 600 rpm):
+**Start-up with IPD + HFI in the generated firmware** (`mcf_motor.c`, `python MC_tuner/hw_hfi_export.py`; ACT57BLF02, 24 V, handover at 20 % = 600 rpm):
 sequence and timing from the board: scan 10 ... 40 ms, polarity 40 ... 90 ms, HFI run from 90 ms (standstill hold 100 ms, then the speed loop), handover after about 150 ms at
 700 ... 850 rpm (HFI and estimator speeds within 10 %), RUNNING on the back-EMF estimator to 1200 / 1500 / 2400 rpm and stop, in both directions and both signal forms (sine, square);
 a command of 300 rpm (below the handover speed) stays on HFI at 299 rpm; with the polarity threshold set impossible the I-f startup took over and reached 1200 rpm
@@ -580,5 +580,5 @@ is a real capture with the final gains (rise time about 1 ms).
 | `python test_pwm_export.py`, `test_hw_pwm_export.py COM3 [--run 1000]` | PWM frequency of a generated project: adaptation and builds; on the board |
 | `python docs/make_algorithm_figures.py` | all figures of this document |
 
-Real data used in the figures: `hw_out/autotune_d_*.csv` (current step), `dev/logs/*turnkey.log` (DC ramp, friction),
-`dev/logs/bemf_600.npz` and `dev/logs/135625_caps.pkl` (back-EMF captures).
+Real data used in the figures (`docs/data/`): `autotune_d.csv` (current step), `turnkey.log` (DC ramp, friction),
+`bemf_600.npz` and `bemf_coast_caps.pkl` (back-EMF captures).

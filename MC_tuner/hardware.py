@@ -282,6 +282,9 @@ _MAPPING_KEYS = ["peripherals.adc.current.a.channel", "peripherals.adc.current.b
                  "peripherals.adc.voltage.a.channel", "peripherals.adc.voltage.b.channel", "peripherals.adc.voltage.c.channel",
                  "peripherals.adc.other.potentiometer.channel", "peripherals.adc.other.bridgeTemperature.channel",
                  "peripherals.pwm.generators.a", "peripherals.pwm.generators.b", "peripherals.pwm.generators.c",
+                 # PWM outputs on remappable pins (board editor extension): the DIM uses the fixed pins
+                 "peripherals.pwm.pins.a.upper", "peripherals.pwm.pins.a.lower", "peripherals.pwm.pins.b.upper",
+                 "peripherals.pwm.pins.b.lower", "peripherals.pwm.pins.c.upper", "peripherals.pwm.pins.c.lower",
                  "peripherals.pwm.polarity.upper", "peripherals.pwm.polarity.lower", "peripherals.comparator.source",
                  "peripherals.gpio.MCAF_LED1.pin", "peripherals.gpio.MCAF_LED2.pin", "peripherals.gpio.MCAF_BUTTON1.pin",
                  "peripherals.gpio.MCAF_BUTTON2.pin", "peripherals.qei.pins.A", "peripherals.qei.pins.B",

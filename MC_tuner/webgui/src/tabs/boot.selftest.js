@@ -50,7 +50,7 @@ export default async function selftest(t) {
   await sleep(100);
   check(!boot.running && boot.progress === 0, 'no update started');
 
-  // Options > First installation: default boot loader + mb_float firmware; Program asks first - answered No
+  // Options > First installation: always the boot loader + the mb_float firmware (no choice); Program asks first - answered No
   await click('Options');
   await sleep(100);
   await click('First installation');
@@ -58,14 +58,12 @@ export default async function selftest(t) {
   await sleep(200);
   const win = document.querySelector('[data-tab="install"]');
   const f = (n) => win?.querySelector(`[data-field="${n}"]`);
-  check(install.source === 'harness' && f('src-harness')?.checked, 'default: boot loader + the mb_float firmware');
-  check(f('hex')?.textContent.includes('boot loader hex:'), `boot loader hex: ${boot.hex.path} (built: ${boot.hex.built})`);
-  check(f('harness')?.textContent === (harness || 'mb_float.X not built yet (built when programming)'),
-        `mb_float firmware: ${f('harness')?.textContent}`);
-  for (const b of ['Build boot loader', 'Program boot loader + application', 'Close']) {
+  check(!win?.querySelector('input[type="radio"]'), 'no application choice: boot loader + the mb_float firmware');
+  check(!f('hex') && !f('harness') && !win?.querySelector('p.text'), 'no description, no boot loader / firmware paths');
+  for (const b of ['Build boot loader', 'Program boot loader + mb_float firmware', 'Close']) {
     check(button(b) && !button(b).disabled, `"${b}" enabled`);
   }
-  await click('Program boot loader + application');
+  await click('Program boot loader + mb_float firmware');
   check(await until(() => dlg.open, 5000) && dlg.text.includes('mb_float firmware'), `Program asks first: ${dlg.title}`);
   closeDialog(false);
   await sleep(200);

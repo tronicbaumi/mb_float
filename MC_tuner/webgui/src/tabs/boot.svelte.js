@@ -148,16 +148,14 @@ on('boot_progress', (f) => {
 
 // --------------------------------------------------------------------------------------- programmer (menu Options)
 // First installation / recovery with the programmer (PKoB4, MPLAB X IPE): the window panels/Install.svelte, opened from
-// the menu Options of the header.  Default: boot loader + the mb_float firmware (tuner harness); the engine builds
-// whichever of the two is missing first.
+// the menu Options of the header.  Always the boot loader + the mb_float firmware (tuner harness); the engine builds
+// whichever of the two is missing first.  Other applications go over the boot loader afterwards (Boot loader tab).
 export const install = $state({
   open: false,
-  source: 'harness',             // 'harness' (mb_float firmware, default) | 'tab' (the image of the Boot loader tab)
   harness: '',                   // the harness image ('' = not built yet: built when programming)
 });
 
 export async function openInstall() {
-  install.source = 'harness';
   install.open = true;
   refreshHex();
   try { install.harness = await call('boot.harness_image'); } catch { install.harness = ''; }
@@ -184,31 +182,23 @@ export async function buildBootloader() {
   }
 }
 
-/** programs boot loader + application with MPLAB X IPE; source 'harness': the mb_float firmware, 'tab': the image of the
- *  Boot loader tab */
-export async function programBoth(source = install.source) {
-  const tab = source === 'tab';
-  if (tab && !(await checkImage())) {
-    await messageBox('First installation', 'Select a valid application image on the Boot loader tab first.');
-    return false;
-  }
+/** programs the boot loader + the mb_float firmware (tuner harness) with MPLAB X IPE; missing builds are made first */
+export async function programBoth() {
   await refreshHex();
-  if (!tab) { try { install.harness = await call('boot.harness_image'); } catch { /* engine not up */ } }
-  const todo = [!boot.hex.built && 'the boot loader bootloader.X', !tab && !install.harness && 'the mb_float firmware']
-    .filter(Boolean);
-  const what = tab ? `the application image\n${boot.image.trim()}` : 'the mb_float firmware (tuner harness mb_float.X)';
-  const yes = await confirmBox('Program boot loader + application', (todo.length ? `Not built yet: ${todo.join(' and ')} - `
-    + 'built first (a minute or two).\n\n' : '') + `This ERASES the chip and programs the boot loader and ${what}\nwith the `
-    + 'programmer (PKoB4, MPLAB X IPE).\n\nThe motor power must be off. Continue?');
+  try { install.harness = await call('boot.harness_image'); } catch { /* engine not up */ }
+  const todo = [!boot.hex.built && 'the boot loader bootloader.X', !install.harness && 'the mb_float firmware'].filter(Boolean);
+  const yes = await confirmBox('Program boot loader + mb_float firmware', (todo.length ? `Not built yet: ${todo.join(' and ')} - `
+    + 'built first (a minute or two).\n\n' : '') + 'This ERASES the chip and programs the boot loader and the mb_float '
+    + 'firmware (tuner harness mb_float.X)\nwith the programmer (PKoB4, MPLAB X IPE).\n\nThe motor power must be off. Continue?');
   if (!yes) return false;
   boot.running = 'program';
   boot.prog = { tone: '', text: todo.length ? 'building and programming ...' : 'programming ...', lines: [] };
   try {
-    const r = await call('boot.program', { image: tab ? boot.image.trim() : '' });
+    const r = await call('boot.program', { image: '' });
     if (r.hex) boot.hex = r.hex;
-    if (!tab && r.image) install.harness = r.image;
+    if (r.image) install.harness = r.image;
     boot.prog = r.ok
-      ? { tone: 'good', text: 'programmed - the application runs behind the boot loader (press Connect)', lines: r.lines }
+      ? { tone: 'good', text: 'programmed - the mb_float firmware runs behind the boot loader (press Connect)', lines: r.lines }
       : { tone: 'bad', text: 'programming FAILED', lines: r.lines };
     return r.ok;
   } catch (e) {
