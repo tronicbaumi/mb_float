@@ -1,7 +1,8 @@
 // Speed loop tab: state and actions (the page is Speed.svelte); MC_tuner.py: _build_speed_page, do_*_speed
 // The turnkey run uses speed / speedParams() too.
 import { call, on } from '../lib/engine.js';
-import { app, job, log, motor, motorParams, onConnected, onExportCtx, onTargetValues } from '../lib/state.svelte.js';
+import { app, exportCtx, job, log, motor, motorParams, onConnected, onExportCtx, onLoad, onSave, onTargetValues }
+  from '../lib/state.svelte.js';
 import { est } from './estimator.svelte.js';
 
 // targets (bw, ratio, os), the test settings (base, amp, half; auto: the suggestion / automatic), the speed PI, the plant
@@ -15,7 +16,18 @@ export const speed = $state({
   a: 7400, b: 1.5,                         // plant model w' = a*iq - b*w
   jText: '',
   gainsAtConnect: null,
+  ai: false, aiInertia: 0,                 // speed controller of the generated project; inertia [1e-6 kg*m^2], 0: measured
 });
+
+// the last training of the neural speed controller (engine ai_speed.py)
+class AiResult { value = $state.raw(null); }
+export const aiResult = new AiResult();
+
+export async function trainAi() {
+  aiResult.value = null;
+  const r = await job('ai.train', { ctx: exportCtx() });
+  if (r) aiResult.value = r;
+}
 
 /** the test parameters (SpeedTuneParams); the fields on "auto": null */
 export function speedParams() {
@@ -121,4 +133,12 @@ onConnected((res) => {
 onTargetValues((s) => { if ('kp_w' in s) showSpeedGains(s); });
 
 // values for the firmware export
-onExportCtx(() => ({ speed: { kp_w: speed.kp, ki_w: speed.ki } }));
+onExportCtx(() => ({ speed: { kp_w: speed.kp, ki_w: speed.ki, bw: speed.bw },
+                        aispeed: { on: speed.ai, inertia: speed.aiInertia } }));
+
+onLoad((s) => {
+  if (!s.aispeed) return;
+  speed.ai = !!s.aispeed.on;
+  if (typeof s.aispeed.inertia === 'number') speed.aiInertia = s.aispeed.inertia;
+});
+onSave(() => ({ aispeed: { on: speed.ai, inertia: speed.aiInertia } }));

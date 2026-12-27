@@ -76,6 +76,19 @@ class ToolActions:
         self.gui.v["rotor"]["modulation"] = arg
         return next((f"{m['label']} (MCF_MODULATION {m['num']})" for m in lst if m["id"] == arg), arg)
 
+    def a_speedctl(self, arg):
+        if arg:
+            if arg not in ("pi", "ai"):
+                raise Fail("speed-controller: pi|ai")
+            self.gui.v["aispeed"]["on"] = arg == "ai"
+        return f"speed controller of the generated project: {'AI' if self.gui.v['aispeed']['on'] else 'PI'}"
+
+    def a_ai_train(self, arg):
+        r = self.call("ai.train", ctx=self.gui.export_ctx())
+        self.out(r["report"])
+        return ("AI speed controller: at least as good as the PI" if r["ok"]
+                else "AI speed controller NOT exported: " + "; ".join(r["problems"]))
+
     def a_shunt(self, arg):
         if arg:
             if arg not in ("two", "three", "single"):

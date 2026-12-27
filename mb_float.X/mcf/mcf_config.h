@@ -316,6 +316,21 @@
 #define MCF_SS_SAMPLE_DELAY_NS  1500.0f        /* ns  sample instant after the opening edge                   */
 
 /* ------------------------------------------------------------------ */
+/* Neural speed controller                                             */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only: a network trained by the MC tuner (MC_tuner/ai_speed.py) on the
+ * measured motor replaces the speed PI (mcf_ai_speed.c), the PI stays as fallback.  The harness firmware (mb_float.X)
+ * does not use these values. */
+#define MCF_AI_ENABLE           0.0f           /* 1 = the network controls the speed                          */
+#define MCF_AI_TRIM             0.0f           /*     1 = its last layer adjusts on line                      */
+#define MCF_AI_A                1.0f           /*     (rad/s el)/s per A at the measured inertia              */
+#define MCF_AI_KI               0.0f           /*     A/(rad/s el)/s  integrator                              */
+#define MCF_AI_OUT_A            0.0f           /*     A at network output 1                                   */
+#define MCF_AI_KMODEL           0.1f           /*     reference model, per speed-loop step                    */
+#define MCF_AI_KLAG             0.5f           /*     speed feedback lag, per speed-loop step                 */
+#define MCF_AI_WEIGHTS          {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f}
+
+/* ------------------------------------------------------------------ */
 /* Field weakening                                                     */
 /* ------------------------------------------------------------------ */
 /* Used by the generated production firmware only (the MC tuner computes these values from the identified motor: rotor

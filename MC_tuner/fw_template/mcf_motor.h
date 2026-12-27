@@ -66,6 +66,12 @@
 #if MCF_SS_BUILD
 #include "mcf_shunt.h"
 #endif
+#ifndef MCF_AI_BUILD
+#define MCF_AI_BUILD 0u            /* application configuration written before the neural speed controller existed */
+#endif
+#if MCF_AI_BUILD
+#include "mcf_ai_speed.h"
+#endif
 
 #if MCF_HFI_BUILD
 /* initial position detection + high-frequency injection of one motor (visible and tunable over X2Cscope) */
@@ -459,6 +465,11 @@ typedef struct MCF_MOTOR_S
     MCF_SHUNT_DATA ss;
 #endif
 
+#if MCF_AI_BUILD
+    /* ---------------- neural speed controller ------------------------ */
+    MCF_AI_DATA ai;
+#endif
+
     /* ---------------- cogging compensation ---------------------------- */
     volatile MCF_COG cog;
 
@@ -501,6 +512,11 @@ typedef struct MCF_MOTOR_S
     const MCF_MOTOR_CFG *cfg;     /* constants of this motor           */
     const MCF_MOTOR_HW  *hw;      /* peripherals of this motor         */
 } MCF_MOTOR;
+
+#if MCF_AI_BUILD
+/* the speed PI of mcf_motor.c, for the neural speed controller (mcf_ai_speed.c) */
+float MCF_PiStep(MCF_PI *p, float ref, float meas, float ts);
+#endif
 
 void MCF_MotorInit(MCF_MOTOR *m, const MCF_MOTOR_CFG *cfg, const MCF_MOTOR_HW *hw);
 void MCF_MotorIsrStep(MCF_MOTOR *m);                     /* from this motor's ADC interrupt  */

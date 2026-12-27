@@ -502,6 +502,18 @@ The motor must be stopped. The generated firmware has no test harness: to tune a
 
 The other two are not available with the test harness, and are bound for motor 1 only.
 
+**Speed controller** (*Speed loop* tab, generated project): *PI* (default) or *AI*.
+
+- *AI* is a small neural network (4-8-8-1) trained on the PC on the measured motor (`ai_speed.py`, numpy, about a minute;
+  cached in `ai_speed_cache.json`). It needs the inertia: from the motor identification, or entered on the tab.
+- *Train and compare with the PI* shows a simulation from 0.3 to 5 times the inertia. A network that overshoots more,
+  dips more on a load step or is unstable is **not exported**.
+- On the board it estimates the inertia from the speed ramps. The speed PI stays in the firmware: it takes over, until
+  the motor stops, when the network misbehaves (`mcf.motor[0].ai.fallback`, `fallbacks`).
+- X2Cscope: `mcf.motor[0].ai.enable` (1 network / 0 PI, while running), `ai.j` (estimated inertia / measured),
+  `ai.trim` (1: the last layer adjusts on line; off by default, it made no measurable difference in the simulation).
+- Not with the test harness, one motor only. **Not yet run on a board.**
+
 **Test harness** (check box in *Generated project*): the generated project is instead the firmware of `mb_float.X` (with `mcf.test.*`)
 with the values of the table written into `mcf/mcf_config.h`. The tuner connects to it and can measure and tune again. It has
 one motor, runs at the PWM frequency of the tuning (20 kHz) and has no music player.

@@ -5,8 +5,11 @@
   import { clearFault } from './currentLoop.svelte.js';
   import {
     ampText, autotuneSpeed, captureSpeed, designSpeed, lastSpeed, readSpeedGains, revertSpeedGains, speed, speedPiChanged,
-    toggleLiveSpeed, updateSpeedDerived, writeSpeedGains,
+    toggleLiveSpeed, updateSpeedDerived, writeSpeedGains, aiResult, trainAi,
   } from './speed.svelte.js';
+
+  const ai = $derived(aiResult.value);
+  const aiData = $derived(ai ? [ai.traces.t_ms, ai.traces.ref, ai.traces.pi, ai.traces.ai] : null);
 
   // suggestions follow the motor data
   $effect(() => {
@@ -102,6 +105,33 @@
       {#if speed.jText}<div class="note">{speed.jText}</div>{/if}
       <button class="wide" onclick={designSpeed}>Design speed PI from a @ bandwidth</button>
     </fieldset>
+
+    <fieldset class="group">
+      <legend>Speed controller (generated project)</legend>
+      <label class="radio"><input type="radio" name="speedctl" checked={!speed.ai} onchange={() => (speed.ai = false)} />
+        <span><b>PI</b> <span class="dim">- the gains above</span></span></label>
+      <label class="radio"><input type="radio" name="speedctl" checked={speed.ai} onchange={() => (speed.ai = true)} />
+        <span><b>AI</b> <span class="dim">- a small neural network trained on the measured motor; the PI stays as
+          fallback</span></span></label>
+      <div class="grid2">
+        <span>Inertia (0: as measured)</span>
+        <NumField bind:value={speed.aiInertia} min={0} max={1000000} decimals={2} step={1} suffix=" x1e-6 kg*m^2" />
+      </div>
+      <button class="wide" onclick={trainAi} disabled={app.busy}>Train and compare with the PI (about a minute)</button>
+      {#if ai}
+        <div class={ai.ok ? 'note' : 'err'}>
+          {ai.ok ? `At least as good as the PI for 0.3 ... 5 x the inertia (${ai.inertia.toFixed(2)} x1e-6 kg*m^2).`
+                 : `Not exported - ${ai.problems.join('; ')}`}
+        </div>
+        <pre class="aireport">{ai.report}</pre>
+        <div class="aiplot">
+          <Plot title="Simulation at the measured inertia: speed steps, then a load step" yLabel="Speed [rad/s el]"
+                data={aiData} sync="aiw"
+                series={[{ label: 'command', color: 'rgb(140,140,140)', dash: [6, 4], width: 1 },
+                         { label: 'PI', color: 'rgb(90,170,255)' }, { label: 'AI', color: 'rgb(255,120,70)' }]} />
+        </div>
+      {/if}
+    </fieldset>
   </div>
 
   <div class="right">
@@ -168,4 +198,6 @@
   .metrics { font-family: Consolas, monospace; font-size: 12px; padding: 4px; min-height: 3.6em; }
   .err { color: #c03030; }
   .pred { color: #2f8a2f; }
+  .aireport { font-size: 11px; overflow: auto; max-height: 260px; margin: 6px 0; }
+  .aiplot { height: 240px; display: flex; flex-direction: column; }
 </style>

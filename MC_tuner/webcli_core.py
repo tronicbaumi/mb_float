@@ -124,6 +124,7 @@ def _defaults() -> dict:
         "ident": dict(repeats=3, speeds="auto", cogRpm=0.0, cogTime=8.0),
         "est": dict(rs=0.241, l0=117.25, flux=9.2823, kesdq=731.8, kvel=456.5, baseAuto=True, base=1200.0, apply=True),
         "rotor": dict(sel="est", hfiEn=False, fwEn=False, modulation="svm", isense="two"),
+        "aispeed": dict(on=False, inertia=0.0),
         "hfi": dict(pct=20.0, mode=0, vh=4.8, fh=3000.0, bw=20.0, zeta=1.0, cs=0.0, control="torque", iq=1.2, speed=200.0,
                     hold=0.12, run=0.13, maxrpm=600.0, slew=200.0, init=True, theta0=0.0, pv=3.4, pn=2, polv=5.2, poln=5,
                     imax=8.0, pinv=False),
@@ -237,6 +238,8 @@ class Gui:
             r["fwEn"] = bool(s["fw_en"])
         if s.get("modulation") in MODULATIONS:
             r["modulation"] = s["modulation"]
+        if isinstance(s.get("aispeed"), dict):
+            v["aispeed"].update({k: s["aispeed"][k] for k in ("on", "inertia") if k in s["aispeed"]})
         if s.get("isense") in ("two", "three", "single"):
             r["isense"] = s["isense"]
         if isinstance(s.get("hfi_pct"), (int, float)):
@@ -297,7 +300,7 @@ class Gui:
         out = dict(v=m["v"], i=m["i"], n=m["n"], pp=m["pp"], kv=m["kv"], port=v["conn"]["port"],
                    bw=cl["bw"], os=cl["os"], delay=cl["delay"],
                    rotor=r["sel"] if r["sel"] in ("hall", "qei") else "", hfi_en=r["hfiEn"], fw_en=r["fwEn"],
-                   modulation=r["modulation"], isense=r["isense"], hfi_pct=v["hfi"]["pct"],
+                   modulation=r["modulation"], isense=r["isense"], aispeed=dict(v["aispeed"]), hfi_pct=v["hfi"]["pct"],
                    hall=self.hall_settings(), qei=self.qei_settings(),
                    xname=x["name"], xopt=x["opt"], xoc=x["oc"], xharness=x["harness"],
                    boot_image=v["boot"]["image"], boot_baud=int(v["boot"]["baud"]),
@@ -406,7 +409,8 @@ class Gui:
             motor=self.motor_params(),
             current=dict(kp_d=cl["kp"]["d"], ki_d=cl["ki"]["d"], kp_q=cl["kp"]["q"], ki_q=cl["ki"]["q"], r=cl["r"],
                          ld_uh=cl["ld"], lq_uh=cl["lq"]),
-            speed=dict(kp_w=v["speed"]["kp"], ki_w=v["speed"]["ki"]),
+            speed=dict(kp_w=v["speed"]["kp"], ki_w=v["speed"]["ki"], bw=v["speed"]["bw"]),
+            aispeed=dict(v["aispeed"]),
             est=self.est_values(),
             rotor=dict(sel=self.rotor_sel()), fw=dict(en=bool(v["rotor"]["fwEn"])),
             modulation=dict(id=v["rotor"]["modulation"]), shunt=dict(mode=v["rotor"]["isense"]),

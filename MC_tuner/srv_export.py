@@ -43,6 +43,7 @@ import motor_xml
 import mplab_project
 import music
 import single_shunt
+import ai_speed
 from mc_tuner_core import (MCF_RPM_TO_RADS, VLIM_PER_VDC, HardwareBackend, MotorMeasurement, SimBackend, ke_text,
                            ke_v_per_krpm)
 from srv_common import HERE, RpcError, fnum
@@ -105,6 +106,7 @@ class ExportMixin:
             fw_en=bool((ctx.get("fw") or {}).get("en")),
             modulation=str((ctx.get("modulation") or {}).get("id") or modulation.DEFAULT),
             shunt=str((ctx.get("shunt") or {}).get("mode") or single_shunt.DEFAULT),
+            ai=bool((ctx.get("aispeed") or {}).get("on")), ai_j=g("aispeed", "inertia", 0.0), ai_bw=g("speed", "bw", 15.0),
             ee=ctx.get("ee") if isinstance(ctx.get("ee"), dict) and ctx["ee"].get("en") else None)
 
     def export_project_dir(self, ctx: Optional[dict]) -> str:
@@ -216,6 +218,7 @@ class ExportMixin:
         rows.append(self.pwm_row(c))
         rows.append(modulation.export_row(c.modulation))
         rows += single_shunt.export_rows(c.shunt)
+        rows += ai_speed.export_rows(c.ai)
         rows += fieldweak.export_rows(c.fw_en, self.fw_params(c))
         rows += music.export_rows(c.ee)
         for part in ("hfi", "hall", "qei"):              # rows of the rotor position tabs (their mixins)
@@ -578,6 +581,11 @@ class ExportMixin:
                                    c.modulation)
         if why:
             return why
+        if c.ai:
+            if c.harness:
+                return "The firmware with test harness keeps the speed PI: select the PI (Speed loop tab) or untick 'Test harness'"
+            if c.nmot > 1:
+                return "The neural speed controller is trained for motor 1 only: select the PI (Speed loop tab) or generate one motor"
         if c.harness:
             f0 = fw_export.read_pwm_hal(SRC_PROJECT).freq
             f_req = self.x_overrides.get(fw_export.PWM_MACRO, f0)
@@ -612,15 +620,68 @@ class ExportMixin:
         c = self._xctx(ctx)
         updates, table = self._export_macros(ctx, strict=True)
         more = self._export_more_motors(c, updates, table)
+        plant = None
+        if updates.get(ai_speed.MODE_MACRO, 0.0) > 0.5:
+            try:
+                plant = self._ai_plant(c, updates)
+            except ValueError as exc:
+                raise RpcError(str(exc)) from None
         proj = self.export_project_dir(ctx)
         self.x_project_dir = proj
         return dict(out=c.dir, name=c.name, updates=updates, table=table, more=more, m1name=c.m1name,
                     pre_warn=self.export_warnings(ctx), proj=proj, overwrite=bool(overwrite), src_project=SRC_PROJECT,
                     opt=c.opt, oc=c.oc, harness=c.harness, mx=self.motor_xml_for_export(c, updates, c.m1name), inertia=float(self.meas.inertia),
-                    music=None if c.harness else self._export_music(c))
+                    music=None if c.harness else self._export_music(c), ai_plant=plant)
+
+    # -------------------------------------------------------------- neural speed controller (ai_speed.py)
+    def _ai_plant(self, c: SimpleNamespace, updates: dict) -> "ai_speed.Plant":
+        """the motor and speed loop the network is trained on; ValueError when the mechanics are not known"""
+        def known(v, default):
+            return v if v is not None and math.isfinite(v) else default
+
+        m = self.meas
+        inertia = c.ai_j * 1e-6 if c.ai_j > 0.0 else known(m.inertia, float("nan"))
+        if not math.isfinite(inertia):
+            raise ValueError("Neural speed controller: the inertia is not known. Run the motor identification (Turnkey or "
+                             "Identification tab), or enter it on the Speed loop tab.")
+        src = fw_source.FirmwareSource(os.path.join(SRC_PROJECT, "mcf", "mcf_config.h"))
+        accel = updates.get("MCF_SPEED_ACCEL_MECH") or src.value("MCF_SPEED_ACCEL_MECH") or 2000.0
+        sensor = any(updates.get(k, 0.0) > 0.5 for k in ("MCF_HALL_ENABLE", "MCF_QEI_ENABLE", "MCF_HFI_ENABLE"))
+        return ai_speed.Plant(
+            pole_pairs=c.pp, flux=c.flux, inertia=inertia, b=max(known(m.b, 0.0), 0.0), tf=max(known(m.tf, 0.0), 0.0),
+            iq_max=updates.get("MCF_IQ_MAX") or c.i_rated, bandwidth_hz=c.ai_bw, accel=accel,
+            tau_w=ai_speed.TAU_W_SENSOR if sensor else 1.0 / max(c.k_vel, 50.0))
+
+    def _ai_train(self, plant: "ai_speed.Plant") -> dict:
+        res = ai_speed.train_cached(plant, log=self.log)
+        if res["problems"]:
+            self.log("AI speed controller: not as good as the PI - " + "; ".join(res["problems"]))
+        return res
+
+    def m_ai_train(self, ctx: Optional[dict] = None):
+        """trains (or takes from the cache) and compares with the PI: {ok, problems, report, traces}"""
+        c = self._xctx(ctx)
+        updates, _table = self._export_macros(ctx, strict=True)
+        try:
+            plant = self._ai_plant(c, updates)
+        except ValueError as exc:
+            raise RpcError(str(exc)) from None
+
+        def work():
+            res = self._ai_train(plant)
+            return res, ai_speed.traces(plant, res["weights"])
+        res, tr = self.job(work, cancel_reset=False)
+        return {"ok": not res["problems"], "problems": res["problems"], "report": ai_speed.report(res["rows"]),
+                "inertia": plant.inertia * 1e6, "traces": tr}
 
     def _export_run(self, p: dict):
         """worker side of the export: the project (with parameters.json) + the motorBench motor file of motor 1"""
+        if p.get("ai_plant") is not None:
+            trained = self._ai_train(p["ai_plant"])
+            if trained["problems"]:
+                raise ValueError("The neural speed controller is not as good as the PI and is not exported: "
+                                 + "; ".join(trained["problems"]) + ". Select the PI (Speed loop tab).")
+            p["updates"].update(ai_speed.firmware_values(p["ai_plant"], trained["weights"]))
         res = fw_export.export_project(p["out"], p["name"], p["updates"], src_project=p["src_project"], opt_level=p["opt"],
                                        overwrite=p["overwrite"], oc_peak_a=p["oc"], rows=p["table"], log=self.log,
                                        more_motors=p["more"], motor1_name=p["m1name"], inertia=p.get("inertia", float("nan")),

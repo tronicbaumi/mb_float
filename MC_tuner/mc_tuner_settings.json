@@ -147,7 +147,7 @@
  "fw_en": false,
  "modulation": "svm",
  "autoconnect": true,
- "advanced": false,
+ "advanced": true,
  "ee": {
   "en": false,
   "amp": 5,
@@ -156,5 +156,9 @@
  },
  "xharness": false,
  "shunt": "compare",
- "isense": "two"
+ "isense": "two",
+ "aispeed": {
+  "on": false,
+  "inertia": 0
+ }
 }

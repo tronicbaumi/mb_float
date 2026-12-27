@@ -116,6 +116,10 @@ static float PiStep(MCF_PI *p, float ref, float meas, float ts)
     return out;
 }
 
+#if MCF_AI_BUILD
+float MCF_PiStep(MCF_PI *p, float ref, float meas, float ts) { return PiStep(p, ref, meas, ts); }
+#endif
+
 /* ------------------------------------------------------------------ */
 /* Measurement: ADC counts -> A, V                                     */
 /* ------------------------------------------------------------------ */
@@ -610,7 +614,11 @@ static void VelocityLoopAt(MCF_MOTOR *m, float speedCmdRpm, float omegaFb, float
     const float brakeMax = m->sys.regenBlock ? 0.0f : iqLim;
     m->ctl.piW.outMax = (m->ctl.direction > 0) ? iqLim : brakeMax;
     m->ctl.piW.outMin = (m->ctl.direction > 0) ? -brakeMax : -iqLim;
+#if MCF_AI_BUILD
+    m->ctl.idqRef.q = MCF_AiSpeedStep(m, m->ctl.omegaCmd, omegaFb, m->ctl.piW.outMin, m->ctl.piW.outMax);
+#else
     m->ctl.idqRef.q = PiStep(&m->ctl.piW, m->ctl.omegaCmd, omegaFb, c->velTs);
+#endif
 #if MCF_FW_BUILD
     m->ctl.idqRef.d = m->fw.idRef;
 #else
@@ -2374,6 +2382,9 @@ static void StopBegin(MCF_MOTOR *m, bool track)
 {
     m->sys.timer         = 0u;
     m->sys.coastTracking = track;
+#if MCF_AI_BUILD
+    MCF_AiStop(m);
+#endif
 #if MCF_HFI_BUILD
     HfiStop(m);
 #endif
@@ -2573,6 +2584,9 @@ void MCF_MotorInit(MCF_MOTOR *m, const MCF_MOTOR_CFG *cfg, const MCF_MOTOR_HW *h
 #endif
 #if MCF_SS_BUILD
     MCF_ShuntInit(m);
+#endif
+#if MCF_AI_BUILD
+    MCF_AiInit(m);
 #endif
     m->pwr.tau = cfg->powerTau;
     PowerTick(m);                                 /* filter coefficient */

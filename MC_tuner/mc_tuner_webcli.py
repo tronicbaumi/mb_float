@@ -107,6 +107,8 @@ ACTIONS: List[Act] = [
     Act("fw-info", "a_fw_info", "field weakening values of the motor (base / top / safe speed) and the warnings"),
     Act("modulation", "a_modulation", "modulation scheme of the generated firmware (no argument: the list)",
         arg="[svm|flattop|flatbottom|thi|flat60|schoerner]"),
+    Act("speed-controller", "a_speedctl", "speed controller of the generated firmware (no argument: the selection)", arg="[pi|ai]"),
+    Act("ai-train", "a_ai_train", "train the neural speed controller and compare it with the PI (simulation)", timeout=600),
     Act("shunt", "a_shunt", "current measurement of the generated firmware (two / three phase shunts, single "
         "DC-link shunt)", arg="[two|three|single]"),
     Act("hfi-suggest", "a_hfi_suggest", "HFI injection / pulse settings from the motor data"),
@@ -218,6 +220,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--rotor", choices=["est", "estimator", "hfi", "hall", "qei"])
     g.add_argument("--fieldweak", choices=["on", "off"])
     g.add_argument("--modulation", choices=["svm", "flattop", "flatbottom", "thi", "flat60", "schoerner"])
+    g.add_argument("--speed-controller", choices=["pi", "ai"])
+    g.add_argument("--inertia", type=float, help="inertia for the neural speed controller [1e-6 kg*m^2] (0: as measured)")
     g.add_argument("--shunt", choices=["two", "three", "single"])
     g.add_argument("--out", help="output directory of the generated project")
     g.add_argument("--name", help="name of the generated project (folder NAME.X)")
@@ -405,6 +409,10 @@ class Cli(TuningActions, ToolActions):
             v["rotor"]["fwEn"] = a.fieldweak == "on"
         if a.modulation:
             v["rotor"]["modulation"] = a.modulation
+        if a.speed_controller:
+            v["aispeed"]["on"] = a.speed_controller == "ai"
+        if a.inertia is not None:
+            v["aispeed"]["inertia"] = a.inertia
         if a.shunt:
             v["rotor"]["isense"] = a.shunt
         for opt, key in (("out", "dir"), ("name", "name"), ("opt", "opt"), ("oc", "oc"), ("motors", "nmot")):

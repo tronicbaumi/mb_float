@@ -40,6 +40,7 @@ import mchp_license
 import mplab_project
 import music as _music
 import single_shunt
+import ai_speed
 
 HERE = fw_source.HERE
 TEMPLATE_DIR = os.path.join(HERE, "fw_template")
@@ -564,7 +565,12 @@ def check_updates(updates: Dict[str, float]) -> List[str]:
     tab = updates.get("MCF_COG_TABLE")
     if tab is not None and not (len(tab) == 24 and all(math.isfinite(v) and abs(v) <= 2.0 for v in tab)):
         raise ValueError("MCF_COG_TABLE needs 24 finite values (a1, b1 ... a12, b12), each within +-2 A")
-    bad = [k for k, v in updates.items() if k != "MCF_COG_TABLE" and not (isinstance(v, (int, float)) and math.isfinite(v))]
+    ai_w = updates.get(ai_speed.WEIGHTS_MACRO)
+    if updates.get(ai_speed.MODE_MACRO, 0.0) > 0.5 and not (ai_w is not None and len(ai_w) == ai_speed.Net.N
+                                                           and all(math.isfinite(v) for v in ai_w)):
+        raise ValueError(f"the neural speed controller needs {ai_speed.Net.N} trained weights ({ai_speed.WEIGHTS_MACRO})")
+    bad = [k for k, v in updates.items() if k not in ("MCF_COG_TABLE", ai_speed.WEIGHTS_MACRO)
+           and not (isinstance(v, (int, float)) and math.isfinite(v))]
     if bad:
         raise ValueError("not a finite number: " + ", ".join(bad))
     must_pos = ("MCF_RS", "MCF_L0", "MCF_LD", "MCF_LQ", "MCF_KE_MECH", "MCF_POLE_PAIRS", "MCF_I_RATED",
@@ -891,7 +897,7 @@ GITIGNORE = "_build/\nout/\ncmake/**/.generated/\ncmake/**/CMake*\n*.log\n"
 
 
 TEMPLATE_STATIC = ("mcf_types.h", "mcf_hw.h", "mcf_motor_cfg.h", "mcf_motor.h", "mcf_motor.c", "mcf_hw_m1.c",
-                   "mcf_app.h", "mcf_app.c", "mcf_shunt.h", "mcf_shunt.c")
+                   "mcf_app.h", "mcf_app.c", "mcf_shunt.h", "mcf_shunt.c", "mcf_ai_speed.h", "mcf_ai_speed.c")
 TEMPLATE_GENERATED = ("mcf_cfg_mK.c.in", "mcf_hw_mK.c.in", "mcf_app_config.h.in")
 MAX_MOTORS = 4
 
@@ -899,9 +905,9 @@ MAX_MOTORS = 4
 def project_sources(n_motors: int) -> Tuple[List[str], List[str]]:
     """(source files, header files) of the application in a project with n_motors motors (paths below the project)"""
     src = ["mcf/mcf_motor.c", "mcf/mcf_app.c", "mcf/mcf_hw_m1.c"] + [f"mcf/mcf_cfg_m{k}.c" for k in range(1, n_motors + 1)]
-    src += [f"mcf/mcf_hw_m{k}.c" for k in range(2, n_motors + 1)] + ["mcf/mcf_shunt.c", "mcf/mcf_traps.c"]
+    src += [f"mcf/mcf_hw_m{k}.c" for k in range(2, n_motors + 1)] + ["mcf/mcf_shunt.c", "mcf/mcf_ai_speed.c", "mcf/mcf_traps.c"]
     hdr = ["mcf/mcf_types.h", "mcf/mcf_hw.h", "mcf/mcf_motor_cfg.h", "mcf/mcf_motor.h", "mcf/mcf_app.h", "mcf/mcf_app_config.h",
-           "mcf/mcf_shunt.h"]
+           "mcf/mcf_shunt.h", "mcf/mcf_ai_speed.h"]
     hdr += [f"mcf/mcf_config_m{k}.h" for k in range(1, n_motors + 1)]
     return src, hdr
 
@@ -1180,6 +1186,7 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
     if n_motors > 1 and any(modes):
         raise ValueError("three-phase / single-shunt current measurement: motor 1 of a one-motor project only")
     ss_build = int(any(v > 1.5 for v in modes))
+    ai_build = int(any(mo["macros"].get(ai_speed.MODE_MACRO, 0.0) > 0.5 for mo in motors))
     m1 = motors[0]["fw_macros"]
     ls_decim = int(round(m1.get("MCF_PLL_LS_DECIM") or src_cfg.value("MCF_PLL_LS_DECIM") or 8))
     music_hdr = os.path.join(proj, "mcf", _music.HEADER_NAME)
@@ -1196,7 +1203,7 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
         if os.path.exists(music_hdr):                # an earlier export with the music
             os.remove(music_hdr)
     write("mcf/mcf_app_config.h", _fill(tpl("mcf_app_config.h.in"), N=n_motors, POWER_ON_DELAY_MS=int(pod if pod else 50),
-                                        HFI_BUILD=hfi_build, SS_BUILD=ss_build, HALL_BUILD=hall_build, QEI_BUILD=qei_build, FW_BUILD=fw_build,
+                                        HFI_BUILD=hfi_build, SS_BUILD=ss_build, AI_BUILD=ai_build, HALL_BUILD=hall_build, QEI_BUILD=qei_build, FW_BUILD=fw_build,
                                         MUSIC_BUILD=int(mus is not None), MUSIC_AMP=f"{mus['amp'] if mus else 0.0:.3f}",
                                         MUSIC_SONG=mus["song"] if mus else 1, MUSIC_GAP=f"{mus['gap'] if mus else 3.0:.3f}",
                                         MUSIC_RUNNING=1,

@@ -64,6 +64,13 @@ typedef struct
     /* current measurement: MCF_ISENSE_TWO / _THREE phase shunts, _SINGLE DC-link shunt (mcf_shunt.h) */
     uint16_t iSense;
     float    ssMinWindowNs, ssSampleDelayNs;
+    /* neural speed controller (MCF_AI_BUILD, mcf_ai_speed.h; values from MC_tuner/ai_speed.py) */
+    uint16_t aiEnable, aiTrim;
+    float    aiA;                /* torque gain at the measured inertia [(rad/s el)/s per A] */
+    float    aiKi;               /* integrator gain [A/(rad/s el)/s]                          */
+    float    aiOutA;             /* network output 1 [A]                                      */
+    float    aiKmodel, aiKlag;   /* per speed-loop step: reference model, speed feedback lag  */
+    float    aiW[104];           /* 4-8-8-1 network weights                                   */
     /* analog front end */
     float    iPerCount;          /* A per ADC count                                  */
     float    iSign;              /* +1 / -1: polarity of the current channels        */
@@ -257,6 +264,17 @@ typedef struct
 #ifndef MCF_SS_SAMPLE_DELAY_NS
 #define MCF_SS_SAMPLE_DELAY_NS 1500.0f
 #endif
+/* configurations written before the neural speed controller existed: speed PI */
+#ifndef MCF_AI_ENABLE
+#define MCF_AI_ENABLE          0.0f
+#define MCF_AI_TRIM            0.0f
+#define MCF_AI_A               1.0f
+#define MCF_AI_KI              0.0f
+#define MCF_AI_OUT_A           0.0f
+#define MCF_AI_KMODEL          0.1f
+#define MCF_AI_KLAG            0.5f
+#define MCF_AI_WEIGHTS         {0.0f}
+#endif
 /* configurations written before the field weakening existed: off */
 #ifndef MCF_FW_ENABLE
 #define MCF_FW_ENABLE        0.0f
@@ -284,6 +302,9 @@ typedef struct
     .vlimPerVdc = MCF_VLIM_PER_VDC, .modulation = (uint16_t)(MCF_MODULATION + 0.5f),                  \
     .iSense = (uint16_t)(MCF_SHUNT_MODE + 0.5f), .ssMinWindowNs = MCF_SS_MIN_WINDOW_NS,           \
     .ssSampleDelayNs = MCF_SS_SAMPLE_DELAY_NS,                                                       \
+    .aiEnable = (uint16_t)(MCF_AI_ENABLE + 0.5f), .aiTrim = (uint16_t)(MCF_AI_TRIM + 0.5f),          \
+    .aiA = MCF_AI_A, .aiKi = MCF_AI_KI, .aiOutA = MCF_AI_OUT_A, .aiKmodel = MCF_AI_KMODEL,           \
+    .aiKlag = MCF_AI_KLAG, .aiW = MCF_AI_WEIGHTS,                                                       \
     .iPerCount = MCF_I_PER_COUNT, .iSign = MCF_I_SIGN, .vPerCount = MCF_V_PER_COUNT,                 \
     .adcRefNominal = MCF_ADC_REF_NOMINAL * MCF_ADC_COUNTS,                                           \
     .offsetCalSamples = MCF_OFFSET_CAL_SAMPLES, .offsetCalRange = MCF_OFFSET_CAL_RANGE,              \
