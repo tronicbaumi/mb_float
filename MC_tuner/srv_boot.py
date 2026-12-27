@@ -188,9 +188,14 @@ class BootMixin:
         finally:
             self._boot_lock.release()
 
-    def m_boot_program(self, image: str = ""):
+    def m_boot_programmers(self):
+        """the Microchip programmers / debuggers plugged in -> [{serial, name}]"""
+        return boot_update.list_programmers()
+
+    def m_boot_program(self, image: str = "", programmer: str = ""):
         """Program boot loader + application (first installation, GUI menu Options): erases the chip, programs one hex with
-        the programmer (PKoB4, MPLAB X IPE ipecmd).  image '' = the mb_float firmware (tuner harness; built first when it
+        a programmer (MPLAB X IPE ipecmd; programmer: serial number of one of boot.programmers, '' = a PKoB4).
+        image '' = the mb_float firmware (tuner harness; built first when it
         is missing); a boot loader that is not built yet is built first.
         -> {ok, lines (the last lines of the programmer output), image, hex}"""
         image = (image or "").strip()
@@ -199,6 +204,11 @@ class BootMixin:
         img, _chk = self._boot_image(image)
         if img is None:
             raise RpcError("Select a valid application image first.")
+        tool = None
+        if programmer:                                          # before anything is built or erased
+            tool = next((p for p in boot_update.list_programmers() if p["serial"] == programmer), None)
+            if tool is None:
+                raise RpcError(f"the selected programmer (serial number {programmer}) is not connected")
         if not self._boot_lock.acquire(blocking=False):
             raise RpcError("busy - a boot loader operation runs")
         try:
@@ -214,7 +224,7 @@ class BootMixin:
                     return {"ok": False, "lines": ["boot loader build FAILED"] + errs, "image": image, "hex": self._boot_hex()}
             work_dir = os.path.join(tempfile.gettempdir(), "mc_tuner_boot")
             try:
-                good, out = boot_update.program_boot_and_app(img, work_dir, self.log)
+                good, out = boot_update.program_boot_and_app(img, work_dir, self.log, programmer=tool)
             except Exception as exc:                                   # noqa: BLE001
                 raise RpcError(_err_text(exc)) from None
             if good:

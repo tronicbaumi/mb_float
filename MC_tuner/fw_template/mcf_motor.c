@@ -141,6 +141,37 @@ static void SupplyTrack(MCF_MOTOR *m)
         m->sys.regenBlock = false;
 }
 
+/* Three phase shunts: the phase with the largest duty has the shortest time with its lower switch on, so its sample is
+ * the least reliable: it follows from the other two (ia + ib + ic = 0). */
+static void ThreePhaseStep(MCF_MOTOR *m, uint16_t rawC)
+{
+    const MCF_MOTOR_CFG *c = m->cfg;
+    m->meas.rawIc = rawC;
+    if (m->sys.state == MCF_ST_INIT)
+    {
+        if ((m->cal.count > 0u) && (m->cal.count < c->offsetCalSamples))
+        {
+            m->cal.sumC += (float)rawC;
+            m->cal.countC++;
+            m->cal.offsetC = m->cal.sumC / (float)m->cal.countC;
+        }
+        return;
+    }
+    /* phase C has no reference divider of its own on every device: mean gain of the two cores */
+    const float ic = c->iSign * ((float)rawC - m->cal.offsetC) * (c->iPerCount * 0.5f * (m->cal.gainA + m->cal.gainB));
+    const float da = m->ctl.duty.a, db = m->ctl.duty.b, dc = m->ctl.duty.c;
+    if ((da > db) && (da > dc))
+    {
+        m->meas.ia = -(m->meas.ib + ic);
+        m->meas.ic = ic;
+    }
+    else if (db > dc)
+    {
+        m->meas.ib = -(m->meas.ia + ic);
+        m->meas.ic = ic;
+    }                                             /* else phase C is the largest: A, B and ic = -(ia + ib) stay */
+}
+
 static void MeasureStep(MCF_MOTOR *m)
 {
     const MCF_MOTOR_CFG *c = m->cfg;
@@ -175,6 +206,10 @@ static void MeasureStep(MCF_MOTOR *m)
         m->meas.ib = c->iSign * ((float)rawB - m->cal.offsetB) * (c->iPerCount * m->cal.gainB);
         m->meas.ic = -(m->meas.ia + m->meas.ib);
     }
+    if ((c->iSense == MCF_ISENSE_THREE) && (hw->adcIc != 0)) ThreePhaseStep(m, hw->adcIc());
+#if MCF_SS_BUILD
+    MCF_ShuntMeasure(m);                          /* single shunt: the currents from the DC-link samples instead */
+#endif
 }
 
 static void CalibrationFinish(MCF_MOTOR *m)
@@ -192,8 +227,16 @@ static void CalibrationFinish(MCF_MOTOR *m)
     m->cal.gainB = gb;
 
     const float mid = 32768.0f;
-    if ((absf(m->cal.offsetA - mid) > c->offsetCalRange) ||
-        (absf(m->cal.offsetB - mid) > c->offsetCalRange))
+    /* the channels in use: the DC link (single shunt) or the phase shunts */
+    bool bad = (absf(m->cal.offsetA - mid) > c->offsetCalRange) || (absf(m->cal.offsetB - mid) > c->offsetCalRange);
+    if ((c->iSense == MCF_ISENSE_THREE) && (m->hw->adcIc != 0))
+    {
+        bad = bad || (absf(m->cal.offsetC - mid) > c->offsetCalRange);
+    }
+#if MCF_SS_BUILD
+    if (c->iSense == MCF_ISENSE_SINGLE) bad = absf(m->ss.offset - mid) > c->offsetCalRange;
+#endif
+    if (bad)
     {
         m->sys.faults |= MCF_FLT_CAL;
     }
@@ -535,6 +578,9 @@ static void ControlReset(MCF_MOTOR *m)
     m->ctl.omegaCmd = 0.0f;
     m->ctl.velDiv   = 0u;
     m->ctl.vabApplied.alpha = m->ctl.vabApplied.beta = 0.0f;
+#if MCF_SS_BUILD
+    m->ctl.vabNext.alpha = m->ctl.vabNext.beta = 0.0f;
+#endif
     m->meas.pElec = 0.0f;
 #if MCF_FW_BUILD
     FwReset(m);
@@ -690,6 +736,13 @@ static void OutputStage(MCF_MOTOR *m)
     const float vb = -0.5f * m->ctl.vab.alpha + MCF_K_SQRT3_2 * m->ctl.vab.beta;
     const float vc = -0.5f * m->ctl.vab.alpha - MCF_K_SQRT3_2 * m->ctl.vab.beta;
     m->ctl.vabc.a = va;  m->ctl.vabc.b = vb;  m->ctl.vabc.c = vc;
+#if MCF_SS_BUILD
+    /* single shunt: a phase held at a duty limit (flat top / bottom, 60 deg) can not shift its edges */
+    if ((c->iSense == MCF_ISENSE_SINGLE) && (m->ctl.modulation != MCF_MOD_SVM) && (m->ctl.modulation != MCF_MOD_THI))
+    {
+        m->ctl.modulation = MCF_MOD_SVM;
+    }
+#endif
 
     float vmax = va, vmin = va;
     if (vb > vmax) vmax = vb;
@@ -712,6 +765,10 @@ static void OutputStage(MCF_MOTOR *m)
     counts[0] = (uint16_t)(da * c->pwmPeriodCounts);
     counts[1] = (uint16_t)(db * c->pwmPeriodCounts);
     counts[2] = (uint16_t)(dc * c->pwmPeriodCounts);
+#if MCF_SS_BUILD
+    if (c->iSense == MCF_ISENSE_SINGLE) MCF_ShuntOutput(m, counts);      /* shifted edges + DC-link sample triggers */
+    else
+#endif
     m->hw->pwmDuty(counts);
 
     /* voltage actually produced by the (clamped) duties, for the estimator */
@@ -720,6 +777,15 @@ static void OutputStage(MCF_MOTOR *m)
     const float uc = (dc - 0.5f) * m->meas.vdc;
     m->ctl.vabApplied.alpha = (2.0f * ua - ub - uc) * (1.0f / 3.0f);
     m->ctl.vabApplied.beta  = (ub - uc) * MCF_K_INV_SQRT3;
+#if MCF_SS_BUILD
+    if (c->iSense == MCF_ISENSE_SINGLE)
+    {
+        /* one PWM update per period: the period that ends at the next step still runs the previous duties */
+        const MCF_AB now = m->ctl.vabApplied;
+        m->ctl.vabApplied = m->ctl.vabNext;
+        m->ctl.vabNext = now;
+    }
+#endif
 }
 
 #if MCF_MUSIC_BUILD
@@ -2251,6 +2317,9 @@ static void StateMachineInitStep(MCF_MOTOR *m)
         m->cal.done  = false;
         m->cal.gainA = m->cal.gainB = 1.0f;
         m->cal.offsetA = m->cal.offsetB = 32768.0f;
+        m->cal.sumC    = 0.0f;
+        m->cal.countC  = 0u;
+        m->cal.offsetC = 32768.0f;
     }
     else if (t == 2u)
     {
@@ -2497,9 +2566,13 @@ void MCF_MotorInit(MCF_MOTOR *m, const MCF_MOTOR_CFG *cfg, const MCF_MOTOR_HW *h
     m->sys.state   = MCF_ST_INIT;
     m->cal.gainA   = m->cal.gainB = 1.0f;
     m->cal.offsetA = m->cal.offsetB = 32768.0f;
+    m->cal.offsetC = 32768.0f;
     ControlInit(m);
 #if MCF_FW_BUILD
     FwInit(m);
+#endif
+#if MCF_SS_BUILD
+    MCF_ShuntInit(m);
 #endif
     m->pwr.tau = cfg->powerTau;
     PowerTick(m);                                 /* filter coefficient */

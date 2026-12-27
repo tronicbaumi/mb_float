@@ -34,3 +34,4 @@ MC_tuner/installer/output/
 MC_tuner/app/
 MC_tuner/mc_tuner_settings.json.tmp
 
+MC_tuner/MC_tuner.log

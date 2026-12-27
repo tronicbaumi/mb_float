@@ -7,6 +7,7 @@ __main__ when the engine runs - importing it again would run its pipe set-up a s
 from __future__ import annotations
 
 import dataclasses
+import json
 import math
 import os
 from typing import Optional
@@ -96,9 +97,17 @@ def ident_speeds(text) -> Optional[tuple]:
 
 
 def is_harness_elf(path: str) -> bool:
-    """the file is a build of the tuner harness mb_float.X (its folder, or its name: the ELF may be in another checkout)"""
+    """the file is a build of the tuner harness mb_float.X (its folder, or its name: the ELF may be in another checkout) or
+    of a generated project with test harness (parameters.json of <project>/out/<name>/<name>.elf)"""
     if not path:
         return False
+    proj = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(path))))
+    try:
+        with open(os.path.join(proj, "parameters.json"), encoding="utf-8") as fh:
+            if json.load(fh).get("harness") is True:
+                return True
+    except (OSError, ValueError, AttributeError):
+        pass
     harness_dir = os.path.normcase(os.path.dirname(os.path.abspath(DEFAULT_ELF)))
     return (os.path.normcase(os.path.dirname(os.path.abspath(path))) == harness_dir
             or os.path.basename(path).lower() == "mb_float.elf")

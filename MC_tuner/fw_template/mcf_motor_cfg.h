@@ -61,6 +61,9 @@ typedef struct
     float    dutyMin, dutyMax;
     float    vlimPerVdc;         /* phase-voltage limit / Vdc                        */
     uint16_t modulation;         /* start value of ctl.modulation (MCF_MOD_*)         */
+    /* current measurement: MCF_ISENSE_TWO / _THREE phase shunts, _SINGLE DC-link shunt (mcf_shunt.h) */
+    uint16_t iSense;
+    float    ssMinWindowNs, ssSampleDelayNs;
     /* analog front end */
     float    iPerCount;          /* A per ADC count                                  */
     float    iSign;              /* +1 / -1: polarity of the current channels        */
@@ -241,6 +244,19 @@ typedef struct
 #ifndef MCF_MODULATION
 #define MCF_MODULATION       0.0f
 #endif
+#define MCF_ISENSE_TWO         0u
+#define MCF_ISENSE_THREE       1u
+#define MCF_ISENSE_SINGLE      2u
+/* configurations written before the choice of the current measurement existed: two phase shunts */
+#ifndef MCF_SHUNT_MODE
+#define MCF_SHUNT_MODE         0.0f
+#endif
+#ifndef MCF_SS_MIN_WINDOW_NS
+#define MCF_SS_MIN_WINDOW_NS   2000.0f
+#endif
+#ifndef MCF_SS_SAMPLE_DELAY_NS
+#define MCF_SS_SAMPLE_DELAY_NS 1500.0f
+#endif
 /* configurations written before the field weakening existed: off */
 #ifndef MCF_FW_ENABLE
 #define MCF_FW_ENABLE        0.0f
@@ -266,6 +282,8 @@ typedef struct
     .initPhaseTicks = MCF_CFG_TICKS_(0.005f),                                                        \
     .pwmPeriodCounts = MCF_PWM_PERIOD_COUNTS, .dutyMin = MCF_DUTY_MIN, .dutyMax = MCF_DUTY_MAX,      \
     .vlimPerVdc = MCF_VLIM_PER_VDC, .modulation = (uint16_t)(MCF_MODULATION + 0.5f),                  \
+    .iSense = (uint16_t)(MCF_SHUNT_MODE + 0.5f), .ssMinWindowNs = MCF_SS_MIN_WINDOW_NS,           \
+    .ssSampleDelayNs = MCF_SS_SAMPLE_DELAY_NS,                                                       \
     .iPerCount = MCF_I_PER_COUNT, .iSign = MCF_I_SIGN, .vPerCount = MCF_V_PER_COUNT,                 \
     .adcRefNominal = MCF_ADC_REF_NOMINAL * MCF_ADC_COUNTS,                                           \
     .offsetCalSamples = MCF_OFFSET_CAL_SAMPLES, .offsetCalRange = MCF_OFFSET_CAL_RANGE,              \

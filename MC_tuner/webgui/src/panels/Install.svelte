@@ -1,7 +1,7 @@
 <script>
-  // First installation / recovery with the programmer (PKoB4, MPLAB X IPE): the window of the menu Options.
+  // First installation / recovery with a programmer (MPLAB X IPE): the window of the menu Options.
   // Always the boot loader + the mb_float firmware (tuner harness); missing builds are made first (engine boot.program).
-  import { boot, buildBootloader, closeInstall, install, programBoth } from '../tabs/boot.svelte.js';
+  import { boot, buildBootloader, closeInstall, install, programBoth, refreshProgrammers } from '../tabs/boot.svelte.js';
 
   const running = $derived(boot.running === 'build' || boot.running === 'program');
   const onkey = (e) => { if (install.open && e.key === 'Escape') closeInstall(); };
@@ -12,7 +12,20 @@
 {#if install.open}
   <div class="backdrop" role="presentation">
     <div class="box" role="dialog" aria-modal="true" aria-label="First installation" data-tab="install">
-      <div class="title">First installation / recovery with the programmer (PKoB4, MPLAB X IPE)</div>
+      <div class="title">First installation / recovery with a programmer (MPLAB X IPE)</div>
+      <div class="tool">
+        <label for="programmer">Programmer</label>
+        <select id="programmer" data-field="programmer" bind:value={install.programmer} disabled={running || install.searching}
+                title="Microchip programmers / debuggers plugged in (on-board PKoB4, PICkit, ICD, Snap, ...)">
+          {#each install.programmers as p (p.serial)}
+            <option value={p.serial}>{p.name} - {p.serial}</option>
+          {:else}
+            <option value="">{install.searching ? 'searching ...' : 'none found (ipecmd looks for a PKoB4)'}</option>
+          {/each}
+        </select>
+        <button onclick={refreshProgrammers} disabled={running || install.searching}
+                title="search again for connected programmers">Refresh</button>
+      </div>
       <div class="info {boot.prog.tone}" data-field="prog">{boot.prog.text}
         {#each boot.prog.lines as l, i (i)}<br /><span class="plain">{l}</span>{/each}</div>
 
@@ -35,6 +48,8 @@
   .box { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 12px 16px; width: 600px;
          box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3); display: flex; flex-direction: column; gap: 8px; }
   .title { font-weight: bold; }
+  .tool { display: flex; gap: 8px; align-items: center; }
+  .tool select { flex: 1; min-width: 0; }
   .info { min-height: 1.3em; user-select: text; word-break: break-word; }
   .plain { color: var(--fg); font-family: Consolas, monospace; font-size: 11px; }
   .buttons { display: flex; gap: 6px; margin-top: 6px; }

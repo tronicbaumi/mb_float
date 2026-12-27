@@ -11,7 +11,7 @@ PyQt spin boxes):
     current   {kp_d, ki_d, kp_q, ki_q, r, ld_uh, lq_uh}
     speed     {kp_w, ki_w}
     est       {rs [ohm], l0 [H], flux [V*s], k_esdq, k_vel}
-    export    {dir, name, opt, oc, nmot, m1name}            (this tab)
+    export    {dir, name, opt, oc, nmot, m1name, harness}   (this tab)
     hardware  {board}, boot {baud, image}, rotor {sel}, hfi, hall, qei (the other tabs; their mixins add rows / checks:
               export_rows_hfi / _hall / _qei(ctx), export_check_hall / _qei / _hardware(ctx))
     ee        {en, amp, song, gap}                          (menu Options > EE: music through the motor, music.py)
@@ -42,6 +42,7 @@ import modulation
 import motor_xml
 import mplab_project
 import music
+import single_shunt
 from mc_tuner_core import (MCF_RPM_TO_RADS, VLIM_PER_VDC, HardwareBackend, MotorMeasurement, SimBackend, ke_text,
                            ke_v_per_krpm)
 from srv_common import HERE, RpcError, fnum
@@ -99,9 +100,11 @@ class ExportMixin:
             opt=opt if opt in ("1", "2", "3", "s") else "2",
             oc=min(fw_export.I_FULLSCALE_A, max(1.0, g("export", "oc", fw_export.DEFAULT_OC_PEAK_A))),
             nmot=min(fw_export.MAX_MOTORS, max(1, nmot)),
+            harness=bool(x.get("harness")),
             m1name=str(x.get("m1name") or "").strip() or "motor 1",
             fw_en=bool((ctx.get("fw") or {}).get("en")),
             modulation=str((ctx.get("modulation") or {}).get("id") or modulation.DEFAULT),
+            shunt=str((ctx.get("shunt") or {}).get("mode") or single_shunt.DEFAULT),
             ee=ctx.get("ee") if isinstance(ctx.get("ee"), dict) and ctx["ee"].get("en") else None)
 
     def export_project_dir(self, ctx: Optional[dict]) -> str:
@@ -212,6 +215,7 @@ class ExportMixin:
         rows += self.run_limit_rows(c)
         rows.append(self.pwm_row(c))
         rows.append(modulation.export_row(c.modulation))
+        rows += single_shunt.export_rows(c.shunt)
         rows += fieldweak.export_rows(c.fw_en, self.fw_params(c))
         rows += music.export_rows(c.ee)
         for part in ("hfi", "hall", "qei"):              # rows of the rotor position tabs (their mixins)
@@ -328,7 +332,9 @@ class ExportMixin:
         if c.i_rated > 0.9 * c.oc and "MCF_IQ_MAX" not in self.x_overrides:
             w.append(f"speed-PI current limit set to {lim['iq_max']:.1f} A (90 % of the overcurrent trip "
                      f"{c.oc:.1f} A) instead of the rated {c.i_rated:.1f} A")
-        if c.ee:
+        if c.ee and c.harness:
+            w.append("music (Options > EE): not part of the firmware with test harness")
+        elif c.ee:
             try:
                 music.load_songs()
             except (OSError, ValueError) as exc:
@@ -568,6 +574,16 @@ class ExportMixin:
                     match, why = hardware.firmware_matches(b)
                     if not match:
                         return f"The selected hardware is {b.name}, but {why}.\n\nApply it first (Hardware tab -> Apply to firmware)."
+        why = single_shunt.refusal(c.shunt, c.harness, c.nmot, bool((c.ctx.get("hfi") or {}).get("en")),
+                                   c.modulation)
+        if why:
+            return why
+        if c.harness:
+            f0 = fw_export.read_pwm_hal(SRC_PROJECT).freq
+            f_req = self.x_overrides.get(fw_export.PWM_MACRO, f0)
+            why = fw_export.harness_refusal(c.nmot, f_req, f0)
+            if why:
+                return why
         for part in ("qei", "hall"):                      # rotor position selection without its calibration
             fn = getattr(self, f"export_check_{part}", None)
             if fn is not None:
@@ -600,15 +616,15 @@ class ExportMixin:
         self.x_project_dir = proj
         return dict(out=c.dir, name=c.name, updates=updates, table=table, more=more, m1name=c.m1name,
                     pre_warn=self.export_warnings(ctx), proj=proj, overwrite=bool(overwrite), src_project=SRC_PROJECT,
-                    opt=c.opt, oc=c.oc, mx=self.motor_xml_for_export(c, updates, c.m1name), inertia=float(self.meas.inertia),
-                    music=self._export_music(c))
+                    opt=c.opt, oc=c.oc, harness=c.harness, mx=self.motor_xml_for_export(c, updates, c.m1name), inertia=float(self.meas.inertia),
+                    music=None if c.harness else self._export_music(c))
 
     def _export_run(self, p: dict):
         """worker side of the export: the project (with parameters.json) + the motorBench motor file of motor 1"""
         res = fw_export.export_project(p["out"], p["name"], p["updates"], src_project=p["src_project"], opt_level=p["opt"],
                                        overwrite=p["overwrite"], oc_peak_a=p["oc"], rows=p["table"], log=self.log,
                                        more_motors=p["more"], motor1_name=p["m1name"], inertia=p.get("inertia", float("nan")),
-                                       music_cfg=p.get("music"))
+                                       music_cfg=p.get("music"), harness=p["harness"])
         mx = p["mx"]
         path = os.path.join(res.project_dir, self.EXPORT_MOTOR_XML)
         motor_xml.save_motor_xml(path, mx)
@@ -680,6 +696,8 @@ class ExportMixin:
                   {"text": f"{res.files} files, {res.pruned} unused sources left out, -O{p['opt']}; "
                            + (f"{res.motors} motors: motor 1 bound to the board, motors 2-{res.motors} with hardware-binding skeletons"
                               if res.motors > 1 else "1 motor (bound to the board)"), "tone": ""},
+                  {"text": "with test harness: the tuner can connect to it" if p["harness"] else "without test harness",
+                   "tone": ""},
                   {"text": f"MPLAB VS Code project {os.path.basename(res.project_file)}: open the folder in VS Code, or build it here",
                    "tone": ""}]
         status += [{"text": n, "tone": "warn"} for n in dict.fromkeys(list(p["pre_warn"]) + list(res.notes))]   # once each
@@ -797,8 +815,10 @@ class ExportMixin:
         head = ({"text": "programmed and running", "tone": "good", "more": f": {r.project_dir}"} if verified else
                 {"text": "programmed, but the new firmware did not answer yet", "tone": "warn", "more": f": {r.project_dir}"})
         status = [head, {"text": str(info), "tone": ""},
-                  {"text": "the generated firmware has no test harness - to tune again: Boot loader tab -> Harness build -> "
+                  {"text": "the generated firmware has the test harness: connect to tune again" if p["harness"] else
+                           "the generated firmware has no test harness - to tune again: Boot loader tab -> Harness build -> "
                            "Update firmware", "tone": ""}]
         self.log(f"generated firmware {os.path.basename(r.project_dir)} programmed with the boot loader"
                  + (" and verified" if verified else ""))
-        return {"verified": bool(verified), "proj": r.project_dir, "hex": r.hex_path, "elf": elf_new, "status": status}
+        return {"verified": bool(verified), "proj": r.project_dir, "hex": r.hex_path, "elf": elf_new, "status": status,
+                "harness": p["harness"]}

@@ -107,6 +107,8 @@ ACTIONS: List[Act] = [
     Act("fw-info", "a_fw_info", "field weakening values of the motor (base / top / safe speed) and the warnings"),
     Act("modulation", "a_modulation", "modulation scheme of the generated firmware (no argument: the list)",
         arg="[svm|flattop|flatbottom|thi|flat60|schoerner]"),
+    Act("shunt", "a_shunt", "current measurement of the generated firmware (two / three phase shunts, single "
+        "DC-link shunt)", arg="[two|three|single]"),
     Act("hfi-suggest", "a_hfi_suggest", "HFI injection / pulse settings from the motor data"),
     Act("hfi-pulses", "a_hfi_pulses", "HFI: initial position detection only", **M, **C, timeout=300),
     Act("hfi-test", "a_hfi_test", "HFI: pulses, then closed loop from standstill", **M, **C, timeout=300),
@@ -216,6 +218,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--rotor", choices=["est", "estimator", "hfi", "hall", "qei"])
     g.add_argument("--fieldweak", choices=["on", "off"])
     g.add_argument("--modulation", choices=["svm", "flattop", "flatbottom", "thi", "flat60", "schoerner"])
+    g.add_argument("--shunt", choices=["two", "three", "single"])
     g.add_argument("--out", help="output directory of the generated project")
     g.add_argument("--name", help="name of the generated project (folder NAME.X)")
     g.add_argument("--opt", choices=["1", "2", "3", "s"])
@@ -402,6 +405,8 @@ class Cli(TuningActions, ToolActions):
             v["rotor"]["fwEn"] = a.fieldweak == "on"
         if a.modulation:
             v["rotor"]["modulation"] = a.modulation
+        if a.shunt:
+            v["rotor"]["isense"] = a.shunt
         for opt, key in (("out", "dir"), ("name", "name"), ("opt", "opt"), ("oc", "oc"), ("motors", "nmot")):
             if getattr(a, opt) is not None:
                 v["export"][key] = os.path.abspath(a.out) if opt == "out" else getattr(a, opt)

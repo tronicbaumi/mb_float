@@ -123,7 +123,7 @@ def _defaults() -> dict:
                       half=200.0, kp=0.0141, ki=0.235, a=7400.0, b=1.5),
         "ident": dict(repeats=3, speeds="auto", cogRpm=0.0, cogTime=8.0),
         "est": dict(rs=0.241, l0=117.25, flux=9.2823, kesdq=731.8, kvel=456.5, baseAuto=True, base=1200.0, apply=True),
-        "rotor": dict(sel="est", hfiEn=False, fwEn=False, modulation="svm"),
+        "rotor": dict(sel="est", hfiEn=False, fwEn=False, modulation="svm", isense="two"),
         "hfi": dict(pct=20.0, mode=0, vh=4.8, fh=3000.0, bw=20.0, zeta=1.0, cs=0.0, control="torque", iq=1.2, speed=200.0,
                     hold=0.12, run=0.13, maxrpm=600.0, slew=200.0, init=True, theta0=0.0, pv=3.4, pn=2, polv=5.2, poln=5,
                     imax=8.0, pinv=False),
@@ -132,7 +132,7 @@ def _defaults() -> dict:
         "qei": dict(lines=1000, swap=False, index=False, win=100, filt=0.4, ical=3.0, rate=4.0, reuse=False, cal=None,
                     control="torque", iq=1.0, speed=300.0, hold=0.5, run=1.5, maxrpm=1000.0, slew=100.0, off=0.0,
                     posEn=False, posKp=10.0, posKi=0.0, posKd=0.0, posVmax=500.0, posStep=90.0),
-        "export": dict(dir="", name="sensorless_foc", opt="2", oc=22.0, nmot=1, m1name="motor 1"),
+        "export": dict(dir="", name="sensorless_foc", opt="2", oc=22.0, nmot=1, m1name="motor 1", harness=False),
         "boot": dict(image="", baud=460800, request=True),
         "hw": dict(custom=[], board=""),
         "board": dict(dir=""),
@@ -237,6 +237,8 @@ class Gui:
             r["fwEn"] = bool(s["fw_en"])
         if s.get("modulation") in MODULATIONS:
             r["modulation"] = s["modulation"]
+        if s.get("isense") in ("two", "three", "single"):
+            r["isense"] = s["isense"]
         if isinstance(s.get("hfi_pct"), (int, float)):
             v["hfi"]["pct"] = min(60.0, max(2.0, float(s["hfi_pct"])))
         h = s.get("hall") if isinstance(s.get("hall"), dict) else {}
@@ -273,6 +275,8 @@ class Gui:
             x["opt"] = s["xopt"]
         if isinstance(s.get("xoc"), (int, float)):
             x["oc"] = float(s["xoc"])
+        if isinstance(s.get("xharness"), bool):
+            x["harness"] = s["xharness"]
         if isinstance(s.get("boot_image"), str) and s["boot_image"]:
             v["boot"]["image"] = s["boot_image"]
         if isinstance(s.get("boot_baud"), int):
@@ -293,9 +297,9 @@ class Gui:
         out = dict(v=m["v"], i=m["i"], n=m["n"], pp=m["pp"], kv=m["kv"], port=v["conn"]["port"],
                    bw=cl["bw"], os=cl["os"], delay=cl["delay"],
                    rotor=r["sel"] if r["sel"] in ("hall", "qei") else "", hfi_en=r["hfiEn"], fw_en=r["fwEn"],
-                   modulation=r["modulation"], hfi_pct=v["hfi"]["pct"],
+                   modulation=r["modulation"], isense=r["isense"], hfi_pct=v["hfi"]["pct"],
                    hall=self.hall_settings(), qei=self.qei_settings(),
-                   xname=x["name"], xopt=x["opt"], xoc=x["oc"],
+                   xname=x["name"], xopt=x["opt"], xoc=x["oc"], xharness=x["harness"],
                    boot_image=v["boot"]["image"], boot_baud=int(v["boot"]["baud"]),
                    hw_board=v["hw"]["board"], hw_custom=list(v["hw"]["custom"]), be_dir=v["board"]["dir"])
         if v["conn"]["elf"]:
@@ -405,12 +409,12 @@ class Gui:
             speed=dict(kp_w=v["speed"]["kp"], ki_w=v["speed"]["ki"]),
             est=self.est_values(),
             rotor=dict(sel=self.rotor_sel()), fw=dict(en=bool(v["rotor"]["fwEn"])),
-            modulation=dict(id=v["rotor"]["modulation"]),
+            modulation=dict(id=v["rotor"]["modulation"]), shunt=dict(mode=v["rotor"]["isense"]),
             hfi=dict(en=bool(v["rotor"]["hfiEn"]), ok=self.hfi_ok(), pct=v["hfi"]["pct"], target_rpm=self.hfi_target_rpm(),
                      params=self.hfi_params()),
             hall=self.hall_settings(), qei=self.qei_settings(),
             hardware=dict(board=v["hw"]["board"]), boot=dict(baud=int(v["boot"]["baud"]), image=v["boot"]["image"]),
-            export=dict(dir=x["dir"], name=x["name"], opt=x["opt"], oc=x["oc"], nmot=int(x["nmot"]), m1name=x["m1name"]))
+            export=dict(dir=x["dir"], name=x["name"], opt=x["opt"], oc=x["oc"], nmot=int(x["nmot"]), m1name=x["m1name"], harness=bool(x["harness"])))
 
     # ---------------------------------------------------------------- results from the engine
     def show_gains(self, g: dict):

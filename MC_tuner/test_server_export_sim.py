@@ -158,6 +158,16 @@ def main():
               "3 motors: names and values")
         check(c.call("export.clear_set", k=2)["sets"]["2"] == "same as motor 1", "motor 2 cleared")
 
+        # ---- with the test harness: mb_float's firmware with the values, one motor
+        ctxh = dict(ctx, export=dict(ctx["export"], name="foc_srv_harness", harness=True))
+        g = c.call("export.generate", ctx=ctxh, timeout=300)
+        ph = os.path.join(tmp, "foc_srv_harness.X")
+        check(g["ok"] and os.path.exists(os.path.join(ph, "mcf", "mcf_test.c"))
+              and abs(fs.FirmwareSource(os.path.join(ph, "mcf", "mcf_config.h")).value("MCF_RS") - 0.2312) < 1e-6,
+              "test harness: firmware of mb_float.X with the values")
+        bad = c.call("export.check", ctx=dict(ctxh, export=dict(ctxh["export"], nmot=2)))
+        check(bad["error"] and "one motor" in bad["error"], "test harness with 2 motors refused")
+
         t = c.call("export.reset_edits", ctx=ctx)
         check(not t["edited"] and not any(rw["edited"] for rw in t["rows"]), "reset edited values")
 

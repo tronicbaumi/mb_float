@@ -58,6 +58,8 @@ export default async function selftest(t) {
   await sleep(200);
   const win = document.querySelector('[data-tab="install"]');
   const f = (n) => win?.querySelector(`[data-field="${n}"]`);
+  check(!!f('programmer') && await until(() => !install.searching, 30000),
+        `programmer list: ${install.programmers.map((p) => p.name).join(', ') || 'none connected'}`);
   check(!win?.querySelector('input[type="radio"]'), 'no application choice: boot loader + the mb_float firmware');
   check(!f('hex') && !f('harness') && !win?.querySelector('p.text'), 'no description, no boot loader / firmware paths');
   for (const b of ['Build boot loader', 'Program boot loader + mb_float firmware', 'Close']) {

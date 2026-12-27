@@ -44,6 +44,7 @@
 #define MCF_QEI_BUILD           @QEI_BUILD@u            /* 1: encoder commutation (mcf.motor[k].qei, MCF_QEI_ENABLE) is compiled in */
 #define MCF_FW_BUILD            @FW_BUILD@u            /* 1: field weakening (mcf.motor[k].fw, MCF_FW_ENABLE) is compiled in */
 #define MCF_MUSIC_BUILD         @MUSIC_BUILD@u            /* 1: music player (mcf.motor[k].music, songs in mcf_music_songs.h) is compiled in */
+#define MCF_SS_BUILD            @SS_BUILD@u            /* 1: single-shunt (DC-link) current measurement (mcf.motor[k].ss) is compiled in */
 #define MCF_MUSIC_AMP           @MUSIC_AMP@f         /* music: start value of music.amp, d current amplitude [A] */
 #define MCF_MUSIC_SELECT        @MUSIC_SONG@u            /* music: start value of music.select, the song of the motor start / button 2 */
 #define MCF_MUSIC_GAP           @MUSIC_GAP@f         /* music: start value of music.gap, silence between the repetitions [s] */

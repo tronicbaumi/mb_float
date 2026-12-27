@@ -304,6 +304,18 @@
 #define MCF_MODULATION          0.0f           /*     modulation scheme 0 ... 5, see above                    */
 
 /* ------------------------------------------------------------------ */
+/* Current measurement                                                 */
+/* ------------------------------------------------------------------ */
+/* Used by the generated production firmware only (the MC tuner writes it from the rotor position selection tab).
+ * 0 = two phase shunts (A, B; C follows), 1 = three phase shunts (the one with the shortest sampling time follows from
+ * the other two), 2 = single shunt: the phase currents are rebuilt from the DC-link current alone, with shifted PWM edges
+ * (mcf.motor[k].ss).  Single shunt: a window shorter than MCF_SS_MIN_WINDOW_NS is not used; the sample is taken
+ * MCF_SS_SAMPLE_DELAY_NS after the edge that opens the window.  The harness firmware (mb_float.X) does not use these. */
+#define MCF_SHUNT_MODE          0.0f           /*     0 two phases, 1 three phases, 2 single shunt            */
+#define MCF_SS_MIN_WINDOW_NS    2000.0f        /* ns  shortest usable DC-link window                          */
+#define MCF_SS_SAMPLE_DELAY_NS  1500.0f        /* ns  sample instant after the opening edge                   */
+
+/* ------------------------------------------------------------------ */
 /* Field weakening                                                     */
 /* ------------------------------------------------------------------ */
 /* Used by the generated production firmware only (the MC tuner computes these values from the identified motor: rotor

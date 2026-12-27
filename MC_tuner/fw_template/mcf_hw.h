@@ -52,6 +52,11 @@
  *   qeiCount          position count of this motor's quadrature encoder decoder, 0 ... cpr - 1 (NULL: no encoder)
  *   qeiSetup          program the decoder: modulo range cpr (counts per mechanical revolution), A / B swapped,
  *                     count reset to 0 and the module on (called at power-up and after a change while stopped)
+ *   adcIc             phase C current, as adcIa (NULL when the inverter has two phase shunts: no three-phase measurement)
+ *   adcIbusTrigger    single shunt: the two DC-link sample instants, timer counts in the SECOND half of the next PWM period
+ *   adcIbus           the two DC-link current samples of the last period, raw left-aligned unsigned 16-bit counts
+ *   pwmDutyDual       single shunt: on-time of each phase before (rise) and after (fall) the centre of the next period
+ *                     (all three NULL when the inverter has no DC-link sensing: no single-shunt measurement)
  *   init              peripheral set-up of this inverter (called once from MCF_Init, interrupts still off)
  *   start             start PWM / ADC trigger chain and enable this motor's interrupt (called once, last)
  */
@@ -84,6 +89,10 @@ typedef struct
     void     (*qeiSetup)(uint32_t cpr, bool swapAB);
     void     (*init)(void);
     void     (*start)(void);
+    void     (*adcIbusTrigger)(const uint16_t counts[2]);
+    void     (*adcIbus)(uint16_t raw[2]);
+    void     (*pwmDutyDual)(const uint16_t rise[3], const uint16_t fall[3]);
+    uint16_t (*adcIc)(void);
 } MCF_MOTOR_HW;
 
 #endif /* MCF_HW_H */

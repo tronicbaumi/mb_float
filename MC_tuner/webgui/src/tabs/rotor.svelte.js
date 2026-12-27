@@ -13,7 +13,7 @@ import { untrack } from 'svelte';
 import { onExportCtx, onLoad, onSave } from '../lib/state.svelte.js';
 import { cl } from './currentLoop.svelte.js';
 
-export const rotor = $state({ sel: 'est', hfiOk: false, hfiEn: false, fwEn: false, modulation: 'svm' });
+export const rotor = $state({ sel: 'est', hfiOk: false, hfiEn: false, fwEn: false, modulation: 'svm', isense: 'two' });
 export const MODULATIONS = ['svm', 'flattop', 'flatbottom', 'thi', 'flat60', 'schoerner'];
 
 /** core.HFI_MIN_SALIENCY: HFI needs |Ld - Lq| / max(Ld, Lq) >= 10 % */
@@ -70,7 +70,9 @@ onLoad((s) => {
   if (s.rotor === 'hall' || s.rotor === 'qei') selectRotor(s.rotor);
   if ('fw_en' in s) rotor.fwEn = !!s.fw_en;
   if (MODULATIONS.includes(s.modulation)) rotor.modulation = s.modulation;
+  if (['two', 'three', 'single'].includes(s.isense)) rotor.isense = s.isense;
 });
 onSave(() => ({ rotor: rotor.sel === 'hall' ? 'hall' : rotor.sel === 'qei' ? 'qei' : '', hfi_en: rotor.hfiEn,
-                fw_en: rotor.fwEn, modulation: rotor.modulation }));
-onExportCtx(() => ({ rotor: { sel: rotor.sel }, fw: { en: rotor.fwEn }, modulation: { id: rotor.modulation } }));
+                fw_en: rotor.fwEn, modulation: rotor.modulation, isense: rotor.isense }));
+onExportCtx(() => ({ rotor: { sel: rotor.sel }, fw: { en: rotor.fwEn }, modulation: { id: rotor.modulation },
+                        shunt: { mode: rotor.isense } }));

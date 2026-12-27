@@ -8,14 +8,14 @@
  "os": 8.0,
  "delay": 75.0,
  "port": "COM23",
- "elf": "C:\\_data\\github\\mb_float_webgui\\mb_float.X\\out\\mb_float\\mb_float.elf",
+ "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\out\\mb_float\\mb_float.elf",
  "xdir": "C:\\_data\\github\\mb_float\\generated",
  "xname": "act57blf02_pos",
  "xopt": "2",
  "xoc": 21.2,
  "hfi_en": false,
  "hfi_pct": 15,
- "rotor": "qei",
+ "rotor": "",
  "hall": {
   "table": [
    [
@@ -61,9 +61,9 @@
   "pos_kd": 0.0,
   "pos_vmax": 500.0
  },
- "boot_image": "C:\\_data\\github\\mb_float_webgui\\mb_float.X\\out\\mb_float\\mb_float.bin",
+ "boot_image": "C:\\_data\\github\\mb_float\\mb_float.X\\out\\mb_float\\mb_float.hex",
  "boot_baud": 460800,
- "hw_board": "C:\\_data\\github\\mb_float_webgui\\hardware\\boards\\mclv-48v-300w_dspic33ak512mc510.yaml",
+ "hw_board": "C:\\_data\\github\\mb_float\\hardware\\boards\\mclv-48v-300w_dspic33ak512mc510.yaml",
  "hw_custom": [],
  "be_dir": "",
  "x2c": {
@@ -153,5 +153,8 @@
   "amp": 5,
   "song": 1,
   "gap": 3
- }
+ },
+ "xharness": false,
+ "shunt": "compare",
+ "isense": "two"
 }

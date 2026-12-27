@@ -76,6 +76,13 @@ class ToolActions:
         self.gui.v["rotor"]["modulation"] = arg
         return next((f"{m['label']} (MCF_MODULATION {m['num']})" for m in lst if m["id"] == arg), arg)
 
+    def a_shunt(self, arg):
+        if arg:
+            if arg not in ("two", "three", "single"):
+                raise Fail("shunt: two|three|single")
+            self.gui.v["rotor"]["isense"] = arg
+        return f"current measurement: {self.gui.v['rotor']['isense']}"
+
     # ================================================================ HFI
     def a_hfi_suggest(self, arg):
         s = self.call("hfi.suggest", motor=self.gui.motor_params(), hp=self.gui.hfi_params())

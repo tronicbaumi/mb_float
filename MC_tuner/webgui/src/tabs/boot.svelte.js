@@ -153,11 +153,27 @@ on('boot_progress', (f) => {
 export const install = $state({
   open: false,
   harness: '',                   // the harness image ('' = not built yet: built when programming)
+  programmers: [],               // the programmers plugged in: {serial, name}
+  programmer: '',                // serial number of the selected one ('' = none found: ipecmd looks for a PKoB4)
+  searching: false,
 });
+
+/** the programmers plugged in; the selection is kept while it is there, else the first (an on-board PKoB comes first) */
+export async function refreshProgrammers() {
+  install.searching = true;
+  try {
+    const list = await call('boot.programmers');
+    install.programmers = list;
+    if (!list.some((p) => p.serial === install.programmer)) install.programmer = list[0]?.serial ?? '';
+  } catch { /* engine not up */ } finally {
+    install.searching = false;
+  }
+}
 
 export async function openInstall() {
   install.open = true;
   refreshHex();
+  refreshProgrammers();
   try { install.harness = await call('boot.harness_image'); } catch { install.harness = ''; }
 }
 
@@ -182,19 +198,22 @@ export async function buildBootloader() {
   }
 }
 
-/** programs the boot loader + the mb_float firmware (tuner harness) with MPLAB X IPE; missing builds are made first */
+/** programs the boot loader + the mb_float firmware (tuner harness) with the selected programmer (MPLAB X IPE); missing
+ *  builds are made first */
 export async function programBoth() {
   await refreshHex();
   try { install.harness = await call('boot.harness_image'); } catch { /* engine not up */ }
+  const tool = install.programmers.find((p) => p.serial === install.programmer);
+  const with_ = tool ? `${tool.name} (serial number ${tool.serial})` : 'a PKoB4';
   const todo = [!boot.hex.built && 'the boot loader bootloader.X', !install.harness && 'the mb_float firmware'].filter(Boolean);
   const yes = await confirmBox('Program boot loader + mb_float firmware', (todo.length ? `Not built yet: ${todo.join(' and ')} - `
     + 'built first (a minute or two).\n\n' : '') + 'This ERASES the chip and programs the boot loader and the mb_float '
-    + 'firmware (tuner harness mb_float.X)\nwith the programmer (PKoB4, MPLAB X IPE).\n\nThe motor power must be off. Continue?');
+    + `firmware (tuner harness mb_float.X)\nwith ${with_}, MPLAB X IPE.\n\nThe motor power must be off. Continue?`);
   if (!yes) return false;
   boot.running = 'program';
   boot.prog = { tone: '', text: todo.length ? 'building and programming ...' : 'programming ...', lines: [] };
   try {
-    const r = await call('boot.program', { image: '' });
+    const r = await call('boot.program', { image: '', programmer: install.programmer });
     if (r.hex) boot.hex = r.hex;
     if (r.image) install.harness = r.image;
     boot.prog = r.ok

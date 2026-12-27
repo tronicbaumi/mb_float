@@ -43,13 +43,29 @@
 
 static uint16_t AdcIa(void)   { return HAL_ADC_ValuePhaseACurrent(); }
 static uint16_t AdcIb(void)   { return HAL_ADC_ValuePhaseBCurrent(); }
+/* phase C (MCLV amplifier U11A): the HAL has no accessor, the ADC driver converts it on the same trigger as A and B */
+static uint16_t AdcIc(void)   { return (uint16_t)(MCC_ADC_ConversionResultGet(MCAF_ADC_PHASEC_CURRENT) >> 16); }
 static uint16_t AdcVdc(void)  { return HAL_ADC_ValueDCLinkVoltage(); }
 static uint16_t AdcRefA(void) { return HAL_ADC_ValueUpperVoltageDivider(1); }
 static uint16_t AdcRefB(void) { return HAL_ADC_ValueUpperVoltageDivider(2); }
 
+/* Dual-edge PWM (single shunt): PGxPHASE = on-time before the centre, PGxDC = after it.  Every duty write of the other
+ * modes is symmetrical, so PHASE is set to the same value first (the DC write requests the update). */
+#if MCF_SS_BUILD
+static void PwmPhase(uint16_t a, uint16_t b, uint16_t c)
+{
+    PG1PHASE = (uint32_t)a << 4;
+    PG2PHASE = (uint32_t)b << 4;
+    PG3PHASE = (uint32_t)c << 4;
+}
+#else
+static inline void PwmPhase(uint16_t a, uint16_t b, uint16_t c) { (void)a; (void)b; (void)c; }
+#endif
+
 static void PwmDuty(const uint16_t counts[3])
 {
     uint16_t d[3] = { counts[0], counts[1], counts[2] };
+    PwmPhase(d[0], d[1], d[2]);
     HAL_PWM_DutyCycleRegister_Set(d);
 }
 
@@ -60,12 +76,15 @@ static void PwmOff(void) { HAL_PWM_Outputs_Disable(); }
 static void PwmMinimalImpact(void)
 {
     HAL_PWM_LowerTransistorsOverride_Disable();
+    const uint16_t low = (uint16_t)(HAL_PARAM_PWM_PERIOD_COUNTS - HAL_PARAM_MIN_LOWER_DUTY_COUNTS);
+    PwmPhase(low, low, low);
     HAL_PWM_LowerTransistorsDutyCycle_Set(HAL_PARAM_PWM_PERIOD_COUNTS, HAL_PARAM_MIN_LOWER_DUTY_COUNTS);
 }
 
 static void PwmEnableMinDuty(void)
 {
     HAL_PWM_LowerTransistorsOverride_Disable();
+    PwmPhase(HAL_PARAM_MIN_DUTY_COUNTS, HAL_PARAM_MIN_DUTY_COUNTS, HAL_PARAM_MIN_DUTY_COUNTS);
     HAL_PWM_DutyCycle_SetIdentical(HAL_PARAM_MIN_DUTY_COUNTS);
     HAL_PWM_UpperTransistorsOverride_Disable();
 }
@@ -77,6 +96,7 @@ static void PwmBootstrapBegin(void)
     bootDuty[0] = bootDuty[1] = bootDuty[2] = (uint16_t)HAL_PARAM_PWM_PERIOD_COUNTS;
     HAL_PWM_UpperTransistorsOverride_Low();
     HAL_PWM_LowerTransistorsOverride_Disable();
+    PwmPhase(bootDuty[0], bootDuty[1], bootDuty[2]);
     HAL_PWM_DutyCycle_Set(bootDuty);
 }
 
@@ -85,6 +105,7 @@ static void PwmBootstrapPhase(uint16_t phase)
 {
     if (phase == 0u) bootDuty[0] = bootDuty[1] = bootDuty[2] = (uint16_t)HAL_PARAM_PWM_PERIOD_COUNTS;
     if (phase < 3u)  bootDuty[phase] = (uint16_t)(HAL_PARAM_PWM_PERIOD_COUNTS - HAL_PARAM_MIN_LOWER_DUTY_COUNTS);
+    PwmPhase(bootDuty[0], bootDuty[1], bootDuty[2]);
     HAL_PWM_DutyCycle_Set(bootDuty);
 }
 
@@ -112,13 +133,66 @@ static void QeiSetup(uint32_t cpr, bool swapAB)
     HAL_QEI_Enable();
 }
 
+#if MCF_SS_BUILD
+/* Single shunt: the DC-link current (IBUS, OA3OUT) on two more channels of its ADC, each with its own sample instant:
+ * ADC trigger 2 of PWM generators 2 and 3 (compare PGxTRIGB, placed every period by mcf_shunt.c).  TRG1SRC 7 / 9 =
+ * PWM2 / PWM3 trigger 2.  The channels copy the set-up of the MCC driver's IBUS channel. */
+#if defined(__dsPIC33AK512MC510__)
+static void IbusInit(void)
+{
+    AD3CH3CON1 = AD3CH0CON1;  AD3CH3CON2 = AD3CH0CON2;  AD3CH3CON1bits.TRG1SRC = 7u;
+    AD3CH4CON1 = AD3CH0CON1;  AD3CH4CON2 = AD3CH0CON2;  AD3CH4CON1bits.TRG1SRC = 9u;
+    PG2EVT2bits.ADTR2EN2 = 1u;
+    PG3EVT2bits.ADTR2EN2 = 1u;
+}
+static void AdcIbus(uint16_t raw[2])                 /* 12-bit integer results, left-aligned to 16 bit */
+{
+    raw[0] = (uint16_t)(AD3CH3DATA << 4);
+    raw[1] = (uint16_t)(AD3CH4DATA << 4);
+}
+#elif defined(__dsPIC33AK128MC106__)
+static void IbusInit(void)
+{
+    AD1CH7CON = AD1CH1CON;  AD1CH7CONbits.TRG1SRC = 7u;
+    AD1CH8CON = AD1CH1CON;  AD1CH8CONbits.TRG1SRC = 9u;
+    PG2EVTbits.ADTR2EN2 = 1u;
+    PG3EVTbits.ADTR2EN2 = 1u;
+}
+static void AdcIbus(uint16_t raw[2])                 /* left fractional results */
+{
+    raw[0] = (uint16_t)(AD1CH7DATA >> 16);
+    raw[1] = (uint16_t)(AD1CH8DATA >> 16);
+}
+#else
+#error "single shunt: no DC-link ADC channels defined for this device"
+#endif
+
+static void AdcIbusTrigger(const uint16_t counts[2])   /* bit 31 (CAHALF): second half of the PWM period */
+{
+    PG2TRIGB = 0x80000000UL | ((uint32_t)counts[0] << 4);
+    PG3TRIGB = 0x80000000UL | ((uint32_t)counts[1] << 4);
+}
+
+static void PwmDutyDual(const uint16_t rise[3], const uint16_t fall[3])
+{
+    uint16_t d[3] = { fall[0], fall[1], fall[2] };
+    PwmPhase(rise[0], rise[1], rise[2]);
+    HAL_PWM_DutyCycleRegister_Set(d);
+}
+#endif
+
 static void Init(void)
 {
     HAL_PWM_SetPeriodIdentical(HAL_PARAM_PWM_PERIOD_COUNTS);
     HAL_PWM_SetDeadtimeIdentical_Motor1(HAL_PARAM_DEADTIME_COUNTS);
     HAL_PWM_SetADCTrigger();
     /* one ADC trigger (current sample + control step) every MCF_APP_CTRL_DIV PWM periods */
+#if defined(__dsPIC33AK128MC106__)          /* one event register per generator */
+    PG1EVTbits.ADTR1PS = (uint8_t)(MCF_APP_CTRL_DIV - 1u);
+#else
     PG1EVT1bits.ADTR1PS = (uint8_t)(MCF_APP_CTRL_DIV - 1u);
+#endif
+    PwmPhase(HAL_PARAM_MIN_DUTY_COUNTS, HAL_PARAM_MIN_DUTY_COUNTS, HAL_PARAM_MIN_DUTY_COUNTS);
     HAL_PWM_DutyCycle_SetIdentical(HAL_PARAM_MIN_DUTY_COUNTS);
     HAL_PWM_Outputs_Disable();
     HAL_OpAmpsEnable();
@@ -126,6 +200,9 @@ static void Init(void)
     HAL_InterruptPrioritySet();
     HAL_ADC_SignalsInit();
     HAL_ADC_ResolutionInit();
+#if MCF_SS_BUILD
+    IbusInit();
+#endif
     HAL_ADC_Enable();
     HAL_ProfilingCounter_Start();
 }
@@ -133,8 +210,14 @@ static void Init(void)
 static void Start(void)
 {
     HAL_PWM_ADCTrigger1AEnable();
+#if MCF_SS_BUILD
+    /* dual edge, one update per period; PGxPHASE is the rising edge: the master phase must not be selected */
+    HAL_PWM_SelectLocalPhase();
+    HAL_PWM_ModeDualEdgeSingleUpdate();
+#else
     HAL_PWM_SelectMasterPhase();
     HAL_PWM_ModeDoubleUpdate();
+#endif
     HAL_PWM_ModuleEnable();
     HAL_ADC_InterruptFlag_Clear();
     HAL_ADC_Interrupt_Enable();
@@ -148,6 +231,10 @@ const MCF_MOTOR_HW mcfHwM1 = {
     .pwmFaultActive = PwmFaultActive, .pwmFaultClearBegin = PwmFaultClearBegin, .pwmFaultClearEnd = PwmFaultClearEnd,
     .hallPort = HallPort, .qeiCount = QeiCount, .qeiSetup = QeiSetup,
     .init = Init, .start = Start,
+#if MCF_SS_BUILD
+    .adcIbusTrigger = AdcIbusTrigger, .adcIbus = AdcIbus, .pwmDutyDual = PwmDutyDual,
+#endif
+    .adcIc = AdcIc,
 };
 
 /* CPU load of the motor control algorithm [%]: duration of the ADC interrupt (profiling timer read at its start and

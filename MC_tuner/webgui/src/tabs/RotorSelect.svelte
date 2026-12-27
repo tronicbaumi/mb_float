@@ -14,6 +14,15 @@
                      + '(generated firmware: needs the calibration of the encoder tab; one alignment after power-up)' },
   ];
 
+  // current measurement of the generated firmware (engine single_shunt.py)
+  const shunts = [
+    { id: 'two', label: 'Two phases', text: 'two phase shunts (A, B), the third current is calculated (default)' },
+    { id: 'three', label: 'Three phases', text: 'three phase shunts; the phase with the shortest sampling time is '
+                                               + 'calculated from the other two' },
+    { id: 'single', label: 'DC link / single shunt', text: 'only the DC-link shunt: the phase currents are rebuilt from it '
+                                                          + 'for the control (shifted PWM edges); SVM or third harmonic, not with HFI' },
+  ];
+
   // modulation schemes of the generated firmware (engine modulation.list = modulation.py)
   let schemes = $state([]);
   $effect(() => { call('modulation.list').then((r) => { schemes = r; }).catch(() => {}); });
@@ -55,6 +64,16 @@
     <div class="fwinfo">The line-to-line voltages are the same for every scheme; the zero-sequence voltage differs. A clamped
       phase is held at the limit of the duty window (minimum upper pulse, sampling window of the low-side shunts). Can also be
       changed in the running generated firmware: mcf.motor[k].ctl.modulation (MCF_MODULATION 0 ... 5).</div>
+  </fieldset>
+
+  <fieldset class="group">
+    <legend>Current measurement (generated project)</legend>
+    {#each shunts as s (s.id)}
+      <label class="radio">
+        <input type="radio" name="isense" value={s.id} checked={rotor.isense === s.id}
+               onchange={() => (rotor.isense = s.id)} />
+        <span><b>{s.label}</b> <span class="dim">- {s.text}</span></span></label>
+    {/each}
   </fieldset>
 
   <fieldset class="group">

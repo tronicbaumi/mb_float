@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 import subprocess
 import sys
 import time
@@ -72,6 +73,42 @@ def default_application_image() -> str:
 def find_ipecmd() -> Optional[str]:
     found = sorted(glob.glob("C:/Program Files/Microchip/MPLABX/*/mplab_platform/mplab_ipe/ipecmd.exe"))
     return found[-1] if found else None
+
+
+# ------------------------------------------------------------------------------------------------- connected programmers
+# Microchip (04D8) / Atmel (03EB) USB devices that are a programmer / debugger, told by the product name they report (the
+# vendor IDs also cover serial bridges and applications)
+_TOOL_NAME = re.compile(r"PICkit|PKoB|\bICD\s?\d|\bICE\b|\bICE\s?\d|\bSnap\b|J-32|\bPM3\b", re.I)
+_PNP_QUERY = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+              "Get-PnpDevice -PresentOnly -InstanceId 'USB\\VID_04D8*','USB\\VID_03EB*' -ErrorAction SilentlyContinue | "
+              "ForEach-Object { $_.InstanceId + '|' + (Get-PnpDeviceProperty -InstanceId $_.InstanceId "
+              "-KeyName DEVPKEY_Device_BusReportedDeviceDesc -ErrorAction SilentlyContinue).Data }")
+
+
+def parse_programmers(listing: str) -> list:
+    """lines 'USB instance id|product name' -> [{serial, name}] of the programmers, one per serial number"""
+    found = {}
+    for line in listing.splitlines():
+        dev, _, product = line.strip().partition("|")
+        parts = dev.split("\\")
+        # the device itself, not an interface of a composite one (&MI_xx: its last part is no serial number)
+        if len(parts) != 3 or "&MI_" in parts[1].upper() or "&" in parts[2] or not _TOOL_NAME.search(product):
+            continue
+        name = " ".join(product.replace("\u00ae", "").replace("\u2122", "").split())
+        found[parts[2]] = {"serial": parts[2], "name": name}
+    return sorted(found.values(), key=lambda p: ("pkob" not in p["name"].lower(), p["name"], p["serial"]))
+
+
+def list_programmers() -> list:
+    """the Microchip programmers / debuggers plugged in now -> [{serial, name}], on-board PKoB first (Windows)"""
+    if sys.platform != "win32":
+        return []
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _PNP_QUERY], capture_output=True,
+                           encoding="utf-8", errors="replace", timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return parse_programmers(r.stdout or "")
 
 
 # --------------------------------------------------------------------------------------------- 1. enter the boot loader
@@ -315,13 +352,16 @@ def program_application(port: str, image: bytes, candidates=(), request: bool = 
 
 # ----------------------------------------------------------------------------------------- 3. programmer (first install)
 def program_icsp(hex_path: str, log: Callable[[str], None] = print, erase: bool = True, timeout: int = 240,
-                 device: Optional[str] = None) -> Tuple[bool, str]:
-    """program a hex file with the command line programmer of MPLAB X IPE (PKoB4 on the board); device: ipecmd part name
-    (default: the device bootloader.X is built for)"""
+                 device: Optional[str] = None, programmer: Optional[dict] = None) -> Tuple[bool, str]:
+    """program a hex file with the command line programmer of MPLAB X IPE; device: ipecmd part name (default: the device
+    bootloader.X is built for); programmer: {serial, name} of list_programmers() (default: a PKoB4)"""
     ipe = find_ipecmd()
     if ipe is None:
-        return False, "MPLAB X IPE (ipecmd.exe) not found - install MPLAB X / IPE for programming with the PKoB4"
-    cmd = [ipe, f"-P{device or icsp_device()}", "-TPPKOB4", f"-F{hex_path}", "-M", "-OL", f"-OWDdsPIC33AK-MC_DFP,{DFP_VERSION},Microchip", "-OWT2.0.1881"]
+        return False, "MPLAB X IPE (ipecmd.exe) not found - install MPLAB X / IPE for programming"
+    tool = f"-TS{programmer['serial']}" if programmer else "-TPPKOB4"
+    cmd = [ipe, f"-P{device or icsp_device()}", tool, f"-F{hex_path}", "-M", "-OL", f"-OWDdsPIC33AK-MC_DFP,{DFP_VERSION},Microchip"]
+    if not programmer or "pkob" in programmer["name"].lower():
+        cmd.append("-OWT2.0.1881")                       # tool pack of the PKoB4; other tools: the installed default
     if erase:
         cmd.insert(5, "-E")
     log("programmer: " + " ".join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd)))
@@ -331,7 +371,8 @@ def program_icsp(hex_path: str, log: Callable[[str], None] = print, erase: bool 
     return ok, "\n".join(l for l in out.splitlines() if l.strip())[-1500:]
 
 
-def program_boot_and_app(app_image: bytes, work_dir: str, log: Callable[[str], None] = print) -> Tuple[bool, str]:
+def program_boot_and_app(app_image: bytes, work_dir: str, log: Callable[[str], None] = print,
+                         programmer: Optional[dict] = None) -> Tuple[bool, str]:
     """first installation: boot loader + application image as one hex, with a programmer"""
     bh = bootloader_hex()
     if not os.path.exists(bh):
@@ -341,7 +382,7 @@ def program_boot_and_app(app_image: bytes, work_dir: str, log: Callable[[str], N
     out = os.path.join(work_dir, "unified.hex")
     boot_image.unified_hex(bh, app_image, out)
     log(f"unified hex (boot loader + application): {out}")
-    return program_icsp(out, log)
+    return program_icsp(out, log, programmer=programmer)
 
 
 def build_bootloader(log: Callable[[str], None] = print, timeout: int = 600) -> Tuple[bool, str]:

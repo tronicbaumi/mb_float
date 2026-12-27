@@ -19,6 +19,7 @@ export const xp = $state({
   oc: 22.0,                       // overcurrent trip, phase peak [A]
   nmot: 1,                        // motors in the project
   m1name: 'motor 1',
+  harness: false,                 // the generated project has the test harness of mb_float.X
   rows: [],                       // the table: {name, value, unit, source, macro, editable, info, edited, measured, tip}
   edited: false,                  // values edited by hand exist
   sets: { 2: 'same as motor 1', 3: 'same as motor 1', 4: 'same as motor 1' },
@@ -190,7 +191,8 @@ export async function buildProgram() {
   if (!(await confirmBox('Generate + build + program',
     `Generate ${name}.X, build it and program it into the board on ${conn.port} with the boot loader?\n\n`
     + 'The motor must be stopped (the boot request is ignored while it runs). The connection to the board is closed. '
-    + 'Afterwards the generated firmware runs (no test harness): to tune again, load mb_float.X with the Boot loader tab.'))) return false;
+    + (xp.harness ? 'Afterwards the generated firmware runs (with test harness): connect to tune again.'
+      : 'Afterwards the generated firmware runs (no test harness): to tune again, load mb_float.X with the Boot loader tab.')))) return false;
   xp.running = true;
   xp.programming = true;
   xp.progress = 0;
@@ -211,11 +213,11 @@ export async function buildProgram() {
   }
 }
 
-// _after_boot_load: a generated project (no tuner harness) is connected right away for the pyX2Cscope tab
+// _after_boot_load: a generated project is connected right away (without test harness: for the pyX2Cscope tab)
 function afterBootLoad(r) {
   if (!r.verified || app.sim || app.connected || app.monitor) return;
-  log(`generated firmware ${r.hex.split(/[\\/]/).pop()} loaded: connecting for the pyX2Cscope tab ...`);
-  showTab('x2c');
+  log(`generated firmware ${r.hex.split(/[\\/]/).pop()} loaded: connecting ${r.harness ? '' : 'for the pyX2Cscope tab '}...`);
+  if (!r.harness) showTab('x2c');
   setTimeout(connect, 300);
 }
 
@@ -230,8 +232,9 @@ onLoad((s) => {
   if (validName(s.xname ?? '')) xp.name = s.xname;
   if (typeof s.xoc === 'number') xp.oc = Math.min(I_FULLSCALE_A, Math.max(1, s.xoc));
   if (['1', '2', '3', 's'].includes(s.xopt)) xp.opt = s.xopt;
+  if (typeof s.xharness === 'boolean') xp.harness = s.xharness;
 });
-onSave(() => ({ ...(xp.dir ? { xdir: xp.dir } : {}), xname: xp.name, xopt: xp.opt, xoc: xp.oc }));
+onSave(() => ({ ...(xp.dir ? { xdir: xp.dir } : {}), xname: xp.name, xopt: xp.opt, xoc: xp.oc, xharness: xp.harness }));
 onExportCtx(() => ({
-  export: { dir: xp.dir, name: xp.name, opt: xp.opt, oc: xp.oc, nmot: xp.nmot, m1name: xp.m1name },
+  export: { dir: xp.dir, name: xp.name, opt: xp.opt, oc: xp.oc, nmot: xp.nmot, m1name: xp.m1name, harness: xp.harness },
 }));

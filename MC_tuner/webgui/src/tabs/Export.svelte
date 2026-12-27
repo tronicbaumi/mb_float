@@ -80,6 +80,9 @@
         <span>Overcurrent trip</span>
         <span class="span2"><NumField bind:value={xp.oc} min={1.0} max={ocMax} decimals={1} step={0.5} suffix=" A"
                   title={ocTitle} /></span>
+        <span>Test harness</span>
+        <label class="span2" title="Adds the test harness to the generated project: it is then the firmware of mb_float.X (mcf.test.*) with the values of the table, so the tuner can connect to it and tune again. One motor, PWM frequency of the tuning (20 kHz), no music player.">
+          <input type="checkbox" bind:checked={xp.harness} disabled={xp.running} /> add to the generated project</label>
       </div>
     </fieldset>
 
@@ -108,7 +111,7 @@
       <legend>Actions</legend>
       <div class="actions">
         <button class="flash" onclick={buildProgram} disabled={xp.running || app.busy || !!app.engineDown}
-                title="Generates the project as configured, builds it, checks that it fits the boot loader and loads it into the board over the serial port (port of the connection, MDFU at the baud rate of the Boot loader tab). The firmware that runs is asked to enter the boot loader (it is identified by its code CRC); a board that already waits in the boot loader is programmed directly. The motor must be stopped. Afterwards the generated firmware runs: it has no test harness, the tuning tabs need mb_float.X again (Boot loader tab -> Harness build -> Update firmware).">
+                title="Generates the project as configured, builds it, checks that it fits the boot loader and loads it into the board over the serial port (port of the connection, MDFU at the baud rate of the Boot loader tab). The firmware that runs is asked to enter the boot loader (it is identified by its code CRC); a board that already waits in the boot loader is programmed directly. The motor must be stopped. Afterwards the generated firmware runs: without test harness the tuning tabs need mb_float.X again (Boot loader tab -> Harness build -> Update firmware).">
           Generate + build + program (boot loader)</button>
         <div class="progress"><div class="fill" style:width="{xp.progress * 100}%"></div></div>
         <button class="span2" onclick={openFolder}>Open folder</button>

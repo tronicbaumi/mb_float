@@ -60,6 +60,12 @@
 #ifndef MCF_MUSIC_BUILD
 #define MCF_MUSIC_BUILD 0u         /* application configuration written before the music player existed */
 #endif
+#ifndef MCF_SS_BUILD
+#define MCF_SS_BUILD 0u            /* application configuration written before the single-shunt measurement existed */
+#endif
+#if MCF_SS_BUILD
+#include "mcf_shunt.h"
+#endif
 
 #if MCF_HFI_BUILD
 /* initial position detection + high-frequency injection of one motor (visible and tunable over X2Cscope) */
@@ -312,7 +318,7 @@ enum
     MCF_MOD_COUNT
 };
 
-typedef struct
+typedef struct MCF_MOTOR_S
 {
     /* ---------------- commands (writable over X2Cscope) -------------- */
     struct
@@ -335,6 +341,7 @@ typedef struct
                                      v = voltage applied in the previous cycle, i = current measured now; instantaneous
                                      (PWM ripple), 0 while the inverter is off - pwr.pElec is the filtered value */
         uint16_t rawIa, rawIb, rawVdc;   /* raw ADC counts (diagnostics) */
+        uint16_t rawIc;                  /* phase C, three-phase measurement only */
     } meas;
 
     /* ---------------- power and energy --------------------------------
@@ -368,6 +375,8 @@ typedef struct
         float offsetA, offsetB;   /* zero-current offsets [raw counts]   */
         float gainA, gainB;       /* per-core gain compensation (~1.0)   */
         float sumA, sumB, sumGA, sumGB;
+        float offsetC, sumC;      /* phase C, three-phase measurement */
+        uint32_t countC;
         uint32_t count;
         bool  done;
     } cal;
@@ -385,6 +394,9 @@ typedef struct
         MCF_DQ vdq;               /* current-loop output [V]             */
         MCF_AB vab;               /* alpha/beta voltage command [V]      */
         MCF_AB vabApplied;        /* voltage applied last cycle (from duties) [V] */
+#if MCF_SS_BUILD
+        MCF_AB vabNext;           /* single shunt: voltage of the duties that act from the next PWM period */
+#endif
         MCF_ABC vabc;
         MCF_ABC duty;             /* 0..1 */
         float vLimit;             /* dq voltage limit [V]                */
@@ -441,6 +453,11 @@ typedef struct
         uint16_t  isrTicks;       /* duration of the last ISR step [profiling counter ticks] (binding) */
         uint16_t  isrPeriodTicks; /* ISR period in the same ticks (calibrates isrTicks)               */
     } sys;
+
+#if MCF_SS_BUILD
+    /* ---------------- single-shunt (DC-link) current measurement ----- */
+    MCF_SHUNT_DATA ss;
+#endif
 
     /* ---------------- cogging compensation ---------------------------- */
     volatile MCF_COG cog;

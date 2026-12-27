@@ -486,6 +486,25 @@ loader compatibility check, and loads it into the board over the serial port of 
 runs is identified by the code CRC in its image header and asked to enter the boot loader; a board that waits in the boot loader
 already is programmed directly. At the end the GUI reads the code CRC of the new firmware back over X2Cscope (*programmed and running*).
 The motor must be stopped. The generated firmware has no test harness: to tune again, load `mb_float.X` on the Boot loader tab (*Harness build* -> *Update firmware*).
+
+**Current measurement** (*Rotor position > Selection*, generated project):
+
+- *Two phases* (default): phase shunts A and B, C is calculated.
+- *Three phases*: all three phase shunts; the phase with the largest duty is calculated from the other two.
+- *DC link / single shunt*: only the DC-link shunt. The PWM runs dual-edge centre-aligned, the edges are shifted where
+  two on-times are too close (average voltage unchanged), the DC link is sampled twice per period and the phase currents
+  are rebuilt for the control. A window that can not be opened is bridged with the last dq current. Diagnostics:
+  `mcf.motor[0].ss.ia / ib / ic`, `valid`, `both`, `blind`, `shifted`, `periods`; `errA`, `errB`, `errRms`, `errPk`
+  compare with the phase shunts where the board has them (not used by the control; write 1 to `ss.reset`).
+  `ss.sampleDelayNs`, `ss.minWindowNs` and `ss.sign` can be changed at run time. PWM up to 30 kHz, space vector or third
+  harmonic modulation only (a clamped phase can not be shifted), not with HFI, one motor. Identification and tuning still need the harness with its phase shunts. **Not yet run on a board:** start with a
+  current-limited supply.
+
+The other two are not available with the test harness, and are bound for motor 1 only.
+
+**Test harness** (check box in *Generated project*): the generated project is instead the firmware of `mb_float.X` (with `mcf.test.*`)
+with the values of the table written into `mcf/mcf_config.h`. The tuner connects to it and can measure and tune again. It has
+one motor, runs at the PWM frequency of the tuning (20 kHz) and has no music player.
 Below: *Open folder*, *Refresh values*, *Reset edited values*.
 
 Every generated project also gets, without asking:
@@ -619,7 +638,7 @@ Both firmware projects (the harness `mb_float.X` and the projects generated on t
 (`../bootloader.X`, Microchip's MDFU boot loader, see its README): the firmware is replaced **over the same USB serial port that X2Cscope
 uses**, without a programmer.
 
-**One-time installation** (needs the PKoB4 programmer, MPLAB X IPE): menu *Options > First installation* -> *Program boot loader +
+**One-time installation** (needs a programmer - the on-board PKoB4 or another Microchip tool, chosen in the *Programmer* list of the window - and MPLAB X IPE): menu *Options > First installation* -> *Program boot loader +
 mb_float firmware* (always the boot loader and the harness firmware `mb_float.X`, each built first when needed; other applications
 go over the boot loader afterwards). This erases the chip and programs the boot loader together with the harness as one hex. *Do not* program an application hex with a programmer on its own (it would replace the
 boot loader's reset vector); `python boot_update.py program <app.hex>` and `hw_hfi_export.py` already do it the right way.
