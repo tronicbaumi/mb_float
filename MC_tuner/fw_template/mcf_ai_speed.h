@@ -65,15 +65,15 @@ typedef struct
     struct
     {
         uint16_t active;      /* the states below belong to the running control */
-        uint16_t flips, window;
+        uint16_t flips; uint16_t window;
         uint16_t errCount;
         uint16_t wasPi;       /* the last step was the PI: take over without a step */
         int16_t  duSign;
         float    piInteg;     /* what was last written into the PI: another value = the control was reset */
-        float    y, r, iq;    /* last step */
-        float    yEst, rEst, uEst, iLag;
-        float    lp[3], hp[3];
-        float    szi, sza, aHat;
+        float    y; float r; float iq;    /* last step */
+        float    yEst; float rEst; float uEst; float iLag;
+        float    lp[3]; float hp[3];
+        float    szi; float sza; float aHat;
         float    w3Span;
     } x;
 } MCF_AI_DATA;

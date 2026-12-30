@@ -104,7 +104,7 @@
  "fw_en": false,
  "modulation": "svm",
  "autoconnect": true,
- "advanced": false,
+ "advanced": true,
  "ee": {
   "en": false,
   "amp": 5,

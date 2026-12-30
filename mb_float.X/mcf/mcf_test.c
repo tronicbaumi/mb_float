@@ -61,7 +61,7 @@ void MCF_TestRestart(volatile MCF_TEST *t)
 
 void MCF_TestInit(volatile MCF_TEST *t, volatile MCF_SYSTEST *s)
 {
-    memset((void *)t, 0, sizeof(*t));
+    (void)memset((void *)t, 0, sizeof(*t));
     MCF_TestRestart(t);
     t->operatingMode    = MCF_OM_NORMAL;
     t->forceStateChange = MCF_TEST_FORCE_STATE_INACTIVE;
@@ -77,7 +77,7 @@ void MCF_TestInit(volatile MCF_TEST *t, volatile MCF_SYSTEST *s)
 /* without the guard key every test feature is switched off */
 void MCF_TestGuard(volatile MCF_TEST *t, const volatile MCF_SYSTEST *s)
 {
-    if (s->guard.key != MCF_TEST_GUARD_VALID)
+    if (s->guard.key != (uint16_t)MCF_TEST_GUARD_VALID)
     {
         t->overrides     = 0u;
         t->operatingMode = MCF_OM_NORMAL;
@@ -87,7 +87,7 @@ void MCF_TestGuard(volatile MCF_TEST *t, const volatile MCF_SYSTEST *s)
 
 static inline bool CheckFlags(const volatile MCF_SYSTEST *s, uint16_t mask)
 {
-    return (s->guard.key == MCF_TEST_GUARD_VALID) && ((s->flags & mask) != 0u);
+    return (s->guard.key == (uint16_t)MCF_TEST_GUARD_VALID) && ((s->flags & mask) != 0u);
 }
 
 static void TriggerSeizure(void)
@@ -104,13 +104,13 @@ static uint16_t stack_overflow_helper(void)
 
 void MCF_TestStepIsr(const volatile MCF_SYSTEST *s)
 {
-    if (CheckFlags(s, MCF_TEST_FLAGS_SEIZURE_ISR)) TriggerSeizure();
+    if (CheckFlags(s, MCF_TEST_FLAGS_SEIZURE_ISR)) { TriggerSeizure(); }
 }
 
 void MCF_TestStepMain(const volatile MCF_SYSTEST *s)
 {
-    if (CheckFlags(s, MCF_TEST_FLAGS_SEIZURE_MAINLOOP)) TriggerSeizure();
-    if (CheckFlags(s, MCF_TEST_FLAGS_STACK_OVERFLOW))   (void)stack_overflow_helper();
+    if (CheckFlags(s, MCF_TEST_FLAGS_SEIZURE_MAINLOOP)) { TriggerSeizure(); }
+    if (CheckFlags(s, MCF_TEST_FLAGS_STACK_OVERFLOW))   { (void)stack_overflow_helper(); }
 }
 
 void MCF_TestProfilingStart(void)

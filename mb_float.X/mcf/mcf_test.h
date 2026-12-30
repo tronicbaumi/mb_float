@@ -67,9 +67,9 @@
 #define MCF_TEST_ADC_OFFSET_COMPENSATION    1   /* current offset injection [A]                  */
 #define MCF_TEST_ADC_GAIN_COMPENSATION      1   /* ADC reference-reading offset injection        */
 
-typedef struct { float d, q; } MCF_TEST_DQ;
+typedef struct { float d; float q; } MCF_TEST_DQ;
 
-typedef enum
+enum
 {
     MCF_OM_DISABLED         = 0,
     MCF_OM_FORCE_VOLTAGE_DQ = 1,
@@ -78,9 +78,9 @@ typedef enum
     MCF_OM_HFI              = 4,  /* current loop on the angle of the HF-injection observer (mcf.hfi) */
     MCF_OM_HALL             = 5,  /* current loop on the angle of the Hall sensors (mcf.hall) */
     MCF_OM_QEI              = 6   /* current loop on the angle of the quadrature encoder (mcf.qei) */
-} MCF_OPERATING_MODE;
+};    /* MCF_OPERATING_MODE */
 
-enum MCF_TEST_CONSTANTS
+enum    /* MCF_TEST_CONSTANTS */
 {
     MCF_TEST_OVERRIDE_VELOCITY_COMMAND     = 1,   /* speedCmdRpm is not written by the 1 ms tick     */
     MCF_TEST_OVERRIDE_COMMUTATION          = 2,   /* angle advances by overrideOmega, no estimator   */
@@ -105,7 +105,7 @@ enum MCF_TEST_CONSTANTS
 };
 
 #define MCF_TEST_TIMESTAMP_CAPACITY 8
-enum MCF_TIMESTAMP_NAMES
+enum    /* MCF_TIMESTAMP_NAMES */
 {
     MCF_TS_ISR_START = 0,   /* reference */
     MCF_TS_MEASURE_DONE,
@@ -190,27 +190,27 @@ static inline bool MCF_TestOverride(const volatile MCF_TEST *t, uint16_t bit)
 
 static inline bool MCF_TestOperatingModeHfi(const volatile MCF_TEST *t)
 {
-    return t->operatingMode == MCF_OM_HFI;
+    return t->operatingMode == (uint16_t)MCF_OM_HFI;
 }
 
 static inline bool MCF_TestOperatingModeQei(const volatile MCF_TEST *t)
 {
-    return t->operatingMode == MCF_OM_QEI;
+    return t->operatingMode == (uint16_t)MCF_OM_QEI;
 }
 
 static inline bool MCF_TestOperatingModeHall(const volatile MCF_TEST *t)
 {
-    return t->operatingMode == MCF_OM_HALL;
+    return t->operatingMode == (uint16_t)MCF_OM_HALL;
 }
 
 static inline bool MCF_TestOperatingModeNormal(const volatile MCF_TEST *t)
 {
-    return t->operatingMode == MCF_OM_NORMAL;
+    return t->operatingMode == (uint16_t)MCF_OM_NORMAL;
 }
 
 static inline bool MCF_TestCurrentLoopActive(const volatile MCF_TEST *t)
 {
-    return t->operatingMode >= MCF_OM_FORCE_CURRENT;
+    return t->operatingMode >= (uint16_t)MCF_OM_FORCE_CURRENT;
 }
 
 static inline float MCF_TestPerturbVelocity(const volatile MCF_TEST *t) { return (float)t->sqwave.value * t->sqwave.velocity; }
@@ -242,8 +242,8 @@ static inline void MCF_TestPerturbationUpdate(volatile MCF_TEST *t)
 static inline float MCF_TestOverrideOmega(volatile MCF_TEST *t, float ts)
 {
     volatile MCF_TEST_ONOFF *o = &t->overrideCommutationOnOff;
-    if (o->counter == 0u) o->counter = o->maxCount;
-    else                  --o->counter;
+    if (o->counter == 0u) { o->counter = o->maxCount; }
+    else                  { --o->counter; }
     const float target = t->overrideOmega;
     const float rate   = t->overrideOmegaRate;
     float now = t->overrideOmegaNow;

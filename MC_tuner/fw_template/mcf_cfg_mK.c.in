@@ -38,6 +38,7 @@
  */
 #include "mcf_config_m@K@.h"
 #include "mcf_motor_cfg.h"
+#include "mcf_app.h"
 
 MCF_MOTOR_CFG_CHECKS
 

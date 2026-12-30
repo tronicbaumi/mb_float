@@ -76,7 +76,8 @@ static void PwmOff(void) { HAL_PWM_Outputs_Disable(); }
 static void PwmMinimalImpact(void)
 {
     HAL_PWM_LowerTransistorsOverride_Disable();
-    const uint16_t low = (uint16_t)(HAL_PARAM_PWM_PERIOD_COUNTS - HAL_PARAM_MIN_LOWER_DUTY_COUNTS);
+    const uint16_t highest = HAL_PARAM_PWM_PERIOD_COUNTS - HAL_PARAM_MIN_LOWER_DUTY_COUNTS;
+    const uint16_t low = highest;
     PwmPhase(low, low, low);
     HAL_PWM_LowerTransistorsDutyCycle_Set(HAL_PARAM_PWM_PERIOD_COUNTS, HAL_PARAM_MIN_LOWER_DUTY_COUNTS);
 }
@@ -93,7 +94,7 @@ static uint16_t bootDuty[3];
 
 static void PwmBootstrapBegin(void)
 {
-    bootDuty[0] = bootDuty[1] = bootDuty[2] = (uint16_t)HAL_PARAM_PWM_PERIOD_COUNTS;
+    bootDuty[2] = (uint16_t)HAL_PARAM_PWM_PERIOD_COUNTS; bootDuty[1] = (uint16_t)HAL_PARAM_PWM_PERIOD_COUNTS; bootDuty[0] = (uint16_t)HAL_PARAM_PWM_PERIOD_COUNTS;
     HAL_PWM_UpperTransistorsOverride_Low();
     HAL_PWM_LowerTransistorsOverride_Disable();
     PwmPhase(bootDuty[0], bootDuty[1], bootDuty[2]);
@@ -103,8 +104,8 @@ static void PwmBootstrapBegin(void)
 /* bootstrap charge: one more phase each call (0, 1, 2), the earlier ones stay on */
 static void PwmBootstrapPhase(uint16_t phase)
 {
-    if (phase == 0u) bootDuty[0] = bootDuty[1] = bootDuty[2] = (uint16_t)HAL_PARAM_PWM_PERIOD_COUNTS;
-    if (phase < 3u)  bootDuty[phase] = (uint16_t)(HAL_PARAM_PWM_PERIOD_COUNTS - HAL_PARAM_MIN_LOWER_DUTY_COUNTS);
+    if (phase == 0u) { bootDuty[2] = (uint16_t)HAL_PARAM_PWM_PERIOD_COUNTS; bootDuty[1] = (uint16_t)HAL_PARAM_PWM_PERIOD_COUNTS; bootDuty[0] = (uint16_t)HAL_PARAM_PWM_PERIOD_COUNTS; }
+    if (phase < 3u)  { const uint16_t top = HAL_PARAM_PWM_PERIOD_COUNTS - HAL_PARAM_MIN_LOWER_DUTY_COUNTS; bootDuty[phase] = top; }
     PwmPhase(bootDuty[0], bootDuty[1], bootDuty[2]);
     HAL_PWM_DutyCycle_Set(bootDuty);
 }
@@ -129,7 +130,7 @@ static void QeiSetup(uint32_t cpr, bool swapAB)
     MCC_QEI_Disable();
     HAL_QEI_CountsPerRevolutionSet((uint16_t)cpr);
     MCC_QEI_PositionCountWrite(0u);
-    if (MCC_QEI_PhaseInputSwappedGet() != swapAB) MCC_QEI_PhaseInputSwappedSet(swapAB);
+    if (MCC_QEI_PhaseInputSwappedGet() != swapAB) { MCC_QEI_PhaseInputSwappedSet(swapAB); }
     HAL_QEI_Enable();
 }
 
@@ -240,6 +241,12 @@ const MCF_MOTOR_HW mcfHwM1 = {
 /* CPU load of the motor control algorithm [%]: duration of the ADC interrupt (profiling timer read at its start and
  * end) in percent of the control period (= time between two interrupts).  Instantaneous value of the last interrupt;
  * cpu_load_max holds the peak (write 0 to restart it).  Watch them with X2Cscope. */
+/* read by name with X2Cscope; declared here for MISRA 8.4 */
+extern volatile float cpu_load;
+extern volatile float cpu_load_max;
+extern volatile float pwm_frequency;
+extern volatile float control_frequency;
+
 volatile float cpu_load = 0.0f;
 volatile float cpu_load_max = 0.0f;
 /* PWM frequency and control (ISR = X2Cscope sampling) rate [Hz] of this build, read only (the MC tuner's pyX2Cscope tab
@@ -248,6 +255,7 @@ volatile float pwm_frequency = MCF_APP_PWM_HZ;
 volatile float control_frequency = MCF_APP_PWM_HZ / (float)MCF_APP_CTRL_DIV;
 
 /* motor 1's own interrupt: end of its phase-current conversion */
+void __attribute__((interrupt, auto_psv)) HAL_ADC_ISR(void);
 void __attribute__((interrupt, auto_psv)) HAL_ADC_ISR(void)
 {
     static uint16_t tLast;
@@ -262,7 +270,7 @@ void __attribute__((interrupt, auto_psv)) HAL_ADC_ISR(void)
     if (m->sys.isrPeriodTicks != 0u)
     {
         cpu_load = 100.0f * (float)m->sys.isrTicks / (float)m->sys.isrPeriodTicks;
-        if (cpu_load > cpu_load_max) cpu_load_max = cpu_load;
+        if (cpu_load > cpu_load_max) { cpu_load_max = cpu_load; }
     }
     MCAF_DiagnosticsStepIsr();            /* X2Cscope sampling (motor 1's interrupt only) */
     HAL_WATCHDOG_Timer_Clear();

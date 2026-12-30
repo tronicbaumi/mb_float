@@ -32,9 +32,6 @@
 #define UNLOCK_TIMEOUT_MS   60000UL
 #define UDID_ADDRESS        0x7F2BE0UL          /* 4 words, programming specification */
 
-static const uint8_t unlockPublicKey[32] = SECURE_UNLOCK_PUBLIC_KEY;
-static const uint8_t requestMagic[4] = { 0xC5u, 'M', 'G', '1' };
-static const char unlockContext[] = "MCF-UNLOCK1";
 
 static struct
 {
@@ -43,7 +40,7 @@ static struct
     uint8_t length;                             /* bytes of frame[] received */
 
     uint8_t tx[4u + 3u + MAX_PAYLOAD + 1u];
-    uint8_t txLength, txSent;
+    uint8_t txLength; uint8_t txSent;
 
     uint8_t nonce[NONCE_SIZE];
     bool nonceValid;                            /* one unlock attempt per challenge */
@@ -73,7 +70,7 @@ static void Respond(uint8_t command, uint8_t status, const uint8_t *payload, uin
     gate.tx[6] = length;
     if (length != 0u)
     {
-        memcpy(&gate.tx[7], payload, length);
+        (void)memcpy(&gate.tx[7], payload, length);
     }
     for (uint16_t i = 4u; i < (7u + length); i++)
     {
@@ -113,17 +110,19 @@ static void NewNonce(void)
     timer = TMR1;
     crypto_sha512_update(&hash, (const uint8_t *)&timer, sizeof(timer));
     crypto_sha512_final(&hash, digest);
-    memcpy(gate.nonce, digest, NONCE_SIZE);
+    (void)memcpy(gate.nonce, digest, NONCE_SIZE);
     gate.nonceValid = true;
 }
 
 static bool SignatureIsValid(const uint8_t *signature)
 {
+    static const char unlockContext[] = "MCF-UNLOCK1";
+    static const uint8_t unlockPublicKey[32] = SECURE_UNLOCK_PUBLIC_KEY;
     uint8_t message[sizeof(unlockContext) - 1u + 4u + NONCE_SIZE];
 
-    memcpy(message, unlockContext, sizeof(unlockContext) - 1u);
+    (void)memcpy(message, unlockContext, sizeof(unlockContext) - 1u);
     Put32(&message[sizeof(unlockContext) - 1u], SECURE_DEVICE_ID);
-    memcpy(&message[sizeof(unlockContext) - 1u + 4u], gate.nonce, NONCE_SIZE);
+    (void)memcpy(&message[sizeof(unlockContext) - 1u + 4u], gate.nonce, NONCE_SIZE);
     return crypto_ed25519_check(signature, unlockPublicKey, message, sizeof(message)) == 0;
 }
 
@@ -185,6 +184,7 @@ static void Execute(uint8_t command, const uint8_t *payload, uint8_t length)
 /* every received byte, locked or not */
 static void Parse(uint8_t byte)
 {
+    static const uint8_t requestMagic[4] = { 0xC5u, 'M', 'G', '1' };
     if (gate.matched < sizeof(requestMagic))
     {
         if (byte == requestMagic[gate.matched])
@@ -196,31 +196,36 @@ static void Parse(uint8_t byte)
             gate.matched = (byte == requestMagic[0]) ? 1u : 0u;
         }
         gate.length = 0u;
-        return;
     }
-    gate.frame[gate.length++] = byte;
-    if (gate.length < 2u)
+    else
     {
-        return;
-    }
-    if (gate.frame[1] > MAX_PAYLOAD)
-    {
-        gate.matched = 0u;
-        return;
-    }
-    if (gate.length == (3u + gate.frame[1]))
-    {
-        uint8_t sum = 0u;
+        gate.frame[gate.length] = byte;
+        gate.length++;
+        if (!(gate.length < 2u))
+        {
+            if (gate.frame[1] > MAX_PAYLOAD)
+            {
+                gate.matched = 0u;
+            }
+            else if (gate.length == (3u + gate.frame[1]))
+            {
+                uint8_t sum = 0u;
 
-        for (uint16_t i = 0u; i < (uint16_t)(gate.length - 1u); i++)
-        {
-            sum += gate.frame[i];
+                for (uint16_t i = 0u; i < (uint16_t)(gate.length - 1u); i++)
+                {
+                    sum += gate.frame[i];
+                }
+                if (sum == gate.frame[gate.length - 1u])
+                {
+                    Execute(gate.frame[0], &gate.frame[2], gate.frame[1]);
+                }
+                gate.matched = 0u;
+            }
+            else
+            {
+                /* no action */
+            }
         }
-        if (sum == gate.frame[gate.length - 1u])
-        {
-            Execute(gate.frame[0], &gate.frame[2], gate.frame[1]);
-        }
-        gate.matched = 0u;
     }
 }
 
@@ -276,9 +281,13 @@ void SECURE_GateService(bool motorIdle, const volatile void *noise, size_t noise
 
 void SECURE_GateTick(void)
 {
-    if (gate.unlocked && (++gate.idleMs >= UNLOCK_TIMEOUT_MS))
+    if (gate.unlocked)
     {
-        gate.unlocked = false;
-        gate.forwardPending = false;
+        gate.idleMs++;
+        if (gate.idleMs >= UNLOCK_TIMEOUT_MS)
+        {
+            gate.unlocked = false;
+            gate.forwardPending = false;
+        }
     }
 }

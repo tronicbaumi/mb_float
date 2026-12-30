@@ -35,8 +35,6 @@
 #define OFF_SHA_CIPHER      96u
 #define OFF_SIGNATURE       192u
 
-static const uint8_t signPublicKey[32] = SECURE_SIGN_PUBLIC_KEY;
-static const uint8_t encryptionKey[32] = SECURE_ENCRYPTION_KEY;
 
 static struct
 {
@@ -66,7 +64,7 @@ static uint32_t StoredVersion(void)
     for (uint32_t i = 0u; i < VERSION_RECORDS; i++)
     {
         uint32_t value = page[4u * i];
-        if ((page[4u * i + 1u] == ~value) && (value > highest))
+        if ((page[(4u * i) + 1u] == ~value) && (value > highest))
         {
             highest = value;
         }
@@ -89,6 +87,8 @@ static bool VersionPageWritable(bool writable)
 
 static bool AppendVersion(uint32_t version)
 {
+    bool result;
+
     const volatile uint32_t *page = (const volatile uint32_t *)MDFU_CONFIG_VERSION_PAGE_ADDRESS;
     uint32_t record[4] = { version, ~version, 0xFFFFFFFFUL, 0xFFFFFFFFUL };
     uint32_t slot;
@@ -96,44 +96,58 @@ static bool AppendVersion(uint32_t version)
 
     for (slot = 0u; slot < VERSION_RECORDS; slot++)
     {
-        if ((page[4u * slot] == 0xFFFFFFFFUL) && (page[4u * slot + 1u] == 0xFFFFFFFFUL))
+        if ((page[4u * slot] == 0xFFFFFFFFUL) && (page[(4u * slot) + 1u] == 0xFFFFFFFFUL))
         {
             break;
         }
     }
     if (!VersionPageWritable(true))
     {
-        return false;
+        result = false;
     }
-    if (slot == VERSION_RECORDS)                        /* full after 256 raises: start over */
+    else
     {
-        ok = MDFU_INTERNAL_FLASH_BlockErase(MDFU_CONFIG_VERSION_PAGE_ADDRESS, MDFU_CONFIG_VERSION_PAGE_LENGTH);
-        slot = 0u;
+        if (slot == VERSION_RECORDS)                        /* full after 256 raises: start over */
+        {
+            ok = MDFU_INTERNAL_FLASH_BlockErase(MDFU_CONFIG_VERSION_PAGE_ADDRESS, MDFU_CONFIG_VERSION_PAGE_LENGTH);
+            slot = 0u;
+        }
+        if (ok)
+        {
+            ok = MDFU_INTERNAL_FLASH_Write(MDFU_CONFIG_VERSION_PAGE_ADDRESS + (16u * slot), sizeof(record), (const uint8_t *)record);
+        }
+        if (!VersionPageWritable(false))
+        {
+            ok = false;
+        }
+        result = ok && (StoredVersion() >= version);
     }
-    if (ok)
-    {
-        ok = MDFU_INTERNAL_FLASH_Write(MDFU_CONFIG_VERSION_PAGE_ADDRESS + 16u * slot, sizeof(record), (const uint8_t *)record);
-    }
-    if (!VersionPageWritable(false))
-    {
-        ok = false;
-    }
-    return ok && (StoredVersion() >= version);
+
+    return result;
 }
 
 /* ------------------------------------------------------------------------------------------------------ manifest */
 static bool ManifestIsAuthentic(const uint8_t *manifest)
 {
-    if ((memcmp(manifest, "MCSB", 4) != 0)
+    bool result;
+
+    static const uint8_t signPublicKey[32] = SECURE_SIGN_PUBLIC_KEY;
+    static const uint8_t manifestMagic[4] = { 0x4Du, 0x43u, 0x53u, 0x42u };   /* "MCSB" */
+    if ((memcmp(manifest, manifestMagic, sizeof(manifestMagic)) != 0)
         || (Read32(&manifest[OFF_FORMAT]) != (FORMAT_VERSION | ((uint32_t)MANIFEST_SIZE << 16)))
         || (Read32(&manifest[OFF_DEVICE]) != SECURE_DEVICE_ID)
         || (Read32(&manifest[OFF_LENGTH]) != MDFU_CONFIG_EXECUTABLE_LENGTH)
         || (Read32(&manifest[OFF_VERSION]) < StoredVersion())
         || (Read32(&manifest[OFF_VERSION]) == 0xFFFFFFFFUL))
     {
-        return false;
+        result = false;
     }
-    return crypto_ed25519_check(&manifest[OFF_SIGNATURE], signPublicKey, manifest, SIGNED_SIZE) == 0;
+    else
+    {
+        result = crypto_ed25519_check(&manifest[OFF_SIGNATURE], signPublicKey, manifest, SIGNED_SIZE) == 0;
+    }
+
+    return result;
 }
 
 /* -------------------------------------------------------------------------------------------------------- update */
@@ -144,15 +158,25 @@ void SECURE_UpdateBegin(void)
 
 static bool EraseApplication(void)
 {
+    bool result;
+
     if (executable.modeChange(MDFU_PARTITION_MODE_READ & MDFU_PARTITION_MODE_WRITE) != MDFU_PARTITION_STATUS_SUCCESS)
     {
-        return false;
+        result = false;
     }
-    return executable.erase() == MDFU_PARTITION_STATUS_SUCCESS;
+    else
+    {
+        result = executable.erase() == MDFU_PARTITION_STATUS_SUCCESS;
+    }
+
+    return result;
 }
 
 static bool ProgramPiece(const uint8_t *data, size_t length)
 {
+    bool result;
+
+    static const uint8_t encryptionKey[32] = SECURE_ENCRYPTION_KEY;
     static uint8_t plain[MDFU_CONFIG_MAX_COMMAND_DATA_LENGTH];
     uint32_t offset = update.received - MANIFEST_SIZE;
     bool last = (offset + length) == MDFU_CONFIG_EXECUTABLE_LENGTH;
@@ -162,31 +186,37 @@ static bool ProgramPiece(const uint8_t *data, size_t length)
     if ((length > sizeof(plain)) || ((offset + length) > MDFU_CONFIG_EXECUTABLE_LENGTH)
         || (!last && ((length % CHACHA_BLOCK) != 0u)))
     {
-        return false;
+        result = false;
     }
-    crypto_sha512_update(&update.cipherHash, data, length);
-    update.blockCounter = crypto_chacha20_ietf(plain, data, length, encryptionKey, &update.manifest[OFF_NONCE],
-                                               update.blockCounter);
-    ok = executable.write(offset, length, plain) == MDFU_PARTITION_STATUS_SUCCESS;
-    crypto_wipe(plain, sizeof(plain));
-    return ok;
+    else
+    {
+        crypto_sha512_update(&update.cipherHash, data, length);
+        update.blockCounter = crypto_chacha20_ietf(plain, data, length, encryptionKey, &update.manifest[OFF_NONCE],
+                                                   update.blockCounter);
+        ok = executable.write(offset, length, plain) == MDFU_PARTITION_STATUS_SUCCESS;
+        crypto_wipe(plain, sizeof(plain));
+        result = ok;
+    }
+
+    return result;
 }
 
 bool SECURE_UpdateWrite(const uint8_t *data, size_t length)
 {
-    while ((length > 0u) && !update.failed)
+    size_t used = 0u;
+
+    while ((used < length) && !update.failed)
     {
         if (update.received < MANIFEST_SIZE)
         {
             size_t take = MANIFEST_SIZE - update.received;
-            if (take > length)
+            if (take > (length - used))
             {
-                take = length;
+                take = length - used;
             }
-            memcpy(&update.manifest[update.received], data, take);
+            (void)memcpy(&update.manifest[update.received], &data[used], take);
             update.received += take;
-            data += take;
-            length -= take;
+            used += take;
             if (update.received == MANIFEST_SIZE)
             {
                 crypto_sha512_init(&update.cipherHash);
@@ -196,9 +226,9 @@ bool SECURE_UpdateWrite(const uint8_t *data, size_t length)
         }
         else
         {
-            update.failed = !update.authentic || !ProgramPiece(data, length);
-            update.received += length;
-            length = 0u;
+            update.failed = !update.authentic || !ProgramPiece(&data[used], length - used);
+            update.received += length - used;
+            used = length;
         }
     }
     return !update.failed;
@@ -206,19 +236,29 @@ bool SECURE_UpdateWrite(const uint8_t *data, size_t length)
 
 bool SECURE_UpdateFinish(void)
 {
+    bool result;
+
     uint8_t hash[64];
 
     if (update.failed || !update.authentic || (update.received != (MANIFEST_SIZE + MDFU_CONFIG_EXECUTABLE_LENGTH)))
     {
-        return false;
+        result = false;
     }
-    update.authentic = false;                           /* once: the hash context is consumed */
-    crypto_sha512_final(&update.cipherHash, hash);
-    if (memcmp(hash, &update.manifest[OFF_SHA_CIPHER], sizeof(hash)) != 0)
+    else
     {
-        return false;
+        update.authentic = false;                           /* once: the hash context is consumed */
+        crypto_sha512_final(&update.cipherHash, hash);
+        if (memcmp(hash, &update.manifest[OFF_SHA_CIPHER], sizeof(hash)) != 0)
+        {
+            result = false;
+        }
+        else
+        {
+            result = MDFU_INTERNAL_FLASH_Write(MDFU_CONFIG_MANIFEST_ADDRESS, MANIFEST_SIZE, update.manifest);
+        }
     }
-    return MDFU_INTERNAL_FLASH_Write(MDFU_CONFIG_MANIFEST_ADDRESS, MANIFEST_SIZE, update.manifest);
+
+    return result;
 }
 
 bool SECURE_UpdateCommitVersion(void)
@@ -231,15 +271,22 @@ bool SECURE_UpdateCommitVersion(void)
 /* --------------------------------------------------------------------------------------------------------- start */
 bool SECURE_VerifyInstalled(void)
 {
+    bool result;
+
     const uint8_t *manifest = (const uint8_t *)MDFU_CONFIG_MANIFEST_ADDRESS;
     uint8_t hash[64];
 
     if (!ManifestIsAuthentic(manifest))
     {
-        return false;
+        result = false;
     }
-    crypto_sha512(hash, (const uint8_t *)MDFU_CONFIG_EXECUTABLE_ORIGIN, MDFU_CONFIG_EXECUTABLE_LENGTH);
-    return memcmp(hash, &manifest[OFF_SHA_PLAIN], sizeof(hash)) == 0;
+    else
+    {
+        crypto_sha512(hash, (const uint8_t *)MDFU_CONFIG_EXECUTABLE_ORIGIN, MDFU_CONFIG_EXECUTABLE_LENGTH);
+        result = memcmp(hash, &manifest[OFF_SHA_PLAIN], sizeof(hash)) == 0;
+    }
+
+    return result;
 }
 
 /* the stack grows upwards: a large frame here covers what the deeper calls of the checks and the update used */

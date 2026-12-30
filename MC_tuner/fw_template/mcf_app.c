@@ -49,32 +49,6 @@
 
 MCF_APP mcf;
 
-static const MCF_MOTOR_CFG *const motorCfg[MCF_NUM_MOTORS] = {
-    &mcfCfgM1,
-#if MCF_NUM_MOTORS >= 2
-    &mcfCfgM2,
-#endif
-#if MCF_NUM_MOTORS >= 3
-    &mcfCfgM3,
-#endif
-#if MCF_NUM_MOTORS >= 4
-    &mcfCfgM4,
-#endif
-};
-
-static const MCF_MOTOR_HW *const motorHw[MCF_NUM_MOTORS] = {
-    &mcfHwM1,
-#if MCF_NUM_MOTORS >= 2
-    &mcfHwM2,
-#endif
-#if MCF_NUM_MOTORS >= 3
-    &mcfHwM3,
-#endif
-#if MCF_NUM_MOTORS >= 4
-    &mcfHwM4,
-#endif
-};
-
 /* ------------------------------------------------------------------ */
 /* 1 ms tick: buttons, potentiometer, command selection               */
 /* ------------------------------------------------------------------ */
@@ -128,11 +102,15 @@ void MCF_TickStep(void)
             m0->music.x.byRun = 0u;                 /* button song: a stop of the motor does not end it */
             m0->music.play = ((m0->music.select >= 1u) && (m0->music.select <= m0->music.songs)) ? m0->music.select : 1u;
         }
+        else
+        {
+            /* no action */
+        }
     }
 #else
     (void)press2;
 #endif
-    if (mcf.ui.motorSel >= MCF_NUM_MOTORS) mcf.ui.motorSel = 0u;
+    if (mcf.ui.motorSel >= MCF_NUM_MOTORS) { mcf.ui.motorSel = 0u; }
     MCF_MOTOR *sel = &mcf.motor[mcf.ui.motorSel];
 
     const float pot = (float)HAL_ADC_ValuePotentiometer() * (1.0f / MCF_ADC_COUNTS);
@@ -142,27 +120,33 @@ void MCF_TickStep(void)
 
     if (press1)
     {
-        if (sel->sys.state == MCF_ST_FAULT) sel->cmd.clearFault = 1u;
-        else if (sel->cmd.remote == 0u)     mcf.ui.runEnable = !mcf.ui.runEnable;
+        if (sel->sys.state == MCF_ST_FAULT) { sel->cmd.clearFault = 1u; }
+        else if (sel->cmd.remote == 0u)     { mcf.ui.runEnable = !mcf.ui.runEnable; }
+        else
+        {
+            /* no action */
+        }
     }
 
     for (uint16_t k = 0u; k < MCF_NUM_MOTORS; k++)
     {
         MCF_MOTOR *m = &mcf.motor[k];
         MCF_MotorTick(m);                                   /* energy, parameters; the remote commands if remote */
-        if (m->cmd.remote != 0u)        continue;
-        else if (k == mcf.ui.motorSel)  MCF_MotorPotCommand(m, mcf.ui.runEnable, mcf.ui.speedRpm);
-        else                            MCF_MotorPotCommand(m, false, 0.0f);   /* not selected, not remote: stop */
+        if (m->cmd.remote != 0u)        { continue; }
+        else if (k == mcf.ui.motorSel)  { MCF_MotorPotCommand(m, mcf.ui.runEnable, mcf.ui.speedRpm); }
+        else                            { MCF_MotorPotCommand(m, false, 0.0f); }   /* not selected, not remote: stop */
     }
 
     /* indicators: LED2 = any motor in fault, LED1 = the selected motor runs */
     bool anyFault = false;
     for (uint16_t k = 0u; k < MCF_NUM_MOTORS; k++)
+    {
         anyFault |= (mcf.motor[k].sys.state == MCF_ST_FAULT);
-    if (anyFault)                  HAL_LedGp2_Activate();
-    else                           HAL_LedGp2_Deactivate();
-    if (MCF_MotorIsActive(sel))    HAL_LedGp1_Activate();
-    else                           HAL_LedGp1_Deactivate();
+    }
+    if (anyFault)                  { HAL_LedGp2_Activate(); }
+    else                           { HAL_LedGp2_Deactivate(); }
+    if (MCF_MotorIsActive(sel))    { HAL_LedGp1_Activate(); }
+    else                           { HAL_LedGp1_Deactivate(); }
 }
 
 /* ------------------------------------------------------------------ */
@@ -170,17 +154,45 @@ void MCF_TickStep(void)
 /* ------------------------------------------------------------------ */
 void MCF_Init(void)
 {
+    static const MCF_MOTOR_CFG *const motorCfg[MCF_NUM_MOTORS] = {
+        &mcfCfgM1,
+#if MCF_NUM_MOTORS >= 2
+        &mcfCfgM2,
+#endif
+#if MCF_NUM_MOTORS >= 3
+        &mcfCfgM3,
+#endif
+#if MCF_NUM_MOTORS >= 4
+        &mcfCfgM4,
+#endif
+    };
+    static const MCF_MOTOR_HW *const motorHw[MCF_NUM_MOTORS] = {
+        &mcfHwM1,
+#if MCF_NUM_MOTORS >= 2
+        &mcfHwM2,
+#endif
+#if MCF_NUM_MOTORS >= 3
+        &mcfHwM3,
+#endif
+#if MCF_NUM_MOTORS >= 4
+        &mcfHwM4,
+#endif
+    };
     MCAF_DelayMilliseconds(MCF_POWER_ON_DELAY_MS);
 
-    memset((void *)&mcf, 0, sizeof(mcf));
+    (void)memset((void *)&mcf, 0, sizeof(mcf));
     for (uint16_t k = 0u; k < MCF_NUM_MOTORS; k++)
+    {
         MCF_MotorInit(&mcf.motor[k], motorCfg[k], motorHw[k]);
+    }
 
     /* board level peripheral set-up (equivalent of MCAF_SystemInit), then every motor's inverter */
     MCAF_PIN_MANAGER_Initialize();
     HAL_Initialize();
     for (uint16_t k = 0u; k < MCF_NUM_MOTORS; k++)
+    {
         motorHw[k]->init();
+    }
     HAL_UART_ReconfigureIoMapping();
     MCAF_DiagnosticsInit();
 
@@ -189,7 +201,9 @@ void MCF_Init(void)
 
     /* start the PWM / ADC trigger chain of every motor (equivalent of MCAF_SystemStart) */
     for (uint16_t k = 0u; k < MCF_NUM_MOTORS; k++)
+    {
         motorHw[k]->start();
+    }
     HAL_TMR_TICK_Start();
 }
 
@@ -219,7 +233,9 @@ void MCF_MainLoop(void)
             idle &= (s == MCF_ST_INIT) || (s == MCF_ST_STOPPED) || (s == MCF_ST_FAULT);
         }
         if ((mcf.sys.bootRequest == MCF_BOOT_REQUEST_KEY) && idle)
+        {
             MDFU_BootEntry();             /* sets the boot entry key and resets: does not return */
+        }
         mcf.sys.bootRequest = 0u;         /* wrong key or a motor is not idle: request dropped */
     }
 }

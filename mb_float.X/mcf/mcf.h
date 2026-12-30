@@ -42,10 +42,10 @@
 #include "mcf_config.h"
 #include "mcf_test.h"
 
-typedef struct { float a, b, c; }        MCF_ABC;
-typedef struct { float alpha, beta; }    MCF_AB;
-typedef struct { float d, q; }           MCF_DQ;
-typedef struct { float sin, cos; }       MCF_SINCOS;
+typedef struct { float a; float b; float c; }        MCF_ABC;
+typedef struct { float alpha; float beta; }    MCF_AB;
+typedef struct { float d; float q; }           MCF_DQ;
+typedef struct { float sin; float cos; }       MCF_SINCOS;
 
 typedef struct
 {
@@ -127,8 +127,8 @@ typedef struct
     float minRpm;            /* compensation / accumulation only above this speed [rpm mech]   */
     float accN;              /* samples accumulated                                            */
     float ff;                /* feedforward torque current applied now [A]                     */
-    float a1, b1, a2, b2, a3, b3, a4, b4, a5, b5, a6, b6, a7, b7, a8, b8, a9, b9, a10, b10, a11, b11, a12, b12;   /* table [A]            */
-    float rc1, rs1, rc2, rs2, rc3, rs3, rc4, rs4, rc5, rs5, rc6, rs6, rc7, rs7, rc8, rs8, rc9, rs9, rc10, rs10, rc11, rs11, rc12, rs12;   /* sum(speed ripple * cos / sin(h*theta)) [rad/s] */
+    float a1; float b1; float a2; float b2; float a3; float b3; float a4; float b4; float a5; float b5; float a6; float b6; float a7; float b7; float a8; float b8; float a9; float b9; float a10; float b10; float a11; float b11; float a12; float b12;   /* table [A]            */
+    float rc1; float rs1; float rc2; float rs2; float rc3; float rs3; float rc4; float rs4; float rc5; float rs5; float rc6; float rs6; float rc7; float rs7; float rc8; float rs8; float rc9; float rs9; float rc10; float rs10; float rc11; float rs11; float rc12; float rs12;   /* sum(speed ripple * cos / sin(h*theta)) [rad/s] */
 } MCF_COG;
 
 #define MCF_MOT_PAR_MAGIC 0x307Au
@@ -168,14 +168,14 @@ typedef struct
 #define MCF_HFI_MAGIC 0x4F1Cu
 #define MCF_HFI_NDIR  12          /* pulse directions of the initial position scan (30 deg apart) */
 
-typedef enum
+enum
 {
     MCF_HFI_IDLE = 0,       /* run = 0: zero current, no injection                                       */
     MCF_HFI_SCAN,           /* initial position: voltage pulses in MCF_HFI_NDIR directions -> d axis mod 180 deg */
     MCF_HFI_POLARITY,       /* initial position: two longer pulses along +d / -d -> magnet polarity      */
     MCF_HFI_RUN,            /* HF injection in the estimated d axis, PLL on the q-axis HF current        */
     MCF_HFI_FAIL            /* see mcf.hfi.error; run = 0 clears it                                      */
-} MCF_HFI_STATE;
+};    /* MCF_HFI_STATE */
 
 enum
 {
@@ -217,7 +217,7 @@ typedef struct
     /* ---------------- injection and observer ------------------------ */
     float vh;                /* injection amplitude [V]                                                 */
     float fh;                /* sine frequency [Hz] (injMode = 1)                                       */
-    float ld, lq;            /* motor inductances [H] (set by the tuner)                                */
+    float ld; float lq;            /* motor inductances [H] (set by the tuner)                                */
     float pllBw;             /* PLL natural frequency [rad/s]                                           */
     float pllZeta;           /* PLL damping                                                             */
     float csComp;            /* cross-saturation compensation: angle offset per q current [rad/A]       */
@@ -246,8 +246,8 @@ typedef struct
     float aniso;             /* measured anisotropy (a2/a0 of the pulse currents)                       */
     float anisoExp;          /* anisotropy expected from Ld, Lq = |Lq-Ld|/(Lq+Ld)                       */
     float polMetric;         /* polarity contrast (A0-A1)/(A0+A1)                                       */
-    float scanA0, scanA1, scanA2, scanA3, scanA4, scanA5, scanA6, scanA7, scanA8, scanA9, scanA10, scanA11;   /* scan: current rise along pulse direction k (phi = -180 deg + k * 30 deg) [A] */
-    float polA0, polA1;      /* polarity: current rise along +d and -d [A]                              */
+    float scanA0; float scanA1; float scanA2; float scanA3; float scanA4; float scanA5; float scanA6; float scanA7; float scanA8; float scanA9; float scanA10; float scanA11;   /* scan: current rise along pulse direction k (phi = -180 deg + k * 30 deg) [A] */
+    float polA0; float polA1;      /* polarity: current rise along +d and -d [A]                              */
 
     /* ---------------- internal (visible for debugging) ---------------- */
     uint16_t pulseOn;        /* 1 = current loop bypassed, pulseVnow is applied along theta             */
@@ -263,12 +263,12 @@ typedef struct
     uint16_t magic;          /* MCF_DTC_MAGIC when the firmware has this struct                */
     float volt;              /* dead-time voltage drop per phase [V], 0 = off                  */
     float knee;              /* phase current over which the drop saturates [A]                */
-    float va, vb, vc;        /* compensation added to the phase voltages now [V]               */
+    float va; float vb; float vc;        /* compensation added to the phase voltages now [V]               */
 } MCF_DTC;
 
 #define MCF_HALL_MAGIC 0x4A11u
 
-typedef enum
+enum
 {
     MCF_HALL_IDLE = 0,      /* run = 0: zero current                                                      */
     MCF_HALL_ALIGN,         /* calibration: d current holds the rotor at electrical angle 0               */
@@ -276,9 +276,9 @@ typedef enum
     MCF_HALL_CAL_BWD,       /* calibration: field turns backward, edges are averaged (cancels the lag)    */
     MCF_HALL_RUN,           /* current loop (or speed loop) on the Hall angle                             */
     MCF_HALL_FAIL           /* see mcf.hall.error; run = 0 clears it                                      */
-} MCF_HALL_STATE;
+};    /* MCF_HALL_STATE */
 
-typedef enum
+enum
 {
     MCF_HALL_ERR_NONE = 0,
     MCF_HALL_ERR_INVALID,        /* Hall code 000 or 111: sensor supply / wiring / pin selection (pinA..pinC)  */
@@ -286,7 +286,7 @@ typedef enum
     MCF_HALL_ERR_SEQUENCE,       /* a sector was skipped while running (glitch or lost rotor)                  */
     MCF_HALL_ERR_SPEED,          /* |speed| above 1.5 x maxRpm                                                 */
     MCF_HALL_ERR_NO_TABLE        /* calibrate = 0 but no valid edge table (seq0..5 / edge0..5)                 */
-} MCF_HALL_ERR;
+};    /* MCF_HALL_ERR */
 
 /* Hall-sensor rotor position: mcf.test.operatingMode = MCF_OM_HALL (5, guard key required).
  * The three Hall lines are read from PORT C (default A = RC6, B = RC7, C = RC8: the QEI pins, same connector lines as
@@ -303,7 +303,7 @@ typedef struct
     uint16_t run;            /* 1 = start (calibration, then Hall loop), 0 = stop / clear a failure     */
     uint16_t calibrate;      /* 1 = calibrate at every start, 0 = use seq0..5 / edge0..5                */
     uint16_t speedLoop;      /* 1 = speed loop (speedCmdRpm), 0 = torque current iqCmd                  */
-    uint16_t pinA, pinB, pinC;   /* PORT C bit of Hall A, B, C                                          */
+    uint16_t pinA; uint16_t pinB; uint16_t pinC;   /* PORT C bit of Hall A, B, C                                          */
     uint16_t invert;         /* XOR mask on the 3-bit Hall code                                         */
     float iqCmd;             /* torque current command [A] (speedLoop = 0)                              */
     float idCmd;             /* d current command [A] (speedLoop = 0)                                   */
@@ -326,14 +326,14 @@ typedef struct
     float omega;             /* speed [rad/s el]                                                        */
     float rpm;               /* speed [rpm mech]                                                        */
     float calTheta;          /* forced field angle during the calibration [rad el]                      */
-    uint16_t seq0, seq1, seq2, seq3, seq4, seq5;   /* Hall codes in the order of rising electrical angle */
-    float edge0, edge1, edge2, edge3, edge4, edge5;/* angle at which sector k is entered (rising) [rad el] */
+    uint16_t seq0; uint16_t seq1; uint16_t seq2; uint16_t seq3; uint16_t seq4; uint16_t seq5;   /* Hall codes in the order of rising electrical angle */
+    float edge0; float edge1; float edge2; float edge3; float edge4; float edge5;/* angle at which sector k is entered (rising) [rad el] */
     uint32_t edges;          /* number of transitions since the start                                   */
 } MCF_HALL;
 
 #define MCF_QEI_MAGIC 0x51E1u
 
-typedef enum
+enum
 {
     MCF_QEI_IDLE = 0,       /* run = 0: zero current                                                      */
     MCF_QEI_ALIGN,          /* calibration: d current holds the rotor at electrical angle 0               */
@@ -341,9 +341,9 @@ typedef enum
     MCF_QEI_SETTLE,         /* calibration: rotor settles at electrical angle 0 again, the zero count is taken */
     MCF_QEI_RUN,            /* current loop (or speed loop) on the encoder angle                          */
     MCF_QEI_FAIL            /* see mcf.qei.error; run = 0 clears it                                       */
-} MCF_QEI_STATE;
+};    /* MCF_QEI_STATE */
 
-typedef enum
+enum
 {
     MCF_QEI_ERR_NONE = 0,
     MCF_QEI_ERR_PARAM,           /* counts per revolution or pole pairs not usable                             */
@@ -351,7 +351,7 @@ typedef enum
     MCF_QEI_ERR_RATIO,           /* calibration: counts per electrical revolution differ from cpr / polePairs  */
     MCF_QEI_ERR_NO_ZERO,         /* calibrate = 0 but no valid zero count (zeroOk = 0)                         */
     MCF_QEI_ERR_SPEED            /* |speed| above 1.5 x maxRpm                                                 */
-} MCF_QEI_ERR;
+};    /* MCF_QEI_ERR */
 
 /* Quadrature-encoder rotor position: mcf.test.operatingMode = MCF_OM_QEI (6, guard key required).
  * QEI1 reads A / B / INDEX on RC6 / RC7 / RC8 (the encoder connector; the board switch selects QEI or HALL for these
@@ -425,21 +425,21 @@ typedef struct
     struct
     {
         float vdc;                /* DC bus voltage [V]                  */
-        float ia, ib, ic;         /* phase currents [A]                  */
+        float ia; float ib; float ic;         /* phase currents [A]                  */
         MCF_AB iab;               /* alpha/beta currents [A]             */
         MCF_DQ idq;               /* d/q currents [A]                    */
         float iMag;               /* |idq| [A]                           */
         float temperatureC;       /* reserved                            */
         float potNorm;            /* potentiometer 0..1                  */
-        uint16_t rawIa, rawIb, rawVdc;   /* raw ADC counts (diagnostics) */
+        uint16_t rawIa; uint16_t rawIb; uint16_t rawVdc;   /* raw ADC counts (diagnostics) */
     } meas;
 
     /* ---------------- ADC calibration ------------------------------- */
     struct
     {
-        float offsetA, offsetB;   /* zero-current offsets [raw counts]   */
-        float gainA, gainB;       /* per-core gain compensation (~1.0)   */
-        float sumA, sumB, sumGA, sumGB;
+        float offsetA; float offsetB;   /* zero-current offsets [raw counts]   */
+        float gainA; float gainB;       /* per-core gain compensation (~1.0)   */
+        float sumA; float sumB; float sumGA; float sumGB;
         uint32_t count;
         bool  done;
     } cal;
@@ -462,7 +462,7 @@ typedef struct
         MCF_ABC vabc;
         MCF_ABC duty;             /* 0..1 */
         float vLimit;             /* dq voltage limit [V]                */
-        MCF_PI piD, piQ, piW;
+        MCF_PI piD; MCF_PI piQ; MCF_PI piW;
         uint16_t velDiv;
         int8_t   direction;
     } ctl;
@@ -522,8 +522,8 @@ typedef struct
     /* ---------------- local user interface (1 ms tick) -------------- */
     struct
     {
-        bool     btn1, btn2;      /* debounced */
-        uint16_t db1, db2;
+        bool     btn1; bool btn2;      /* debounced */
+        uint16_t db1; uint16_t db2;
         bool     runEnable;       /* button 1: run enabled (pot mode)                    */
         float    speedRpm;        /* from pot, mech [rpm], signed: centre = 0, + / - = direction */
     } ui;
