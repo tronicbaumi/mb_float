@@ -1,0 +1,11 @@
+{
+ "board_id": "mclv-48v-300w-dspic33ak512mc510",
+ "board_name": "MCLV-48V-300W + dsPIC33AK512MC510 DIM",
+ "board_file": "hardware/boards/mclv-48v-300w_dspic33ak512mc510.yaml",
+ "device": "dsPIC33AK512MC510",
+ "applied": "2026-12-01T15:29:25",
+ "i_fullscale": 22.0441,
+ "v_fullscale": 75.9,
+ "current_inverted": true,
+ "dead_time_ns": 590.0
+}

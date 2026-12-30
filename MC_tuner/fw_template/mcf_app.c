@@ -43,6 +43,9 @@
 #include "timing.h"
 #include "diagnostics.h"
 #include "mdfu_boot_entry.h"
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#include "secure_gate.h"
+#endif
 
 MCF_APP mcf;
 
@@ -96,6 +99,9 @@ static bool Debounce(bool raw, uint16_t *cnt, bool *state)
 
 void MCF_TickStep(void)
 {
+#if defined(MDFU_SECURE) && MDFU_SECURE
+    SECURE_GateTick();
+#endif
     const bool press1 = Debounce(HAL_ButtonGp1RawInput(), &mcf.ui.db1, &mcf.ui.btn1);
     const bool press2 = Debounce(HAL_ButtonGp2RawInput(), &mcf.ui.db2, &mcf.ui.btn2);
 
@@ -192,6 +198,17 @@ void MCF_MainLoop(void)
     MCAF_DiagnosticsStepMain();           /* X2Cscope communication */
     HAL_WATCHDOG_Timer_Clear();
     mcf.sys.mainCount++;
+#if defined(MDFU_SECURE) && MDFU_SECURE
+    {
+        bool gateIdle = true;
+        for (uint16_t k = 0u; k < MCF_NUM_MOTORS; k++)
+        {
+            const MCF_STATE s = mcf.motor[k].sys.state;
+            gateIdle &= (s == MCF_ST_INIT) || (s == MCF_ST_STOPPED) || (s == MCF_ST_FAULT);
+        }
+        SECURE_GateService(gateIdle, &mcf, sizeof(mcf));
+    }
+#endif
 
     if (mcf.sys.bootRequest != 0u)
     {

@@ -35,8 +35,19 @@
 
 // Configuration bits: selected in the GUI
 
+// secured boot loader (MDFU_SECURE, see bootloader.X/README.md)
+#if defined(__has_include)
+#if __has_include("secure_boot_options.h")
+#include "secure_boot_options.h"
+#endif
+#endif
+
 // FCP
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#pragma config FCP_CP = ON    //no read back with a programmer (a chip erase removes it)
+#else
 #pragma config FCP_CP = OFF    //Memory protection enable bit->Memory protection is disabled
+#endif
 #pragma config FCP_CRC = OFF    //CRC enable bit->CRC is disabled
 #pragma config FCP_WPUCA = OFF    //User configuration areas write protection enable bits->Protection is disabled
 
@@ -90,7 +101,11 @@
 #pragma config FPR0ST_START = 0x000    //Region start address bits
 
 // FPR0END
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#pragma config FPR0END_END = 0x009    //boot loader up to 0x809FFF
+#else
 #pragma config FPR0END_END = 0x005    //Region end address bits
+#endif
 
 /* -----------------------------------------------------------------------------
  * Flash Protection Region 1
@@ -127,11 +142,37 @@
 #pragma config FPR1CTRL_RTYPE = FIRMWARE    //Region type selection bits->Firmware configurable region
 
 // FPR1ST
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#pragma config FPR1ST_START = 0x00A    //application from 0x80A000
+#else
 #pragma config FPR1ST_START = 0x006    //Region start address bits
+#endif
 
 // FPR1END
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#pragma config FPR1END_END = 0x01E    //application up to 0x81EFFF
+#else
 #pragma config FPR1END_END = 0x7ff    //Region end address bits
+#endif
 
+#if defined(MDFU_SECURE) && MDFU_SECURE
+// security version counter 0x81F000, written by the boot loader only
+// FPR2CTRL
+#pragma config FPR2CTRL_RDIS = OFF    //Region protection disable bit->Protection is disabled
+#pragma config FPR2CTRL_ERAO = ON    //Error Report Address Only->ECC error reporting restricted to address only (dsPIC33AK512MC510)
+#pragma config FPR2CTRL_PSEL = BOTH    //Partition Select->Both Panels (dsPIC33AK512MC510)
+#pragma config FPR2CTRL_EX = OFF    //Execute permission bit->Code execution is enabled
+#pragma config FPR2CTRL_RD = ON    //Read permission bit->Read operation is enabled
+#pragma config FPR2CTRL_WR = OFF    //Write permission bit->Write and erase operation is enabled
+#pragma config FPR2CTRL_CRC = ON    //CRC enable bit->NVM controller CRC calculation is enabled
+#pragma config FPR2CTRL_RTYPE = FIRMWARE    //Region type selection bits->Firmware configurable region
+
+// FPR2ST
+#pragma config FPR2ST_START = 0x01F    //Region start address bits
+
+// FPR2END
+#pragma config FPR2END_END = 0x01F    //Region end address bits
+#else
 // FPR2CTRL
 #pragma config FPR2CTRL_RDIS = ON    //Region protection disable bit->Protection is disabled
 #pragma config FPR2CTRL_ERAO = ON    //Error Report Address Only->ECC error reporting restricted to address only (dsPIC33AK512MC510)
@@ -147,6 +188,7 @@
 
 // FPR2END
 #pragma config FPR2END_END = 0x7ff    //Region end address bits
+#endif
 
 // FPR3CTRL
 #pragma config FPR3CTRL_RDIS = ON    //Region protection disable bit->Protection is disabled
@@ -241,18 +283,32 @@
  * examples provided with this demo. 
  * 
  */
+#if !(defined(MDFU_SECURE) && MDFU_SECURE)
 #warning "The FIRT bit prevents non-IRT code from accessing IRT code and should be enabled once development is complete and before to releasing to production. It is currently disabled to allow for debugging."
+#endif
 // FIRT
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#pragma config FIRT_IRT = ON    //the application cannot read the boot loader region (keys)
+#else
 #pragma config FIRT_IRT = OFF    //Immutable Root of Trust enable bit->Immutable root of trust (IRT) regions are disabled
+#endif
 
 // FSECDBG
 #pragma config FSECDBG_SECDBG = OFF    //Secure debug enable bit->Secure debug is disabled
 
 // FPED
+#if defined(SECURE_PERMANENT_LOCK) && SECURE_PERMANENT_LOCK
+#pragma config FPED_ICSPPED = ON    //PERMANENT: a programmer can never erase or program this chip again
+#else
 #pragma config FPED_ICSPPED = OFF    //ICSP Program and Erase disable bit->ICSP can program and erase
+#endif
 
 // FEPUCB
+#if defined(SECURE_PERMANENT_LOCK) && SECURE_PERMANENT_LOCK
+#pragma config FEPUCB_EPUCB = 0x84C1F396    //PERMANENT: the configuration words above can not be erased
+#else
 #pragma config FEPUCB_EPUCB = 0xffffffff    //UCB erase protection bits
+#endif
 
 // FWPUCB
 #pragma config FWPUCB_WPUCB = 0xffffffff    //UCB write protection bits

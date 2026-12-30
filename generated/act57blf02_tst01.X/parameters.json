@@ -1,0 +1,324 @@
+{
+ "generated": "2026-12-28T15:09:58",
+ "optimisation": "2",
+ "harness": true,
+ "pwm_hz": 20000.0,
+ "control_hz": 20000.0,
+ "motors": [
+  {
+   "name": "motor 1",
+   "macros": {
+    "MCF_POLE_PAIRS": 4.0,
+    "MCF_I_RATED": 8.0,
+    "MCF_RS": 0.2078,
+    "MCF_LD": 0.00013628999999999998,
+    "MCF_LQ": 0.00015746,
+    "MCF_L0": 0.00014687999999999998,
+    "MCF_KE_MECH": 0.0380452,
+    "MCF_FAULT_I_PEAK": 21.2,
+    "MCF_KP_ID": 0.8582774996757507,
+    "MCF_KI_ID": 1305.5389404296875,
+    "MCF_KP_IQ": 0.2968102991580963,
+    "MCF_KI_IQ": 391.6617126464844,
+    "MCF_KP_W": 0.01033813040703535,
+    "MCF_KI_W": 0.10826060175895691,
+    "MCF_PLL_KFILT_ESDQ": 731.8,
+    "MCF_PLL_KFILT_VEL": 456.5,
+    "MCF_SPEED_MIN_RPM": 157.44025835128858,
+    "MCF_SPEED_ACCEL_MECH": 3038.840782070694,
+    "MCF_SPEED_DECEL_MECH": 3038.840782070694,
+    "MCF_ST_CURRENT": 2.4,
+    "MCF_ST_RAMP_A_PER_ISR": 0.00048,
+    "MCF_ST_ACCEL0": 335.1032163829113,
+    "MCF_ST_ACCEL1": 335.1032163829113,
+    "MCF_ST_VEL_THRESH0": 158.27621088501994,
+    "MCF_ST_VEL_THRESH1": 263.79368480836655,
+    "MCF_ST_DAMP_THRESH": 105.51747392334663,
+    "MCF_ST_DAMP_GAIN": 0.01819603833005695,
+    "MCF_ST_DAMP_IQMAX": 0.312,
+    "MCF_ST_RAMPDOWN_END_I": 0.12,
+    "MCF_PLL_LS_THRESHOLD": 970.5515494928152,
+    "MCF_PLL_BASE_SPEED": 94.96572653101195,
+    "MCF_PLL_DI_LIMIT": 24054.760697692887,
+    "MCF_STOP_TRACK_MIN_RPM": 314.88051670257715,
+    "MCF_COG_RPM_FULL": 579.2552873522994,
+    "MCF_COG_RPM_ZERO": 1158.5105747045989,
+    "MCF_SPEED_MAX_RPM": 3000.0,
+    "MCF_FAULT_OVERSPEED_RPM": 3900.0,
+    "MCF_IQ_MAX": 8.0,
+    "MCF_FAULT_I_MAG": 9.6,
+    "MCF_PWM_FREQ_HZ": 20000.0,
+    "MCF_MODULATION": 0.0,
+    "MCF_SHUNT_MODE": 0.0,
+    "MCF_AI_ENABLE": 0.0,
+    "MCF_FW_ENABLE": 0.0
+   },
+   "rows": [
+    [
+     "Pole pairs",
+     "4",
+     "",
+     "MCF_POLE_PAIRS"
+    ],
+    [
+     "Rated current (peak)",
+     "8.00",
+     "A",
+     "MCF_I_RATED"
+    ],
+    [
+     "Stator resistance Rs (line-neutral)",
+     "0.2078",
+     "ohm",
+     "MCF_RS"
+    ],
+    [
+     "Inductance Ld",
+     "136.3",
+     "uH",
+     "MCF_LD"
+    ],
+    [
+     "Inductance Lq",
+     "157.5",
+     "uH",
+     "MCF_LQ"
+    ],
+    [
+     "Mean inductance L0 = (Ld+Lq)/2",
+     "146.9",
+     "uH",
+     "MCF_L0"
+    ],
+    [
+     "BEMF constant Ke (mechanical)",
+     "0.03805",
+     "V/(rad/s)",
+     "MCF_KE_MECH"
+    ],
+    [
+     "Overcurrent trip, phase peak (software; CMP3 short-circuit window at full scale)",
+     "21.2",
+     "A",
+     "MCF_FAULT_I_PEAK"
+    ],
+    [
+     "Current PI d: Kp",
+     "0.8583",
+     "V/A",
+     "MCF_KP_ID"
+    ],
+    [
+     "Current PI d: Ki",
+     "1305.5",
+     "V/A/s",
+     "MCF_KI_ID"
+    ],
+    [
+     "Current PI q: Kp",
+     "0.2968",
+     "V/A",
+     "MCF_KP_IQ"
+    ],
+    [
+     "Current PI q: Ki",
+     "391.7",
+     "V/A/s",
+     "MCF_KI_IQ"
+    ],
+    [
+     "Speed PI: Kp",
+     "0.01034",
+     "A/(rad/s el)",
+     "MCF_KP_W"
+    ],
+    [
+     "Speed PI: Ki",
+     "0.1083",
+     "A/(rad/s el)/s",
+     "MCF_KI_W"
+    ],
+    [
+     "Estimator: e_dq filter pole",
+     "732",
+     "rad/s",
+     "MCF_PLL_KFILT_ESDQ"
+    ],
+    [
+     "Estimator: speed filter pole",
+     "456",
+     "rad/s",
+     "MCF_PLL_KFILT_VEL"
+    ],
+    [
+     "Setup: minimum speed [rpm]",
+     "157.44",
+     "",
+     "MCF_SPEED_MIN_RPM"
+    ],
+    [
+     "Setup: speed slew, accelerating [rad/s^2 mech]",
+     "3038.8",
+     "",
+     "MCF_SPEED_ACCEL_MECH"
+    ],
+    [
+     "Setup: speed slew, decelerating [rad/s^2 mech]",
+     "3038.8",
+     "",
+     "MCF_SPEED_DECEL_MECH"
+    ],
+    [
+     "Setup: I-f startup current [A]",
+     "2.4",
+     "",
+     "MCF_ST_CURRENT"
+    ],
+    [
+     "Setup: startup current ramp [A per ISR]",
+     "9.6",
+     "",
+     "MCF_ST_RAMP_A_PER_ISR"
+    ],
+    [
+     "Setup: I-f acceleration 0 [rad/s^2 el]",
+     "335.1",
+     "",
+     "MCF_ST_ACCEL0"
+    ],
+    [
+     "Setup: I-f acceleration 1 [rad/s^2 el]",
+     "335.1",
+     "",
+     "MCF_ST_ACCEL1"
+    ],
+    [
+     "Setup: end of acceleration 0 [rad/s el]",
+     "158.28",
+     "",
+     "MCF_ST_VEL_THRESH0"
+    ],
+    [
+     "Setup: handover speed [rad/s el]",
+     "263.79",
+     "",
+     "MCF_ST_VEL_THRESH1"
+    ],
+    [
+     "Setup: startup damping threshold [rad/s el]",
+     "105.52",
+     "",
+     "MCF_ST_DAMP_THRESH"
+    ],
+    [
+     "Setup: startup damping gain [A/(rad/s el)]",
+     "0.018196",
+     "",
+     "MCF_ST_DAMP_GAIN"
+    ],
+    [
+     "Setup: startup damping limit [A]",
+     "0.312",
+     "",
+     "MCF_ST_DAMP_IQMAX"
+    ],
+    [
+     "Setup: handover end current [A]",
+     "0.12",
+     "",
+     "MCF_ST_RAMPDOWN_END_I"
+    ],
+    [
+     "Setup: estimator low-speed threshold [rad/s el]",
+     "970.55",
+     "",
+     "MCF_PLL_LS_THRESHOLD"
+    ],
+    [
+     "Setup: estimator sign-selection speed [rad/s el]",
+     "94.966",
+     "",
+     "MCF_PLL_BASE_SPEED"
+    ],
+    [
+     "Setup: estimator di/dt clamp [A/s]",
+     "24055",
+     "",
+     "MCF_PLL_DI_LIMIT"
+    ],
+    [
+     "Setup: stop: inverter released below [rpm]",
+     "314.88",
+     "",
+     "MCF_STOP_TRACK_MIN_RPM"
+    ],
+    [
+     "Setup: cogging compensation full up to [rpm]",
+     "579.26",
+     "",
+     "MCF_COG_RPM_FULL"
+    ],
+    [
+     "Setup: cogging compensation off above [rpm]",
+     "1158.5",
+     "",
+     "MCF_COG_RPM_ZERO"
+    ],
+    [
+     "Run: maximum speed (pot full scale / remote limit)",
+     "3000",
+     "rpm",
+     "MCF_SPEED_MAX_RPM"
+    ],
+    [
+     "Run: overspeed fault",
+     "3900",
+     "rpm",
+     "MCF_FAULT_OVERSPEED_RPM"
+    ],
+    [
+     "Run: speed-PI current limit",
+     "8.00",
+     "A",
+     "MCF_IQ_MAX"
+    ],
+    [
+     "Run: |idq| fault (10 ms)",
+     "9.60",
+     "A",
+     "MCF_FAULT_I_MAG"
+    ],
+    [
+     "PWM frequency",
+     "20.0",
+     "kHz",
+     "MCF_PWM_FREQ_HZ"
+    ],
+    [
+     "Modulation (zero-sequence voltage of the PWM)",
+     "0",
+     "",
+     "MCF_MODULATION"
+    ],
+    [
+     "Current measurement",
+     "0",
+     "",
+     "MCF_SHUNT_MODE"
+    ],
+    [
+     "Speed controller",
+     "0",
+     "",
+     "MCF_AI_ENABLE"
+    ],
+    [
+     "Field weakening",
+     "0",
+     "",
+     "MCF_FW_ENABLE"
+    ]
+   ]
+  }
+ ]
+}

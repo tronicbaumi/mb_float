@@ -55,6 +55,9 @@
 #include "diagnostics.h"
 #include "mcf_test.h"
 #include "mdfu_boot_entry.h"
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#include "secure_gate.h"
+#endif
 
 MCF_DATA mcf;
 
@@ -2127,6 +2130,9 @@ static bool Debounce(bool raw, uint16_t *cnt, bool *state)
 
 void MCF_TickStep(void)
 {
+#if defined(MDFU_SECURE) && MDFU_SECURE
+    SECURE_GateTick();
+#endif
     MotParUpdate();
     HfiParUpdate();
     QeiParUpdate();
@@ -2307,6 +2313,13 @@ void MCF_MainLoop(void)
     MCF_TestStepMain(&mcf.systest);       /* test harness: seizure / stack overflow tests */
     HAL_WATCHDOG_Timer_Clear();
     mcf.sys.mainCount++;
+#if defined(MDFU_SECURE) && MDFU_SECURE
+    {
+        const MCF_STATE st = mcf.sys.state;
+        SECURE_GateService((st == MCF_ST_INIT) || (st == MCF_ST_STOPPED) || (st == MCF_ST_FAULT)
+                           || (st == MCF_ST_TEST_DISABLE), &mcf, sizeof(mcf));
+    }
+#endif
 
     if (mcf.sys.bootRequest != 0u)
     {

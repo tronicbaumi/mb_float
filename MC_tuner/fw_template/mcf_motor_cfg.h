@@ -64,6 +64,7 @@ typedef struct
     /* current measurement: MCF_ISENSE_TWO / _THREE phase shunts, _SINGLE DC-link shunt (mcf_shunt.h) */
     uint16_t iSense;
     float    ssMinWindowNs, ssSampleDelayNs;
+    float    ssSign;             /* +1 / -1: polarity of the DC-link current channel (not that of iSign) */
     /* neural speed controller (MCF_AI_BUILD, mcf_ai_speed.h; values from MC_tuner/ai_speed.py) */
     uint16_t aiEnable, aiTrim;
     float    aiA;                /* torque gain at the measured inertia [(rad/s el)/s per A] */
@@ -261,6 +262,9 @@ typedef struct
 #ifndef MCF_SS_MIN_WINDOW_NS
 #define MCF_SS_MIN_WINDOW_NS   2000.0f
 #endif
+#ifndef MCF_SS_SIGN
+#define MCF_SS_SIGN 1.0f
+#endif
 #ifndef MCF_SS_SAMPLE_DELAY_NS
 #define MCF_SS_SAMPLE_DELAY_NS 1500.0f
 #endif
@@ -301,7 +305,7 @@ typedef struct
     .pwmPeriodCounts = MCF_PWM_PERIOD_COUNTS, .dutyMin = MCF_DUTY_MIN, .dutyMax = MCF_DUTY_MAX,      \
     .vlimPerVdc = MCF_VLIM_PER_VDC, .modulation = (uint16_t)(MCF_MODULATION + 0.5f),                  \
     .iSense = (uint16_t)(MCF_SHUNT_MODE + 0.5f), .ssMinWindowNs = MCF_SS_MIN_WINDOW_NS,           \
-    .ssSampleDelayNs = MCF_SS_SAMPLE_DELAY_NS,                                                       \
+    .ssSampleDelayNs = MCF_SS_SAMPLE_DELAY_NS, .ssSign = MCF_SS_SIGN,                                                       \
     .aiEnable = (uint16_t)(MCF_AI_ENABLE + 0.5f), .aiTrim = (uint16_t)(MCF_AI_TRIM + 0.5f),          \
     .aiA = MCF_AI_A, .aiKi = MCF_AI_KI, .aiOutA = MCF_AI_OUT_A, .aiKmodel = MCF_AI_KMODEL,           \
     .aiKlag = MCF_AI_KLAG, .aiW = MCF_AI_WEIGHTS,                                                       \

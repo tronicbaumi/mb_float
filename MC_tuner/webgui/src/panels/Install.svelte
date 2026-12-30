@@ -26,6 +26,15 @@
         <button onclick={refreshProgrammers} disabled={running || install.searching}
                 title="search again for connected programmers">Refresh</button>
       </div>
+      {#if boot.secure}
+        <div class="secure" data-field="secure-note">
+          <b>Encrypted boot loader</b> is ticked (Boot loader tab): both are built with the keys of<br />
+          <span class="plain">{boot.keys || '(no key file)'}</span>
+          <label title="IRREVERSIBLE: disables erasing and programming with a programmer for good">
+            <input type="checkbox" bind:checked={install.permanent} disabled={running} data-field="permanent" />
+            Permanent lock (cannot be undone: the chip can never be programmed with a programmer again)</label>
+        </div>
+      {/if}
       <div class="info {boot.prog.tone}" data-field="prog">{boot.prog.text}
         {#each boot.prog.lines as l, i (i)}<br /><span class="plain">{l}</span>{/each}</div>
 
@@ -54,6 +63,8 @@
   .plain { color: var(--fg); font-family: Consolas, monospace; font-size: 11px; }
   .buttons { display: flex; gap: 6px; margin-top: 6px; }
   .gap { flex: 1; }
+  .secure { border: 1px solid var(--border); border-radius: 3px; padding: 6px 8px; line-height: 1.5; }
+  .secure label { display: flex; gap: 4px; align-items: center; color: #c03030; }
   .program { background: #9a5a2a; color: white; font-weight: bold; border-color: #7a4520; }
   .program:disabled { background: #c9a78f; color: #eee; }
   .good { color: #2f8a2f; }

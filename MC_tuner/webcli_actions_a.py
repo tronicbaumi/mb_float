@@ -226,7 +226,7 @@ class TuningActions:
 
     # ================================================================ turnkey
     def a_turnkey_check(self, arg):
-        if self.connected:
+        if self.connected and self.args.sim:
             return "connected: turnkey runs right away"
         if self.args.sim:
             return "simulator: turnkey connects and runs"
@@ -234,6 +234,8 @@ class TuningActions:
         chk = self.call("turnkey.check", timeout=1800, port=c["port"], baud=int(c["baud"]), elf=c["elf"] or self.gui.default_elf)
         if chk["action"] == "error":
             raise Fail("the harness can not be loaded: " + "; ".join(chk["errors"]))
+        if chk["action"] == "program":
+            return "the boot loader is not on the chip: turnkey programs boot loader + tuner harness with the programmer first"
         if chk["action"] == "load":
             return f"the chip runs {chk['what']}: turnkey loads the harness {chk['image']} with the boot loader first"
         return "the tuner harness runs: turnkey connects"
@@ -249,7 +251,7 @@ class TuningActions:
             raise Fail(err)
         if self.monitor:
             self.a_disconnect("")
-        if not self.connected:                                   # turnkey.svelte.js prepare()
+        if not self.connected or not self.args.sim:              # turnkey.svelte.js prepare()
             if not self.args.sim:
                 c = g.v["conn"]
                 chk = self.call("turnkey.check", timeout=1800, port=c["port"], baud=int(c["baud"]),
@@ -257,13 +259,21 @@ class TuningActions:
                 if chk["action"] == "error":
                     raise Fail("the turnkey tuning needs the tuner harness mb_float.X, and it can not be loaded with the boot "
                                "loader: " + "; ".join(chk["errors"]))
+                if chk["action"] == "program":
+                    if self.connected:
+                        self.a_disconnect("")
+                    self.out("          the boot loader is not on the chip: programming boot loader + tuner harness "
+                             "(erases the chip) ...")
+                    if not self.call("turnkey.program_bootloader", timeout=1800, port=c["port"], baud=int(c["baud"])):
+                        raise Fail("the boot loader could not be programmed")
                 if chk["action"] == "load":
                     self.out(f"          the chip runs {chk['what']}: loading the tuner harness with the boot loader ...")
                     ok = self.call("turnkey.load_harness", timeout=900, port=c["port"], image=chk["image"],
                                    request=bool(chk["request"]), baud=int(c["baud"]))
                     if not ok:
                         raise Fail("harness not loaded: the new firmware did not answer")
-            self.a_connect("")
+            if not self.connected:
+                self.a_connect("")
             if not self.connected:
                 raise Fail("no connection to the tuner harness")
         i = g.v["ident"]

@@ -120,6 +120,7 @@ class Server(TuningMixin, RotorMixin, SensorsMixin, ExportMixin, X2cMixin, BootM
         self.motor_cfg: Optional[dict] = None          # motor setup of the measurement (for the firmware export)
         self.motor_xml = None                          # motorBench motor file loaded last (motor_xml.MotorXml; export tab)
         self.running_elf = ""                          # ELF of the firmware this GUI loaded last with the boot loader
+        self.secured_board = False                     # the connected board runs behind the encrypted boot loader
         self.live_kind = ""                            # the live mode that runs: "i" current, "w" speed, "e" estimator ...
         self.harness_lock = threading.Lock()           # one build of the tuner harness at a time
         self.quit = threading.Event()
@@ -405,7 +406,13 @@ class Server(TuningMixin, RotorMixin, SensorsMixin, ExportMixin, X2cMixin, BootM
 
         def work():
             ident = None
+            self.secured_board = False
             if isinstance(be, HardwareBackend):
+                board = boot_update.secured_info(be.port, be.baud)        # encrypted boot loader: X2Cscope is locked
+                self.secured_board = board is not None
+                if board is not None and board["locked"]:
+                    raise TunerAbort("SECURED-LOCKED: the board runs the encrypted boot loader and is locked - unlock it "
+                                     "with its key file first")
                 # which firmware runs? its code CRC (image header in flash) selects the ELF: harness or a generated project
                 crc = boot_update.running_code_crc(be.port, be.baud)
                 ident = boot_update.elf_for_code_crc(crc, candidates) if crc is not None else None
@@ -621,20 +628,47 @@ class Server(TuningMixin, RotorMixin, SensorsMixin, ExportMixin, X2cMixin, BootM
     def m_turnkey_info(self):
         return {"stages": [{"key": k, "label": lbl, "expected_s": TK_EXPECTED_S[k]} for k, lbl in TURNKEY_STAGES]}
 
+    def _turnkey_refuse_secured(self):
+        """reading the boot loader region of a secured board (IRT) would trap, and turnkey knows plain firmware only"""
+        raise RpcError("turnkey is not available with the encrypted boot loader: commission the motor with the plain boot "
+                       "loader, then install the encrypted one (Boot loader tab)")
+
     def m_turnkey_check(self, port: str, baud: int = 115200, elf: str = ""):
-        """before a turnkey run without connection: which firmware runs on the chip?
-        -> {"action": "connect"} | {"action": "load", "what", "image", "request"} | {"action": "error", "errors"}"""
-        if self.connected:
-            return {"action": "connect"}
+        """before a turnkey run: is the boot loader on the chip, and which firmware runs?
+        -> {"action": "connect"} | {"action": "program", "match"} (the boot loader is missing: turnkey.program_bootloader)
+        | {"action": "load", "what", "image", "request"} | {"action": "error", "errors"}"""
+        if self.connected and self.secured_board:
+            self._turnkey_refuse_secured()
+        if self.connected:                                     # read the boot loader over the open connection
+            if not isinstance(self.backend, HardwareBackend):
+                return {"action": "connect"}
+            boot_hex = self._turnkey_boot_hex()
+            be = self.backend
+            match = self.job(lambda: boot_update.bootloader_match(be.x2c.lnet, boot_hex), cancel_reset=False)
+            return self._turnkey_no_bootloader(match) or {"action": "connect"}
         if hasattr(self, "x2c_close_own"):
             self.x2c_close_own()                               # a generated project connected for the pyX2Cscope tab
+        try:                                                   # a secured board must not get near bootloader_match
+            secured = bool(port) and boot_update.secured_info(port, int(baud)) is not None
+        except boot_update.PortBusy:
+            secured = False                                    # reported below
+        if secured:
+            self._turnkey_refuse_secured()
         try:                                                   # the turnkey run needs the harness: build it when missing
             self.ensure_harness("the turnkey tuning needs it")
         except RpcError as exc:
             self.log("turnkey: not started - the harness can not be loaded with the boot loader")
             return {"action": "error", "errors": [str(exc)]}
         candidates = self._turnkey_candidates(elf)
-        self.log("turnkey: checking the firmware on the chip ...")
+        boot_hex = self._turnkey_boot_hex()
+        self.log("turnkey: checking the boot loader and the firmware on the chip ...")
+        try:                                                   # any firmware that answers X2Cscope, known or not
+            match = self.job(lambda: boot_update.bootloader_match_on_port(port, boot_hex, int(baud)))
+        except boot_update.PortBusy as exc:
+            raise RpcError(f"port {port} is busy: {exc}") from None
+        missing = self._turnkey_no_bootloader(match)
+        if missing:
+            return missing
 
         def work():
             crc = boot_update.running_code_crc(port, int(baud))
@@ -649,9 +683,7 @@ class Server(TuningMixin, RotorMixin, SensorsMixin, ExportMixin, X2cMixin, BootM
         if crc is not None and not ident:                      # none of the known builds: no boot request to unknown addresses
             self.log(f"turnkey: unknown firmware (code CRC 0x{crc:08X}) - connecting with the ELF of the connection ...")
             return {"action": "connect"}
-        image = self.harness_image()
-        errs = (boot_compat.check_project(hardware.MB_FLOAT)[0] if image
-                else ["the harness mb_float.X is not built"])
+        image, errs = self._turnkey_harness()
         if not errs:
             try:
                 boot_image.load_image(image)
@@ -673,6 +705,65 @@ class Server(TuningMixin, RotorMixin, SensorsMixin, ExportMixin, X2cMixin, BootM
         if hasattr(self, "_boot_candidates"):
             out += [e for e in self._boot_candidates(elf or DEFAULT_ELF) if e not in out]
         return out
+
+    def _turnkey_harness(self):
+        """(harness image, errors against the boot loader).  A build that does not fit (made without the post build step,
+        outdated) is rebuilt once."""
+        def state():
+            img = self.harness_image()
+            return img, (boot_compat.check_project(hardware.MB_FLOAT)[0] if img else ["the harness mb_float.X is not built"])
+
+        image, errs = state()
+        if errs and all(e.startswith("build:") for e in errs):
+            self.log("turnkey: the harness build does not fit the boot loader (" + "; ".join(errs) + ") - building it again ...")
+            good, out = self.job(lambda: fw_export.build_project(hardware.MB_FLOAT, log=lambda t: print(t, file=sys.stderr)))
+            if not good:
+                return image, errs + [ln.strip() for ln in out.splitlines() if "error" in ln.lower()][:4]
+            image, errs = state()
+        return image, errs
+
+    def _turnkey_boot_hex(self) -> str:
+        """the boot loader build, the reference for the check and for programming; built when it is missing"""
+        path = boot_update.bootloader_hex()
+        if not os.path.exists(path):
+            self.log("turnkey: the boot loader bootloader.X is not built - building it ...")
+            good, out = boot_update.build_bootloader(self.log)
+            path = boot_update.bootloader_hex()
+            if not good or not os.path.exists(path):
+                errs = [ln.strip() for ln in out.splitlines() if "error" in ln.lower()][:4] or [out.strip()[-300:]]
+                raise RpcError("the boot loader bootloader.X could not be built: " + " | ".join(errs))
+        return path
+
+    def _turnkey_no_bootloader(self, match: Optional[float]) -> Optional[dict]:
+        if match is None or match >= boot_update.BOOT_MATCH:   # None: nothing answers, the chip cannot be read
+            return None
+        self.log(f"turnkey: the boot loader is not on the chip ({match * 100:.0f} % of it matches)")
+        return {"action": "program", "match": round(match, 3)}
+
+    def m_turnkey_program_bootloader(self, port: str, programmer: str = "", baud: int = 115200):
+        """erases the chip and programs boot loader + tuner harness with the programmer, then waits for the harness to
+        answer on `port` -> True when it does"""
+        if self.connected:
+            raise RpcError("disconnect first")
+        if hasattr(self, "x2c_close_own"):
+            self.x2c_close_own()
+        if not boot_update.list_programmers():
+            raise RpcError("the boot loader has to be programmed, and no Microchip programmer is connected (on the MCLV "
+                           "board: the USB connector of the on-board PKoB4)")
+        _image, errs = self._turnkey_harness()                 # before the chip is erased
+        if errs:
+            raise RpcError("the tuner harness can not be used with the boot loader: " + "; ".join(errs))
+        self.log("turnkey: programming boot loader + tuner harness (this erases the chip) ...")
+        res = self.job(lambda: self.m_boot_program(image="", programmer=programmer))
+        if not res["ok"]:
+            raise RpcError("programming the boot loader failed: " + " | ".join(res["lines"]))
+        img = boot_image.load_image(res["image"])[0]
+        ok = self.job(lambda: boot_update.verify_running(port, img, int(baud), wait_s=8.0))
+        stem = os.path.splitext(res["image"])[0]
+        self.running_elf = stem + ".elf" if os.path.exists(stem + ".elf") else ""
+        self.log("turnkey: boot loader and tuner harness programmed" + (", the harness answers" if ok else
+                 " - but the harness does not answer on " + port))
+        return bool(ok)
 
     def m_turnkey_load_harness(self, port: str, image: str, request: bool, baud: int = 115200):
         """loads the harness image with the boot loader (MDFU), then checks that it runs; returns that check"""

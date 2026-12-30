@@ -42,8 +42,31 @@ def _read(p: str) -> str:
         return fh.read()
 
 
+def _plain(text: str) -> str:
+    """what a plain build sees of a file: without the branches of the secured boot loader (MDFU_SECURE, permanent lock), so
+    that projects generated before it existed still count as compatible"""
+    out: List[str] = []
+    stack: List[List[bool]] = []                        # [is a secure condition, lines are kept]
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("#if"):
+            secure = "MDFU_SECURE" in s or "SECURE_PERMANENT_LOCK" in s
+            stack.append([secure, not secure or s.startswith("#if !")])
+            if secure:
+                continue
+        elif s.startswith("#else") and stack and stack[-1][0]:
+            stack[-1][1] = not stack[-1][1]
+            continue
+        elif s.startswith("#endif") and stack:
+            if stack.pop()[0]:
+                continue
+        if all(keep for _secure, keep in stack):
+            out.append(line)
+    return "\n".join(out)
+
+
 def _pragmas(p: str) -> List[str]:
-    return [l.strip() for l in _read(p).splitlines() if l.strip().startswith("#pragma config")]
+    return [l.strip() for l in _plain(_read(p)).splitlines() if l.strip().startswith("#pragma config")]
 
 
 def boot_key_address(boot_project: Optional[str] = None) -> Optional[int]:
@@ -135,7 +158,7 @@ def check_project(proj: str, src_project: Optional[str] = None, boot_project: Op
     if have_boot_src:
         for h in SHARED_MDFU:
             p = os.path.join(proj, "mdfu", h)
-            if os.path.exists(p) and _read(p) != _read(os.path.join(boot_project, "mdfu", h)):
+            if os.path.exists(p) and _plain(_read(p)) != _plain(_read(os.path.join(boot_project, "mdfu", h))):
                 err.append(f"mdfu/{h} differs from the boot loader's")
         if not os.path.exists(cb) or _pragmas(cb) != _pragmas(os.path.join(boot_project, CONFIG_BITS)):
             err.append("configuration bits (config_bits.c) differ from the boot loader's")

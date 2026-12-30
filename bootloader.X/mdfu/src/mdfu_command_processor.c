@@ -42,6 +42,9 @@ Copyright (c) [2012-2024] Microchip Technology Inc.
 #include "mdfu_transport.h"
 #include "mdfu_verification.h"
 #include "mdfu_boot_demo.h"
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#include "secure_boot.h"
+#endif
 
 #ifdef MDFU_CONFIG_DEDICATED_DOWNLOAD_PARTITION
 #include "mdfu_partition_download.h"
@@ -354,7 +357,12 @@ static enum MDFU_COMMAND_RESULT executeCommandInSession(command_parser *command,
         }
         break;
     case MDFU_COMMAND_WRITE_CHUNK:
+#if defined(MDFU_SECURE) && MDFU_SECURE
+        /* manifest first (nothing is erased before its signature is checked), then the image, decrypted on the fly */
+        if (SECURE_UpdateWrite(command->dataPayload, command->dataLength))
+#else
         if (UPDATE_PARTITION.write(currentOffset, command->dataLength, command->dataPayload) == MDFU_PARTITION_STATUS_SUCCESS)
+#endif
         {
             currentOffset += command->dataLength;
             result = MDFU_COMMAND_SESSION_IN_PROGRESS;
@@ -367,7 +375,16 @@ static enum MDFU_COMMAND_RESULT executeCommandInSession(command_parser *command,
         break;
     case MDFU_COMMAND_GET_IMAGE_STATE:
     {
+#if defined(MDFU_SECURE) && MDFU_SECURE
+        enum MDFU_VERIFY_CODE verifyCode = SECURE_UpdateFinish() ? MDFU_Verify(&UPDATE_PARTITION)
+                                                                 : MDFU_VERIFY_CODE_INVALID_SIGNATURE;
+        if ((verifyCode == MDFU_VERIFY_CODE_SUCCESS) && (SECURE_UpdateCommitVersion() == false))
+        {
+            verifyCode = MDFU_VERIFY_CODE_FAILURE_UNKNOWN;
+        }
+#else
         enum MDFU_VERIFY_CODE verifyCode = MDFU_Verify(&UPDATE_PARTITION);
+#endif
         switch (verifyCode)
         {
         case MDFU_VERIFY_CODE_SUCCESS:
@@ -528,6 +545,11 @@ static void sendTransportErrorResponse(response_parser *errorResponse, enum MDFU
 
 static bool TargetMemoryErased(void)
 {
+#if defined(MDFU_SECURE) && MDFU_SECURE
+    /* erased by SECURE_UpdateWrite(), once the manifest is authentic */
+    SECURE_UpdateBegin();
+    return true;
+#else
     bool memoryErased = false;
     bool modeChanged = (UPDATE_PARTITION.modeChange(MDFU_PARTITION_MODE_READ & MDFU_PARTITION_MODE_WRITE) == MDFU_PARTITION_STATUS_SUCCESS);
 
@@ -537,5 +559,6 @@ static bool TargetMemoryErased(void)
     }
 
     return memoryErased;
+#endif
 
 }

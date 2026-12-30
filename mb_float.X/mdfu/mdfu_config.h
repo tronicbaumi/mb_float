@@ -89,8 +89,19 @@ extern "C" {
  * These should match the values of the regions defined in the associated
  * linker file.
  ******************************************************************************/
+#if defined(MDFU_SECURE) && MDFU_SECURE
+/* secured (encrypted + signed) boot loader: the image ends 256 bytes below the end of the region, those hold the signed
+ * manifest.  The last page of the flash area (0x81F000) holds the security version counter. */
+#define MDFU_CONFIG_EXECUTABLE_ORIGIN           (0x80A000UL)
+#define MDFU_CONFIG_EXECUTABLE_LENGTH           (0x014F00UL)
+#define MDFU_CONFIG_PARTITION_LENGTH            (0x015000UL)
+#define MDFU_CONFIG_MANIFEST_ADDRESS            (MDFU_CONFIG_EXECUTABLE_ORIGIN + MDFU_CONFIG_EXECUTABLE_LENGTH)
+#define MDFU_CONFIG_VERSION_PAGE_ADDRESS        (0x81F000UL)
+#define MDFU_CONFIG_VERSION_PAGE_LENGTH         (0x001000UL)
+#else
 #define MDFU_CONFIG_EXECUTABLE_ORIGIN           (0x806000UL)
 #define MDFU_CONFIG_EXECUTABLE_LENGTH           (0x01A000UL)
+#endif
 
 /* NOTE: "Signature" here refers to the CRC-32Q integrity check value
  * (MDFU_PARTITION_HEADER_INTEGRITY) calculated by postBuild.bat/.sh, not a

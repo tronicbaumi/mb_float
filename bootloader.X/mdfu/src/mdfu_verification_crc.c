@@ -39,6 +39,9 @@ Copyright (c) [2012-2024] Microchip Technology Inc.
 #include "mdfu_partition_header.h"
 #include "mdfu_config.h"
 #include "mdfu_partition.h"
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#include "secure_boot.h"
+#endif
 
 static uint32_t crc32q(const uint32_t context, const uint8_t* data, const size_t length)
 {
@@ -193,6 +196,12 @@ enum MDFU_VERIFY_CODE MDFU_Verify(struct MDFU_PARTITION const * const partition)
     enum MDFU_VERIFY_CODE result = MDFU_VERIFY_CODE_INVALID_PARTITION;
         
     if(partition != NULL){
+#if defined(MDFU_SECURE) && MDFU_SECURE
+        /* signature, security version and hash of the installed image; the CRC check follows */
+        if(SECURE_VerifyInstalled() == false){
+            return MDFU_VERIFY_CODE_INVALID_SIGNATURE;
+        }
+#endif
         result = MDFU_VerifyPartitionIntegrity(partition);
     }
 

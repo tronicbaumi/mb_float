@@ -73,6 +73,45 @@ export default async function selftest(t) {
   await click('Close');
   check(await until(() => !install.open, 2000), 'window closed');
 
+  // encrypted boot loader: off by default, its controls and the help appear with the box; nothing is built or programmed
+  const wasSecure = boot.secure;
+  boot.secure = false;
+  await sleep(150);
+  const box = shown('secure');
+  check(box && !box.checked && !shown('keys') && !button('Create keys'), 'encrypted boot loader: unticked, its controls hidden');
+  box.click();
+  check(await until(() => boot.secure && shown('keys') && button('Create keys') && button('Unlock board'), 3000),
+        'ticked: key file and buttons shown');
+  check(await until(() => boot.keyInfo.text !== '', 10000), `key file state: ${boot.keyInfo.text}`);
+  if (harness) {
+    boot.image = harness;
+    check(await until(() => boot.info.tone === 'bad' && /plain boot loader/.test(boot.info.text), 5000),
+          'a plain build is reported as not fitting');
+  }
+  await click('?');
+  const help = () => document.querySelector('[data-tab="help"]');
+  check(await until(() => !!help(), 3000), 'help opens');
+  const headings = [...help().querySelectorAll('nav button')];
+  check(headings.length === 7, `help: ${headings.length} sections`);
+  headings[5].click();
+  await sleep(100);
+  check(/cannot be undone/.test(help().querySelector('[data-field="help-text"]').textContent), 'help: permanent lock explained');
+  [...help().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Close').click();
+  check(await until(() => !help(), 2000), 'help closes');
+  await click('Unlock board');
+  check(await until(() => dlg.open, 3000) && dlg.text === 'Not available in the simulation.', 'Unlock: not in the simulation');
+  closeDialog(true);
+  await click('Options');
+  await sleep(100);
+  await click('First installation');
+  check(await until(() => install.open, 3000), 'window of the first installation');
+  const permanent = document.querySelector('[data-tab="install"] [data-field="permanent"]');
+  check(permanent && !permanent.checked, 'permanent lock offered, unticked');
+  await click('Close');
+  boot.secure = wasSecure;
+  boot.image = saved;
+  await sleep(200);
+
   // while connected: the buttons stay usable (the update closes the connection itself)
   await click('Connect');
   check(await until(() => app.connected, 10000), 'connect (simulator)');

@@ -3,5 +3,6 @@ numpy
 scipy
 pyserial
 matplotlib   # only for hw_check.py plots
+cryptography>=42 # encrypted boot loader (keys, image encryption and signature)
 pymdfu>=2.9        # firmware update with the boot loader (Boot loader tab)
 # pyinstaller          # only for the executable (webgui: npm run dist)

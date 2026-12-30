@@ -46,7 +46,7 @@ void MCF_ShuntInit(struct MCF_MOTOR_S *m)
     volatile MCF_SHUNT_DATA *s = &m->ss;
     s->minWindowNs   = c->ssMinWindowNs;
     s->sampleDelayNs = c->ssSampleDelayNs;
-    s->sign          = c->iSign;
+    s->sign          = c->ssSign;
     s->offset        = 32768.0f;
 }
 
@@ -71,6 +71,11 @@ void MCF_ShuntMeasure(struct MCF_MOTOR_S *m)
     {
         s->x.sum = 0.0f;
         s->x.n = 0u;
+        /* sample instants for the calibration (taken over with its first duty write): after a reset the compare
+         * registers have none yet, after a run they are those of the last period */
+        const uint16_t mid = (uint16_t)(0.5f * c->pwmPeriodCounts);
+        const uint16_t trig[2] = { mid, mid };
+        m->hw->adcIbusTrigger(trig);
     }
 
     if (s->reset != 0u)
@@ -83,8 +88,9 @@ void MCF_ShuntMeasure(struct MCF_MOTOR_S *m)
 
     if ((m->sys.state == MCF_ST_INIT) || (p.active == 0u))
     {
-        /* inverter not switching under the control: zero current; in INIT the zero-current offset is measured */
-        if ((m->sys.state == MCF_ST_INIT) && (m->cal.count > 0u) && (m->cal.count < c->offsetCalSamples))
+        /* inverter not switching under the control: zero current; in INIT the zero-current offset is measured, in the
+         * second half of the calibration only: the first samples after a reset are not valid yet (offset up to 1 A off) */
+        if ((m->sys.state == MCF_ST_INIT) && (m->cal.count >= c->offsetCalSamples / 2u) && (m->cal.count < c->offsetCalSamples))
         {
             s->x.sum += 0.5f * ((float)raw[0] + (float)raw[1]);
             s->x.n++;

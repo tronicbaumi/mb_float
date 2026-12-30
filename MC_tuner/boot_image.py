@@ -28,6 +28,11 @@ HEADER_LENGTH = 0x7C
 CODE_OFFSET = HEADER_OFFSET + HEADER_LENGTH       # 0x80: interrupt vector table
 BOOT_ORIGIN = 0x800000
 
+# secured (encrypted + signed) boot loader, secure_image.py: a larger boot loader region, then the application. The image
+# ends 256 bytes below the last page of the region: those bytes hold the signed manifest (written by the boot loader).
+SECURE_ORIGIN = 0x80A000
+SECURE_LENGTH = 0x14F00                            # 0x80A000 ... 0x81EEFF
+
 # header type codes (mdfu_partition_header.h)
 T_END, T_DATA_SIZE, T_VERSION, T_INTEGRITY = 0, 1, 2, 3
 
@@ -89,27 +94,44 @@ def read_hex(path: str) -> Dict[int, int]:
     return mem
 
 
+def layout_of(mem: Dict[int, int]) -> Tuple[int, int]:
+    """(origin, image length) the application hex was linked for: secured when nothing lies below the secured origin"""
+    if not any(EXEC_ORIGIN <= a < SECURE_ORIGIN for a in mem) and any(SECURE_ORIGIN <= a < EXEC_END for a in mem):
+        return SECURE_ORIGIN, SECURE_LENGTH
+    return EXEC_ORIGIN, EXEC_LENGTH
+
+
+def layout_of_image(img: bytes) -> Tuple[int, int]:
+    """(origin, image length) of a finished plain image, by its size"""
+    return (SECURE_ORIGIN, SECURE_LENGTH) if len(img) == SECURE_LENGTH else (EXEC_ORIGIN, EXEC_LENGTH)
+
+
 def build_image(hex_path: str) -> bytes:
-    """application hex -> the 0x1A000 byte update image (header + code, CRCs filled in)"""
+    """application hex -> the update image (header + code, CRCs filled in): 0x1A000 bytes, or SECURE_LENGTH bytes for
+    an application linked for the secured boot loader (which is then encrypted and signed by secure_image.py)"""
     mem = read_hex(hex_path)
-    inside = {a: v for a, v in mem.items() if EXEC_ORIGIN <= a < EXEC_END}
+    origin, length = layout_of(mem)
+    inside = {a: v for a, v in mem.items() if origin <= a < origin + length}
+    if any(origin + length <= a < EXEC_END for a in mem):
+        raise ImageError(f"{os.path.basename(hex_path)} does not fit the secured boot loader layout (data above "
+                         f"0x{origin + length:X})")
     # the application's own reset vector at 0x800000 (.reset, 4 bytes) is not part of the image: the boot loader owns it
-    boot = [a for a in mem if BOOT_ORIGIN + 4 <= a < EXEC_ORIGIN]
+    boot = [a for a in mem if BOOT_ORIGIN + 4 <= a < origin]
     if boot:
-        raise ImageError(f"{os.path.basename(hex_path)} has code in the boot loader region 0x800004-0x805FFF: it was not linked "
-                         "for the boot loader (application projects use the p33AK...gld of their device with the code at 0x806000)")
+        raise ImageError(f"{os.path.basename(hex_path)} has code in the boot loader region below 0x{origin:X}: it was not linked "
+                         "for the boot loader (application projects use the p33AK...gld of their device with the code there)")
     if not inside:
-        raise ImageError(f"{os.path.basename(hex_path)} has no data in the executable region 0x806000-0x81FFFF")
-    img = bytearray(EXEC_LENGTH)                       # unused locations are 0x00 (as in the post build step)
+        raise ImageError(f"{os.path.basename(hex_path)} has no data in the executable region at 0x{origin:X}")
+    img = bytearray(length)                            # unused locations are 0x00 (as in the post build step)
     for a, v in inside.items():
-        img[a - EXEC_ORIGIN] = v
+        img[a - origin] = v
     if not any(img[HEADER_OFFSET:CODE_OFFSET]):
-        raise ImageError("the executable header at 0x806004 is empty: mdfu/src/application_header.c is not part of the application")
+        raise ImageError(f"the executable header at 0x{origin + HEADER_OFFSET:X} is empty: mdfu/src/application_header.c is not part of the application")
     if not any(img[CODE_OFFSET:CODE_OFFSET + 0x400]):
-        raise ImageError("no interrupt vector table at 0x806080: linker option --ivt=0x806080 is missing")
+        raise ImageError(f"no interrupt vector table at 0x{origin + CODE_OFFSET:X}: linker option --ivt is missing")
     hdr = parse_header(bytes(img))
-    if hdr.get(T_DATA_SIZE) != EXEC_LENGTH - CODE_OFFSET:
-        raise ImageError(f"header data size {hdr.get(T_DATA_SIZE)} differs from the executable space {EXEC_LENGTH - CODE_OFFSET}")
+    if hdr.get(T_DATA_SIZE) != length - CODE_OFFSET:
+        raise ImageError(f"header data size {hdr.get(T_DATA_SIZE)} differs from the executable space {length - CODE_OFFSET}")
     if T_INTEGRITY not in hdr:
         raise ImageError("the executable header has no integrity item")
     # integrity item value: position of the 4 byte value of the T_INTEGRITY entry
@@ -146,11 +168,12 @@ def write_hex(path: str, mem: Dict[int, int]) -> None:
 def unified_hex(boot_hex: str, image: bytes, out_path: str) -> None:
     """boot loader hex (code + configuration words) + application image -> one hex for programming with a programmer (ICSP)"""
     mem = read_hex(boot_hex)
+    origin, _length = layout_of_image(image)
     for a in list(mem):
-        if EXEC_ORIGIN <= a < EXEC_END:
-            raise ImageError("the boot loader hex has data in the executable region")
+        if origin <= a < EXEC_END:
+            raise ImageError("the boot loader hex has data in the executable region (plain / secured boot loader mixed up?)")
     for i, b in enumerate(image):
-        mem[EXEC_ORIGIN + i] = b
+        mem[origin + i] = b
     write_hex(out_path, mem)
 
 
@@ -185,23 +208,24 @@ def parse_header(img: bytes) -> Dict[int, int]:
 
 def check_image(img: bytes) -> str:
     """verify an update image (.bin); returns a one line description, raises ImageError"""
-    if len(img) != EXEC_LENGTH:
+    length = layout_of_image(img)[1]
+    if len(img) != length:
         raise ImageError(f"image is {len(img)} bytes, the boot loader expects {EXEC_LENGTH} (0x{EXEC_LENGTH:X}): not an MDFU image "
                          "for this boot loader")
     hcrc = struct.unpack_from("<I", img, 0)[0]
     if hcrc != crc32q(img[HEADER_OFFSET:CODE_OFFSET]):
         raise ImageError("header CRC mismatch (run the post build step / use the application hex file)")
     hdr = parse_header(img)
-    if hdr.get(T_DATA_SIZE) != EXEC_LENGTH - CODE_OFFSET:
+    if hdr.get(T_DATA_SIZE) != length - CODE_OFFSET:
         raise ImageError("header data size does not match the executable space")
     if hdr.get(T_INTEGRITY) != crc32q(img[CODE_OFFSET:]):
         raise ImageError("code CRC mismatch (run the post build step / use the application hex file)")
     ver = hdr.get(T_VERSION, 0)
-    used = EXEC_LENGTH
+    used = length
     while used > CODE_OFFSET and img[used - 1] == 0:
         used -= 1
     return (f"version {(ver >> 16) & 0xFF}.{(ver >> 8) & 0xFF}.{ver & 0xFF}, code CRC 0x{hdr[T_INTEGRITY]:08X}, "
-            f"{used - CODE_OFFSET} of {EXEC_LENGTH - CODE_OFFSET} bytes used")
+            f"{used - CODE_OFFSET} of {length - CODE_OFFSET} bytes used")
 
 
 def load_image(path: str) -> Tuple[bytes, str]:

@@ -50,6 +50,9 @@ Copyright (c) [2012-2024] Microchip Technology Inc.
 #include "../mcc_generated_files/uart/uart1.h"
 
 #include "irt.h"
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#include "secure_boot.h"
+#endif
 
 #if (MDFU_BOOT_ENTRY_KEY == 0)
     #error "0 is an invalid boot entry key value."
@@ -79,12 +82,16 @@ static enum BOOT_STATE state = BOOT_STATE_RESET;
 
 void MDFU_BootDemoInitialize(void)
 { 
+#if !(defined(MDFU_SECURE) && MDFU_SECURE)
+    /* Secured build (FIRT on): DONE locks the IRT, which holds this code and the keys, so it is set only right before
+     * the application starts (Run() of the executable partition). */
     /* Set the IRT DONE bit as early as possible to prevent IRT permissions
      * from being transferred to non-IRT code in case of errant execution. */
     if (IRT_Disable() == false)
     {
         MDFU_Reset();
     }
+#endif
 
     RAMExecutionDisable();
     
@@ -172,6 +179,13 @@ static void ExecutableLaunch(void)
     {
         /* Make sure all peripheral interrupts and global interrupts used by the bootloader are restored to hardware defaults. */
         PeripheralDeinitialize();
+#if defined(MDFU_SECURE) && MDFU_SECURE
+        /* version page read only until reset, no key material left on the stack */
+        if (SECURE_PrepareLaunch() == false)
+        {
+            MDFU_Reset();
+        }
+#endif
         executable.run();
     }
     //If the application fails to launch correctly then reset to the bootloader to attempt recovery.

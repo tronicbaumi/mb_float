@@ -59,6 +59,10 @@ Copyright (c) [2025] Microchip Technology Inc.
 #define USER_EXECUTABLE user_executable
 #endif
 
+#ifndef MDFU_CONFIG_PARTITION_LENGTH                 /* plain build: erase what the image covers */
+#define MDFU_CONFIG_PARTITION_LENGTH MDFU_CONFIG_EXECUTABLE_LENGTH
+#endif
+
 #define MAX_COPY_BUFFER_LENGTH MDFU_CONFIG_MAX_COMMAND_DATA_LENGTH
 
 extern const struct FLASH_REGION flashRegion1;
@@ -154,7 +158,7 @@ static enum MDFU_PARTITION_STATUS Erase(void)
 {
     enum MDFU_PARTITION_STATUS status = MDFU_PARTITION_STATUS_SUCCESS;
 
-    if (MDFU_INTERNAL_FLASH_BlockErase(MDFU_CONFIG_EXECUTABLE_ORIGIN, MDFU_CONFIG_EXECUTABLE_LENGTH) == false)
+    if (MDFU_INTERNAL_FLASH_BlockErase(MDFU_CONFIG_EXECUTABLE_ORIGIN, MDFU_CONFIG_PARTITION_LENGTH) == false)
     {
         status = MDFU_PARTITION_STATUS_OPERATION_FAILED;
     }

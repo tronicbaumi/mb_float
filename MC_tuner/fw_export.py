@@ -651,10 +651,11 @@ def project_description(src: dict, name: str, opt_level: str, n_motors: int = 1,
         c["imagePath"] = f"./out/{name}/{name}.elf"
         mplab_project.toolchain_properties(d, c["name"])["compiler.optimization-level"] = opt_level
     srcs, hdrs = project_sources(n_motors)
-    fs = mplab_project.file_set(d)
-    keep = [f for f in fs.get("files", []) if not (isinstance(f, str) and (f.startswith("mcf/") or f == "Makefile"
-                                                                            or "test_harness" in f or f.endswith(".mc3")))]
-    fs["files"] = keep + srcs + hdrs + ([f"mcf/{_music.HEADER_NAME}"] if music else [])
+    for c in d.get("configurations", []):                   # plain and secured (encrypted boot loader) file set
+        fs = mplab_project.file_set(d, c["name"])
+        keep = [f for f in fs.get("files", []) if not (isinstance(f, str) and (f.startswith("mcf/") or f == "Makefile"
+                                                                                or "test_harness" in f or f.endswith(".mc3")))]
+        fs["files"] = keep + srcs + hdrs + ([f"mcf/{_music.HEADER_NAME}"] if music else [])
     return d
 
 
@@ -1123,6 +1124,11 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
         raise FileNotFoundError(f"source project incomplete, missing {mdfu_src}")
     shutil.copytree(mdfu_src, os.path.join(proj, "mdfu"), dirs_exist_ok=True)
     n_copy += sum(len(f) for _, _, f in os.walk(mdfu_src))
+    # secured (encrypted) boot loader: the lock in front of X2Cscope, its crypto and linker scripts (configuration 'secure')
+    secure_src = os.path.join(src_project, "secure")
+    if os.path.isdir(secure_src):
+        shutil.copytree(secure_src, os.path.join(proj, "secure"), dirs_exist_ok=True)
+        n_copy += sum(len(f) for _, _, f in os.walk(secure_src))
 
     # hardware overcurrent window (comparator CMP3 -> PWM fault) to the same level as the software phase-peak fault
     cmp3 = os.path.join(proj, "mcc_generated_files", "cmp", "src", "cmp3.c")

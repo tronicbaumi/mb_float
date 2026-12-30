@@ -7,10 +7,10 @@
  "bw": 1000.0,
  "os": 8.0,
  "delay": 75.0,
- "port": "COM23",
+ "port": "COM5",
  "elf": "C:\\_data\\github\\mb_float\\mb_float.X\\out\\mb_float\\mb_float.elf",
  "xdir": "C:\\_data\\github\\mb_float\\generated",
- "xname": "act57blf02_pos",
+ "xname": "act57blf02_ss",
  "xopt": "2",
  "xoc": 21.2,
  "hfi_en": false,
@@ -79,39 +79,9 @@
     "trend": false
    },
    {
-    "name": "mcf.motor.qei.pos[0]",
+    "name": "mcfCfgM1.aiEnable",
     "sfr": false,
     "live": true,
-    "scale": 1.0,
-    "offset": 0.0,
-    "unit": "",
-    "fmt": "auto",
-    "trend": false
-   },
-   {
-    "name": "mcf.motor.qei.posDeg[0]",
-    "sfr": false,
-    "live": true,
-    "scale": 1.0,
-    "offset": 0.0,
-    "unit": "",
-    "fmt": "auto",
-    "trend": false
-   },
-   {
-    "name": "mcf.motor.pos.refDeg[0]",
-    "sfr": false,
-    "live": true,
-    "scale": 1.0,
-    "offset": 0.0,
-    "unit": "",
-    "fmt": "auto",
-    "trend": false
-   },
-   {
-    "name": "mcf.motor.pos.enable[0]",
-    "sfr": false,
-    "live": false,
     "scale": 1.0,
     "offset": 0.0,
     "unit": "",
@@ -119,20 +89,7 @@
     "trend": false
    }
   ],
-  "scope": [
-   {
-    "name": "mcf.motor.pos.refDeg[0]",
-    "sfr": false,
-    "on": true,
-    "gain": 1.0,
-    "offset": 0.0,
-    "color": [
-     90,
-     170,
-     255
-    ]
-   }
-  ],
+  "scope": [],
   "trig": "(none - free running)",
   "mode": 0,
   "edge": 0,
@@ -147,7 +104,7 @@
  "fw_en": false,
  "modulation": "svm",
  "autoconnect": true,
- "advanced": true,
+ "advanced": false,
  "ee": {
   "en": false,
   "amp": 5,
@@ -156,9 +113,12 @@
  },
  "xharness": false,
  "shunt": "compare",
- "isense": "two",
+ "isense": "single",
  "aispeed": {
   "on": false,
   "inertia": 0
- }
+ },
+ "boot_secure": false,
+ "boot_keys": "",
+ "boot_version": 1
 }

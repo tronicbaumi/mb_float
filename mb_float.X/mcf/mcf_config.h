@@ -314,6 +314,8 @@
 #define MCF_SHUNT_MODE          0.0f           /*     0 two phases, 1 three phases, 2 single shunt            */
 #define MCF_SS_MIN_WINDOW_NS    2000.0f        /* ns  shortest usable DC-link window                          */
 #define MCF_SS_SAMPLE_DELAY_NS  1500.0f        /* ns  sample instant after the opening edge                   */
+#define MCF_SS_SIGN             1.0f           /*     +1 / -1 polarity of the DC-link current (IBUS amplifier):   
+                                                *     positive while motoring. Wrong sign: overcurrent at start  */
 
 /* ------------------------------------------------------------------ */
 /* Neural speed controller                                             */

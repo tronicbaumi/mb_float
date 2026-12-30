@@ -80,3 +80,45 @@ The result is `out/bootloader/bootloader.hex` (about 11 kB of the 24 kB region).
 The executable region (origin 0x806000, length 0x1A000) is defined in `mdfu/mdfu_config.h` (boot loader and application),
 the linker scripts (`p33AK128MC106.gld` / `p33AK512MC510.gld`, boot loader and application), `--ivt=` of the application, the hexmate arguments of
 `mb_float.X/mdfu/postBuild.*` and `MC_tuner/boot_image.py` (`EXEC_*`) - all of them have to agree.
+
+## Encrypted boot loader (optional)
+
+Build configuration `secure` (`MDFU_SECURE=1`) of this project and of the applications. The plain configuration above is
+unchanged and stays the default. GUI: box *Encrypted boot loader* on the **Boot loader** tab, with help behind **?**.
+
+**Status: builds and PC side tested; not yet run on a board** (`python MC_tuner/test_hw_secure.py COM3`, erases the chip).
+
+| threat | measure |
+|---|---|
+| update file copied | ChaCha20 |
+| foreign or modified image | Ed25519 signature, checked before anything is erased and again at every start |
+| downgrade | security version counter, a flash page only the boot loader writes |
+| key read by the application | key in the IRT boot region (`FIRT_IRT = ON`) |
+| flash read with a programmer | `FCP_CP = ON` |
+| flash read over the UART | X2Cscope locked until unlocked (`mb_float.X/secure/secure_gate.c`) |
+
+Not covered: fault injection, power analysis, decapping. All boards of a key file share one decryption key.
+
+| region | plain | secured |
+|---|---|---|
+| boot loader | 0x800000 - 0x805FFF | 0x800000 - 0x809FFF (about 33 of 40 kB used) |
+| application | 0x806000 - 0x81FFFF | 0x80A000 - 0x81EEFF, signed manifest 0x81EF00 |
+| version counter | - | 0x81F000 - 0x81FFFF |
+
+Command line (the passphrase is asked, or `MC_TUNER_PASSPHRASE`):
+
+    python MC_tuner/boot_update.py keygen  my.mckeys
+    python MC_tuner/boot_update.py program mb_float.X/out/secure/mb_float.hex --keys my.mckeys          (first installation)
+    python MC_tuner/boot_update.py update  mb_float.X/out/secure/mb_float.hex --keys my.mckeys --port COM3
+    python MC_tuner/boot_update.py unlock  --keys my.mckeys --port COM3
+
+`program --permanent` sets `FPED_ICSPPED` and `FEPUCB`: **no programmer can ever erase or program that chip again.**
+
+* The key headers are generated into `_secure/` (git ignored). The secured boot loader hex contains the decryption key: the
+  tools delete it after programming; never commit or pass one on.
+* Back up the key file and its passphrase. Without them a secured board cannot be updated; there is no back door.
+* Back to plain: program the plain boot loader (chip erase). If the programmer fails on a protected chip, run it again.
+* A secured application is built by the GUI buttons or the tools above; a VS Code build of configuration `secure` needs
+  `_secure/secure_app_keys.h`, which they write.
+* Turnkey tuning works with the plain boot loader only.
+* Crypto: [Monocypher](https://monocypher.org) 4.0.2 (BSD-2 / CC0, `secure/LICENCE.md`).

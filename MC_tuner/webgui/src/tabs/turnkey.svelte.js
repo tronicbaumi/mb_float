@@ -1,4 +1,5 @@
 // Turnkey (one click) tab: state and actions (the page is Turnkey.svelte); MC_tuner.py: _build_turnkey_page, do_turnkey
+import { install, refreshProgrammers } from './boot.svelte.js';
 import { call, on } from '../lib/engine.js';
 import { askMotorData, messageBox } from '../lib/dialog.svelte.js';
 import { app, conn, connect, disconnect, job, log, motorParams, showTargetValues } from '../lib/state.svelte.js';
@@ -77,7 +78,7 @@ export async function runTurnkey() {
   }
   tk.active = true;
   try {
-    if (!app.connected && !(await prepare())) return;
+    if ((!app.connected || !app.sim) && !(await prepare())) return;
     await go(stages);
   } finally {
     tk.active = false;
@@ -86,7 +87,8 @@ export async function runTurnkey() {
   }
 }
 
-/** not connected: connect; when the chip runs another firmware (a generated project) or none, the harness is loaded with
+/** boot loader missing on the chip: programmed with the programmer (boot loader + tuner harness), without asking;
+ *  not connected: connect; when the chip runs another firmware (a generated project) or none, the harness is loaded with
  *  the boot loader first - automatically, the turnkey tuning needs it (the generated project can be loaded again on the
  *  Boot loader tab or with Generate + build + program) */
 export async function prepare() {
@@ -94,6 +96,7 @@ export async function prepare() {
   if (!app.sim) {
     prep('checking the firmware on the chip ...');
     const chk = await job('turnkey.check', { port: conn.port, baud: conn.baud, elf: conn.elf || app.defaultElf });
+    if (chk?.action === 'connect' && app.connected) return true;
     if (!chk) { prep('not started - the firmware on the chip could not be read'); return false; }
     if (chk.action === 'error') {
       prep('not started - the harness can not be loaded');
@@ -101,6 +104,15 @@ export async function prepare() {
         + 'loaded with the boot loader:\n\n- ' + chk.errors.join('\n- ') + '\n\nCheck that mb_float.X is set up for this board '
         + '(Hardware tab next to the motor data: Apply to firmware).');
       return false;
+    }
+    if (chk.action === 'program') {
+      if (app.connected) await disconnect();
+      await refreshProgrammers();
+      prep('programming the boot loader and the tuner harness (erases the chip) ...');
+      const running = await job('turnkey.program_bootloader', { port: conn.port, programmer: install.programmer,
+                                                                 baud: conn.baud });
+      if (!running) { prep('not started - the boot loader could not be programmed (see the log)'); return false; }
+      prep('boot loader programmed - connecting ...');
     }
     if (chk.action === 'load') {
       log(`turnkey: the chip runs ${chk.what}, not the tuner harness - loading ${chk.image} with the boot loader`);

@@ -81,7 +81,12 @@ extern "C" {
 
 //user defined may move to mdfu_config.h
 #define MDFU_DEFAULT_CMD_TIMEOUT_CODE   (0x00U)
+#if defined(MDFU_SECURE) && MDFU_SECURE
+/* 10.1 s instead of 10.0 s: tells the host (MC_tuner/boot_update.py) that the secured boot loader is running */
+#define MDFU_DEFAULT_COMMAND_TIMEOUT    (0x0065UL)
+#else
 #define MDFU_DEFAULT_COMMAND_TIMEOUT    (0x0064UL)
+#endif
 
 // MDFU Section 3-2-1 Command Response Pair Details
 #define MDFU_COMMAND_RESPONSE_SUCCESS   (0x01U)

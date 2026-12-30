@@ -13,6 +13,9 @@ import glob
 import os
 import re
 import subprocess
+import tempfile
+import struct
+import shutil
 import sys
 import time
 from typing import Callable, Optional, Tuple
@@ -24,6 +27,8 @@ import mplab_project
 HERE = fw_source.HERE
 BOOT_REQUEST_VAR = "mcf.sys.bootRequest"
 BOOT_REQUEST_KEY = 0xB007
+SECURE_TIMEOUT_UNITS = 101               # default command timeout (0.1 s) the secured boot loader reports
+VERSION_PAGE = 0x81F000                  # security version counter of the secured boot loader
 BOOT_BAUD = 460800                       # UART1 of bootloader.X (mcc_generated_files/uart/src/uart1.c, U1BRG)
 DFP_VERSION = "1.6.272"
 DEVICE = "33AK128MC106"                  # default; the programmer uses the device of bootloader.X (icsp_device)
@@ -186,6 +191,22 @@ def running_code_crc(port: str, xbaud: int = 115200) -> Optional[int]:
     except PortBusy:
         raise
     except Exception:                                                          # noqa: BLE001
+        board = secured_info(port, xbaud)                                      # a locked board answers its lock only
+        return board["code_crc"] if board else None
+
+
+def secured_info(port: str, xbaud: int = 115200) -> Optional[dict]:
+    """info of a secured application (secure_link.info: locked, code_crc, device, version); None for anything else.
+    Raises PortBusy."""
+    try:
+        import secure_link
+    except ImportError:                                                        # no 'cryptography': no secured boards
+        return None
+    try:
+        return secure_link.info(port, xbaud)
+    except secure_link.PortError as exc:
+        raise PortBusy(str(exc)) from exc
+    except Exception:                                                          # noqa: BLE001
         return None
 
 
@@ -230,7 +251,17 @@ def known_elfs(*extra: str) -> list:
 def request_boot_identified(port: str, candidates, xbaud: int = 115200, log: Callable[[str], None] = print) -> Optional[str]:
     """enter the boot loader from whatever application runs: identify it by its code CRC, write the key to ITS mcf.sys.bootRequest.
     Returns the ELF of the firmware that was asked, None when no application answers (the boot loader is assumed to wait).
-    Raises BootError for firmware that is none of the candidates (writing the key at a wrong address must not happen)."""
+    Raises BootError for firmware that is none of the candidates (writing the key at a wrong address must not happen).
+    A secured application takes the request over its lock: nothing to identify."""
+    if secured_info(port, xbaud) is not None:
+        import secure_link
+        try:
+            secure_link.enter_boot(port, xbaud)
+        except secure_link.LinkError as exc:
+            raise BootError(str(exc)) from exc
+        log("secured firmware: reset into the boot loader requested")
+        time.sleep(0.3)
+        return None
     crc = running_code_crc(port, xbaud)
     if crc is None:
         log(f"no application answers X2Cscope on {port}: the boot loader is expected to wait for an image")
@@ -262,7 +293,7 @@ def request_boot_identified(port: str, candidates, xbaud: int = 115200, log: Cal
 
 def verify_running(port: str, image: bytes, xbaud: int = 115200, wait_s: float = 5.0) -> bool:
     """after an update: does the new application answer X2Cscope with the code CRC of `image`?"""
-    want = boot_image.parse_header(image).get(boot_image.T_INTEGRITY)
+    want = boot_image.parse_header(image).get(boot_image.T_INTEGRITY)     # secured: pass the plain image
     t_end = time.time() + wait_s
     while True:
         time.sleep(0.5)
@@ -275,12 +306,56 @@ def verify_running(port: str, image: bytes, xbaud: int = 115200, wait_s: float =
             return False
 
 
+# ------------------------------------------------------------------------------- is the boot loader on the chip?
+# Read from flash over X2Cscope, so it does not depend on the application.  A boot loader built at another time / with another
+# tool version differs in a few bytes (addresses of library code): the match is a fraction, not an exact comparison.  Flash
+# with another firmware in this region (an application without boot loader, an erased chip) matches far less.
+BOOT_MATCH = 0.95
+
+
+def bootloader_match(lnet, hex_path: str) -> float:
+    """fraction of the boot loader code (0x800000 ... 0x805FFF) of hex_path that the chip behind `lnet` holds"""
+    mem = boot_image.read_hex(hex_path)
+    addrs = sorted(a for a in mem if boot_image.BOOT_ORIGIN <= a < boot_image.EXEC_ORIGIN)
+    if not addrs:
+        raise BootError(f"{hex_path}: no boot loader code")
+    runs = []
+    for a in addrs:
+        if runs and a == runs[-1][1]:
+            runs[-1][1] = a + 1
+        else:
+            runs.append([a, a + 1])
+    same = 0
+    for start, end in runs:
+        for s in range(start, end, 240):
+            n = min(240, end - s)
+            got = lnet.get_ram_array(s, n, 1)[:n]
+            same += sum(got[i] == mem[s + i] for i in range(len(got)))
+    return same / len(addrs)
+
+
+def bootloader_match_on_port(port: str, hex_path: str, xbaud: int = 115200) -> Optional[float]:
+    """bootloader_match of the board on `port`; None when no application answers X2Cscope.  Raises PortBusy."""
+    try:
+        with _X2cLink(port, xbaud) as link:
+            return bootloader_match(link.lnet, hex_path)
+    except PortBusy:
+        raise
+    except BootError:
+        raise
+    except Exception:                                                          # noqa: BLE001
+        return None
+
+
 # ---------------------------------------------------------------------------------------------------- 2. MDFU transfer
 def mdfu_update(port: str, baud: int, image: bytes, progress: Callable[[float], None] = lambda f: None,
                 log: Callable[[str], None] = print, wait_s: float = 6.0, retries: int = 5) -> None:
     """send the update image to the boot loader on `port`; retries the session start for wait_s seconds (the boot loader needs a
-    moment after the reset).  Raises BootError."""
-    boot_image.check_image(image)
+    moment after the reset).  image: a plain image (.bin) or a secured one (.sbin); the boot loader on the board must be of
+    the same kind, which is checked before anything is erased.  Raises BootError."""
+    secured = image[:4] == b"MCSB"
+    if not secured:
+        boot_image.check_image(image)
     try:
         from pymdfu.mdfu import Mdfu, MdfuUpdateError, ProgressNotifier
         from pymdfu.transport.uart_transport import UartTransport
@@ -308,6 +383,21 @@ def mdfu_update(port: str, baud: int, image: bytes, progress: Callable[[float], 
         def close(self):
             pass
 
+    class WrongKind(Exception):
+        pass
+
+    class CheckedMdfu(Mdfu):
+        def _get_client_info(self, sync=False):
+            super()._get_client_info(sync=sync)
+            # bootloader.X/mdfu/mdfu_commands.h: the secured boot loader reports 10.1 s, the plain one 10.0 s
+            board_secured = round(self.client.default_timeout * 10) == SECURE_TIMEOUT_UNITS
+            if secured and not board_secured:
+                raise WrongKind("the board runs the PLAIN boot loader: an encrypted image would destroy its application. "
+                                "Install the encrypted boot loader first (menu Options > First installation)")
+            if board_secured and not secured:
+                raise WrongKind("the board runs the ENCRYPTED boot loader, which refuses plain images: tick 'Encrypted boot "
+                                "loader' and build / select the image for it")
+
     t_end = time.time() + wait_s
     attempt = 0
     while True:
@@ -315,7 +405,7 @@ def mdfu_update(port: str, baud: int, image: bytes, progress: Callable[[float], 
         notifier = Notifier()
         try:
             mac = MacSerialPort(port, baud)
-            mdfu = Mdfu(UartTransport(mac=mac), retries=retries)
+            mdfu = CheckedMdfu(UartTransport(mac=mac), retries=retries)
             log(f"MDFU: {len(image)} bytes to {port} at {baud} baud (attempt {attempt})")
             mdfu.run_upgrade(image, notifier=notifier)
             progress(1.0)
@@ -323,8 +413,13 @@ def mdfu_update(port: str, baud: int, image: bytes, progress: Callable[[float], 
             return
         except MacError as exc:                                          # port busy / not there
             err = f"serial port {port}: {exc}"
+        except WrongKind as exc:
+            raise BootError(str(exc)) from None
         except MdfuUpdateError as exc:
             err = str(exc)
+            if secured and notifier.n > 0:
+                err += (" - the boot loader refused the image: other key file, older security version, or built for another "
+                        "device")
         except Exception as exc:                                         # noqa: BLE001
             err = f"{type(exc).__name__}: {exc}"
         if notifier.n > 0:                                               # the transfer had started: do not repeat blindly
@@ -336,13 +431,20 @@ def mdfu_update(port: str, baud: int, image: bytes, progress: Callable[[float], 
 
 
 def program_application(port: str, image: bytes, candidates=(), request: bool = True, baud: int = BOOT_BAUD, xbaud: int = 115200,
-                        progress: Callable[[float], None] = lambda f: None, log: Callable[[str], None] = print) -> bool:
+                        progress: Callable[[float], None] = lambda f: None, log: Callable[[str], None] = print,
+                        keys=None, device: str = "", version: int = 0) -> bool:
     """the whole update over the UART: enter the boot loader (request to the identified running firmware, or the boot loader already
-    waits), MDFU transfer, then check that the new application answers with its code CRC.  Returns that check; raises BootError."""
+    waits), MDFU transfer, then check that the new application answers with its code CRC.  Returns that check; raises BootError.
+    image: a plain image.  keys (secure_keys.KeySet) + device + version: it is encrypted and signed for a secured board."""
     boot_image.check_image(image)
+    payload = image
+    if keys is not None:
+        import secure_image
+        payload = secure_image.seal(image, keys, device, version)
+        log(secure_image.describe(payload))
     if request:
         request_boot_identified(port, known_elfs(*candidates), xbaud, log)
-    mdfu_update(port, baud, image, progress, log)
+    mdfu_update(port, baud, payload, progress, log)
     ok = verify_running(port, image, xbaud)
     want = boot_image.parse_header(image).get(boot_image.T_INTEGRITY)
     log(f"verified: the new firmware runs (code CRC 0x{want:08X} read back over X2Cscope)" if ok else
@@ -395,11 +497,145 @@ def build_bootloader(log: Callable[[str], None] = print, timeout: int = 600) -> 
     return ok and os.path.exists(bootloader_hex()), out
 
 
+# -------------------------------------------------------------------------------- 4. secured boot loader and application
+def secure_bootloader_hex() -> str:
+    return mplab_project.image_path(bootloader_project(), ".hex", conf="secure")
+
+
+def build_secure_bootloader(keys, permanent: bool = False, log: Callable[[str], None] = print,
+                            timeout: int = 900) -> Tuple[bool, str]:
+    """configuration 'secure' of bootloader.X with the keys of `keys`.  Its hex holds the decryption key: wipe_secure_build()"""
+    import secure_image
+    proj = bootloader_project()
+    secure_image.write_boot_headers(proj, keys, mplab_project.device(proj), permanent)
+    log("building the encrypted boot loader ...")
+    ok, out = mplab_project.build(proj, log=log, timeout=timeout, conf="secure", clean=True)
+    return ok and os.path.exists(secure_bootloader_hex()), out
+
+
+def wipe_secure_build() -> None:
+    """remove everything on disk that contains the decryption key"""
+    import secure_image
+    proj = bootloader_project()
+    secure_image.wipe_boot_secrets(proj)
+    shutil.rmtree(os.path.dirname(secure_bootloader_hex()), ignore_errors=True)
+
+
+def build_secure_application(proj: str, unlock_public: bytes, log: Callable[[str], None] = print,
+                             timeout: int = 900) -> Tuple[bool, str, str]:
+    """configuration 'secure' of an application project -> (ok, output, hex)"""
+    import secure_image
+    if not mplab_project.is_project(proj):
+        return False, f"{proj}: no MPLAB VS Code project", ""
+    try:
+        hex_path = mplab_project.image_path(proj, ".hex", conf="secure")
+    except mplab_project.ProjectError:
+        return False, f"{proj} has no 'secure' configuration: generate the project again", ""
+    secure_image.write_app_header(proj, unlock_public, mplab_project.device(proj))
+    ok, out = mplab_project.build(proj, log=log, timeout=timeout, conf="secure")
+    return ok and os.path.exists(hex_path), out, hex_path
+
+
+def secure_unified_hex(boot_hex: str, image: bytes, sealed: bytes, version: int, out_path: str) -> None:
+    """secured boot loader + plain application + its signed manifest + the version counter -> one hex for the programmer"""
+    import secure_image
+    mem = boot_image.read_hex(boot_hex)
+    if any(boot_image.SECURE_ORIGIN <= a < boot_image.EXEC_END for a in mem):
+        raise boot_image.ImageError("this is not the encrypted boot loader (data in the application region)")
+    for i, b in enumerate(image):
+        mem[boot_image.SECURE_ORIGIN + i] = b
+    manifest = boot_image.SECURE_ORIGIN + boot_image.SECURE_LENGTH
+    for i, b in enumerate(sealed[:secure_image.MANIFEST_SIZE]):
+        mem[manifest + i] = b
+    record = struct.pack("<IIII", version, version ^ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF)
+    for i, b in enumerate(record):
+        mem[VERSION_PAGE + i] = b
+    boot_image.write_hex(out_path, mem)
+
+
+def program_secure(image: bytes, keys, version: int = 1, permanent: bool = False, log: Callable[[str], None] = print,
+                   programmer: Optional[dict] = None) -> Tuple[bool, str]:
+    """first installation of the secured system: build the boot loader with the keys, one hex with the application, erase and
+    program the chip.  Nothing with the key stays on disk."""
+    import secure_image
+    sealed = secure_image.seal(image, keys, mplab_project.device(bootloader_project()), version)
+    work_dir = tempfile.mkdtemp(prefix="mc_tuner_secure_")
+    try:
+        ok, out = build_secure_bootloader(keys, permanent, log)
+        if not ok:
+            return False, "build of the encrypted boot loader FAILED\n" + out[-1500:]
+        unified = os.path.join(work_dir, "unified.hex")
+        secure_unified_hex(secure_bootloader_hex(), image, sealed, version, unified)
+        return program_icsp(unified, log, programmer=programmer)
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        wipe_secure_build()
+
+
 # ------------------------------------------------------------------------------------------------------------------ CLI
+def _passphrase(confirm: bool = False) -> str:
+    pw = os.environ.get("MC_TUNER_PASSPHRASE")
+    if pw:
+        return pw
+    import getpass
+    pw = getpass.getpass("passphrase of the key file: ")
+    if confirm and getpass.getpass("again: ") != pw:
+        raise BootError("the passphrases differ")
+    return pw
+
+
+def _secured_cli(a) -> int:
+    import secure_image
+    import secure_keys
+    import secure_link
+
+    def progress(f, last=[-1.0]):
+        if f - last[0] >= 0.1 or f >= 1.0:
+            print(f"  {f * 100:.0f} %")
+            last[0] = f
+    try:
+        if a.cmd == "keygen":
+            path = a.path or secure_keys.default_path()
+            secure_keys.save(path, secure_keys.generate(), _passphrase(confirm=True))
+            print(f"keys written: {path}\nBack this file up: without it (and the passphrase) secured boards cannot be updated.")
+            return 0
+        keys = secure_keys.load(a.keys, _passphrase())
+        if a.cmd == "unlock":
+            board = secure_link.unlock(a.port, keys, a.xbaud)
+            print(f"unlocked (security version {board['version']}); locks again after 60 s without traffic")
+            return 0
+        if a.cmd == "update" and a.image.lower().endswith(".sbin"):
+            with open(a.image, "rb") as fh:
+                sealed = fh.read()
+            image, _info = secure_image.unseal(sealed, keys)
+            if not a.no_request:
+                request_boot_identified(a.port, [], a.xbaud)
+            mdfu_update(a.port, a.baud, sealed, progress)
+            return 0 if verify_running(a.port, image, a.xbaud) else 2
+        image, info = boot_image.load_image(a.image)
+        print("image:", info)
+        if a.cmd == "program":
+            ok, out = program_secure(image, keys, a.security_version, a.permanent)
+            print(out)
+            return 0 if ok else 1
+        ok = program_application(a.port, image, [a.elf], request=not a.no_request, baud=a.baud, xbaud=a.xbaud,
+                                 progress=progress, keys=keys, device=mplab_project.device(bootloader_project()),
+                                 version=a.security_version)
+        return 0 if ok else 2
+    except (secure_keys.KeyError_, secure_link.LinkError) as exc:
+        print("ERROR:", exc)
+        return 1
+
+
 def main(argv=None) -> int:
     """python boot_update.py update  <app.hex|.bin> --port COM3 [--elf app.elf] [--no-request]   (MDFU over the UART)
        python boot_update.py program <app.hex|.bin>                                               (boot loader + app, programmer)
-       python boot_update.py image   <app.hex> <out.bin>"""
+       python boot_update.py image   <app.hex> <out.bin>
+    encrypted boot loader (passphrase: asked, or environment variable MC_TUNER_PASSPHRASE):
+       python boot_update.py keygen  [key file]
+       python boot_update.py program <secured app.hex> --keys K [--security-version N] [--permanent]
+       python boot_update.py update  <secured app.hex|.sbin> --keys K [--security-version N] --port COM3
+       python boot_update.py unlock  --keys K --port COM3"""
     import argparse
     ap = argparse.ArgumentParser(description=main.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -413,6 +649,16 @@ def main(argv=None) -> int:
     u.add_argument("--no-request", action="store_true", help="the board already runs the boot loader")
     p = sub.add_parser("program")
     p.add_argument("image")
+    for x in (u, p):
+        x.add_argument("--keys", default="", help="key file of the encrypted boot loader (selects it)")
+        x.add_argument("--security-version", type=int, default=1)
+    p.add_argument("--permanent", action="store_true", help="IRREVERSIBLE: the chip can never be programmed with a programmer again")
+    k = sub.add_parser("keygen")
+    k.add_argument("path", nargs="?", default="")
+    un = sub.add_parser("unlock")
+    un.add_argument("--keys", required=True)
+    un.add_argument("--port", default="COM3")
+    un.add_argument("--xbaud", type=int, default=115200)
     i = sub.add_parser("image")
     i.add_argument("hex")
     i.add_argument("out")
@@ -424,10 +670,11 @@ def main(argv=None) -> int:
                 fh.write(img)
             print(info)
             return 0
+        if a.cmd in ("keygen", "unlock") or getattr(a, "keys", ""):
+            return _secured_cli(a)
         img, info = boot_image.load_image(a.image)
         print("image:", info)
         if a.cmd == "program":
-            import tempfile
             ok, out = program_boot_and_app(img, os.path.join(tempfile.gettempdir(), "mc_tuner_boot"))
             print(out)
             return 0 if ok else 1

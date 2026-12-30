@@ -153,7 +153,11 @@ export async function connect() {
   }
 }
 
-async function connectNow() {
+// a board behind the encrypted boot loader is locked: the Boot loader tab asks for the passphrase and unlocks it
+let unlockHook = null;
+export function onSecuredLocked(fn) { unlockHook = fn; }
+
+async function connectNow(unlocked = false) {
   await saveSettings();
   try {
     const res = await call('connect', { port: conn.port, baud: conn.baud, elf: conn.elf || app.defaultElf, sim: app.sim,
@@ -172,7 +176,10 @@ async function connectNow() {
     for (const [k, v] of Object.entries(res.est_params ?? {})) snap[`est_${k}`] = v;
     showTargetValues(snap);
     return true;
-  } catch {
+  } catch (e) {
+    if (!unlocked && unlockHook && !app.sim && /SECURED-LOCKED/.test(e.message ?? '') && await unlockHook()) {
+      return connectNow(true);
+    }
     return false;                                       // the engine logged "connect failed: ..."
   }
 }

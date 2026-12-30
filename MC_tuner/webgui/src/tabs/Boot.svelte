@@ -3,12 +3,19 @@
   // the first installation with a programmer is in the menu Options (panels/Install.svelte)
   import { app, conn } from '../lib/state.svelte.js';
   import NumField from '../lib/NumField.svelte';
-  import { boot, browseElf, browseImage, checkImage, updateFirmware, useGenerated, useHarness } from './boot.svelte.js';
+  import { backupKeys, boot, browseElf, browseImage, browseKeys, checkBoard, checkImage, createKeys, refreshKeys,
+           unlockBoard, updateFirmware, useGenerated, useHarness } from './boot.svelte.js';
+  import HelpDialog from '../lib/HelpDialog.svelte';
+  import { SECURE_HELP } from './bootHelp.js';
+
+  let help = $state(false);
+  $effect(() => { boot.secure; refreshKeys(); });
 
   // the image is checked while it is typed (boot_tab: textChanged)
   let timer = null;
   $effect(() => {
     boot.image;
+    boot.secure;
     clearTimeout(timer);
     timer = setTimeout(checkImage, 150);
   });
@@ -37,6 +44,38 @@
         <button onclick={useGenerated} title="newest build of the project generated on the export tab">Generated project</button>
       </div>
       <div class="info {boot.info.tone}" data-field="info">{boot.info.text}</div>
+    </fieldset>
+
+    <fieldset class="group">
+      <legend>Security</legend>
+      <div class="line between">
+        <label class="check"
+               title="signed and encrypted updates, read protected chip, locked X2Cscope. Unticked (default): the plain boot loader as before">
+          <input type="checkbox" bind:checked={boot.secure} disabled={running} data-field="secure" /> Encrypted boot loader</label>
+        <button class="help" onclick={() => (help = true)} title="help: what it does, set up, update, unlock, recovery">?</button>
+      </div>
+      {#if boot.secure}
+        <div class="line">
+          <input type="text" class="full" bind:value={boot.keys} onchange={refreshKeys} data-field="keys"
+                 title="key file (signing, unlock and encryption keys), protected by a passphrase. Keep it outside the project and back it up" />
+          <button class="dots" onclick={browseKeys} title="choose an existing key file">...</button>
+        </div>
+        <div class="info {boot.keyInfo.tone}" data-field="keyinfo">{boot.keyInfo.text}</div>
+        <div class="buttons2">
+          <button onclick={createKeys} disabled={running} title="a new key set; an existing file is never overwritten">Create keys...</button>
+          <button onclick={backupKeys} disabled={running} title="copy the key file to a second place">Back up keys...</button>
+          <button onclick={checkBoard} disabled={running || app.busy || app.connected}
+                  title="ask the board: secured firmware, locked? (disconnected only)">Board state</button>
+          <button onclick={unlockBoard} disabled={running || app.busy || app.connected}
+                  title="unlock X2Cscope of the board with the key file (until a reset or 60 s without traffic)">Unlock board</button>
+        </div>
+        <div class="grid">
+          <span>Security version</span>
+          <NumField bind:value={boot.version} min={0} max={4294967294} decimals={0} step={1} width={90}
+                    title="the board refuses images below the highest version it has installed; raise it to block older releases - it cannot be lowered again" />
+        </div>
+        <div class="info {boot.board.tone}" data-field="board">{boot.board.text}</div>
+      {/if}
     </fieldset>
 
     <fieldset class="group">
@@ -72,6 +111,9 @@
           the programmer on its own: it would replace the boot loader's reset vector.</p>
         <p><b>A board without valid application</b> stays in the boot loader (LED1 on) and waits for an image: untick the
           request box and press <i>Update firmware</i>.</p>
+        <p><b>Encrypted boot loader</b> (optional, box <i>Security</i>): updates are signed and encrypted, the chip is read
+          protected and X2Cscope is locked until unlocked with your key file. It changes the memory map (boot loader up to
+          0x809FFF, application from 0x80A000), so switching needs a new first installation. See the <b>?</b> button.</p>
         <p>Applications and boot loader must be built from this repository version (<code>mdfu/</code>, identical
           configuration words in <code>config_bits.c</code>).</p>
       </div>
@@ -79,12 +121,17 @@
   </div>
 </div>
 
+<HelpDialog bind:open={help} title="Encrypted boot loader - help" sections={SECURE_HELP} />
+
 <style>
   .page { display: flex; gap: 8px; height: 100%; min-height: 0; overflow: auto; }
   .col { width: 412px; flex: none; display: flex; flex-direction: column; gap: 6px; }
   .line { display: flex; gap: 4px; }
   .line input { flex: 1; min-width: 0; color: var(--dim); }
   .dots { width: 44px; }
+  .between { justify-content: space-between; align-items: flex-start; }
+  .help { width: 26px; font-weight: bold; }
+  .buttons2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 5px 0; }
   .full { width: 100%; box-sizing: border-box; }
   .buttons3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin-top: 5px; }
   .grid { display: grid; grid-template-columns: auto auto; gap: 5px 8px; align-items: center; justify-content: start;

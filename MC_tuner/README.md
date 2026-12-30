@@ -207,7 +207,7 @@ the speed tuning, and the current loop is tuned before the speed loop that sits 
 |---|---|
 | **Sequence** check boxes | Deselect stages you do not want. With stage 1 off, stage 2 uses the result shown on the *Motor identification* tab |
 | **Targets** | Current-loop bandwidth and max overshoot, speed-loop bandwidth and max overshoot. These are the *same* settings as on the current-loop and speed-loop tabs (changing one changes the other) |
-| **Run turnkey tuning** | Opens the **Motor data** popup (voltage, speed, rated current, pole pairs, Kv), then starts the sequence (green button). Not connected: it connects first. If the chip runs a firmware without the tuner harness (a generated project) or no application, it loads the harness `mb_float.X` with the boot loader **automatically** (built first when needed, after a compatibility check of the build), then connects and starts - also when *Auto* had connected to the generated project for the pyX2Cscope tab. The firmware on the chip is identified by its code CRC among the ELF of the connection, the build loaded last, the export project (also an output folder outside the repository, from the settings), the harness and `generated/*.X`. An unknown firmware (no build with its code CRC) gets no boot request: the GUI tries the ELF of the connection bar, and if that is not the harness either, it says how to load the harness (Boot loader tab). Load the generated project again afterwards with the Boot loader tab or *Generate + build + program*. |
+| **Run turnkey tuning** | Opens the **Motor data** popup (voltage, speed, rated current, pole pairs, Kv), then starts the sequence (green button). **Boot loader missing:** it is read from flash over X2Cscope (whatever firmware runs, connected or not); when it is not on the chip, the boot loader and the harness are programmed with the programmer (MPLAB X IPE, the one chosen in *First installation*, else a PKoB4) **automatically, without a question - this erases the chip**; keep the motor supply current limited. When nothing answers X2Cscope the chip cannot be read and nothing is erased. Not connected: it connects first. If the chip runs a firmware without the tuner harness (a generated project) or no application, it loads the harness `mb_float.X` with the boot loader **automatically** (built first when needed, after a compatibility check of the build), then connects and starts - also when *Auto* had connected to the generated project for the pyX2Cscope tab. The firmware on the chip is identified by its code CRC among the ELF of the connection, the build loaded last, the export project (also an output folder outside the repository, from the settings), the harness and `generated/*.X`. An unknown firmware (no build with its code CRC) gets no boot request: the GUI tries the ELF of the connection bar, and if that is not the harness either, it says how to load the harness (Boot loader tab). Load the generated project again afterwards with the Boot loader tab or *Generate + build + program*. |
 | **STOP / SAFE STATE** | Ends the run - see below |
 
 **Display**
@@ -1186,3 +1186,12 @@ export*);
 * the Iq result depends on the plant model; the verification step reports the measured overshoot, which at low
   currents is affected by the dead-time voltage (not compensated in this firmware)
 * identification assumes a loop delay of about 1.5 control periods as a start value; the closed-loop fit refines it
+
+## Encrypted boot loader (optional)
+
+*Boot loader* tab, group **Security**: signed and encrypted updates, read protected chip, X2Cscope locked until unlocked.
+The **?** button explains set up, update, unlock, recovery and the permanent lock; details and command line in
+`../bootloader.X/README.md`. Needs the Python package `cryptography` (`requirements.txt`).
+
+Modules: `secure_keys.py` (key file), `secure_image.py` (`.sbin` image, key headers), `secure_link.py` (lock of the running
+firmware). Tests: `test_secure_image.py` (no board), `test_hw_secure.py COM3` (board; erases the chip).
