@@ -81,6 +81,10 @@ X2C_DATA static uint8_t X2C_BUFFER[X2C_BUFFER_SIZE];
      *   57.6kbaud => 75
      */
 
+#if defined(MDFU_SECURE) && MDFU_SECURE
+#include "secure_gate.h"       /* secured boot loader: the lock in front of X2Cscope */
+#endif
+
 void X2Cscope_Init(void);
 
 void MCAF_DiagnosticsInit(void)
@@ -109,12 +113,20 @@ static void X2Cscope_sendSerial(uint8_t data)
 
 static uint8_t X2Cscope_receiveSerial(void)
 {
+#if defined(MDFU_SECURE) && MDFU_SECURE
+    return SECURE_GateReceive();
+#else
     return HAL_UART_Read();
+#endif
 }
 
 static uint8_t X2Cscope_isReceiveDataAvailable(void)
 {
+#if defined(MDFU_SECURE) && MDFU_SECURE
+    return SECURE_GateIsReceiveDataAvailable();
+#else
     return HAL_UART_IsRxReady();
+#endif
 }
 
 static uint8_t X2Cscope_isSendReady(void)

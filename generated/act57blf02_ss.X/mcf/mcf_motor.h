@@ -90,22 +90,22 @@ typedef struct
     uint16_t fallbacks;       /* number of starts that fell back to the I-f startup              */
     uint16_t returns;         /* number of times HFI took over again from the estimator when slowing down */
     uint16_t pulseOn;
-    float    theta, omega, rpm;        /* HFI observer: angle [rad el], speed [rad/s el], speed [rpm mech] */
-    float    err, errF, iqHf;          /* PLL input [rad], its magnitude filtered, q-axis HF current        */
-    float    vInj, pulseVnow;          /* injected voltage / pulse voltage now [V]                          */
-    float    thetaDet, aniso, anisoExp, polMetric;      /* initial position result                        */
+    float    theta; float omega; float rpm;        /* HFI observer: angle [rad el], speed [rad/s el], speed [rpm mech] */
+    float    err; float errF; float iqHf;          /* PLL input [rad], its magnitude filtered, q-axis HF current        */
+    float    vInj; float pulseVnow;          /* injected voltage / pulse voltage now [V]                          */
+    float    thetaDet; float aniso; float anisoExp; float polMetric;      /* initial position result                        */
     float    scanA[MCF_HFI_NDIR];      /* current rise along the 12 scan directions [A]                  */
     float    polA[2];                  /* summed current rise along +d / -d [A]                          */
     struct
     {
-        float delta, wh, kHp, kLp, kInv, kp, ki, accelEl;
-        float kSqLp, kSqDen;  /* square wave: demodulation low-pass coefficients per cycle */
-        uint16_t k, c, hoCount, fault, hold;
+        float delta; float wh; float kHp; float kLp; float kInv; float kp; float ki; float accelEl;
+        float kSqLp; float kSqDen;  /* square wave: demodulation low-pass coefficients per cycle */
+        uint16_t k; uint16_t c; uint16_t hoCount; uint16_t fault; uint16_t hold;
         uint32_t retCount;        /* ISRs the estimator speed has been below the return speed */
         int16_t  sq;
-        MCF_AB   i0, i1;
+        MCF_AB   i0; MCF_AB i1;
         MCF_SINCOS scOld;
-        float    peak, zr, zi, sumA, ph, iqLp, iqLp2, idLp, idLp2, num, den;
+        float    peak; float zr; float zi; float sumA; float ph; float iqLp; float iqLp2; float idLp; float idLp2; float num; float den;
     } x;
 } MCF_HFI_DATA;
 #endif
@@ -123,14 +123,14 @@ typedef struct
     uint16_t enable;          /* 1 = angle and speed from the Hall sensors (commutation, speed loop)         */
     uint16_t interp;          /* 1 = interpolate between the transitions with the measured speed, 0 = steps  */
     uint16_t invert;          /* XOR mask on the code (bit 0 = A, 1 = B, 2 = C)                             */
-    uint16_t bitA, bitB, bitC;/* bit numbers of the Hall lines in the port word                              */
+    uint16_t bitA; uint16_t bitB; uint16_t bitC;/* bit numbers of the Hall lines in the port word                              */
     float    offset;          /* added to the Hall angle [rad el]                                            */
-    uint16_t seq0, seq1, seq2, seq3, seq4, seq5;        /* Hall codes of the sectors in the order of rising angle */
-    float    edge0, edge1, edge2, edge3, edge4, edge5;  /* angle at which sector k is entered (rising) [rad el]   */
+    uint16_t seq0; uint16_t seq1; uint16_t seq2; uint16_t seq3; uint16_t seq4; uint16_t seq5;        /* Hall codes of the sectors in the order of rising angle */
+    float    edge0; float edge1; float edge2; float edge3; float edge4; float edge5;  /* angle at which sector k is entered (rising) [rad el]   */
     float    simRpm;          /* TEST, only while the motor is stopped: != 0 replaces the Hall lines by the code of a
                                  virtual rotor turning at simRpm [rpm mech] (checks sequence, speed, interpolation) */
     /* ---- monitor: Hall signals ---- */
-    uint16_t a, b, c;         /* the three Hall lines after invert, 0 / 1                                    */
+    uint16_t a; uint16_t b; uint16_t c;         /* the three Hall lines after invert, 0 / 1                                    */
     uint16_t code;            /* a | b << 1 | c << 2                                                         */
     uint16_t sector;          /* index 0 ... 5 of the sector in the table                                    */
     uint16_t valid;           /* 1 = code 1 ... 6 and a usable table                                         */
@@ -152,14 +152,14 @@ typedef struct
     struct
     {
         uint16_t idx[8];      /* code -> sector index (6 = not in the table) */
-        float    edge[6], span[6];
-        uint16_t last, prev, fault, div, sim;
+        float    edge[6]; float span[6];
+        uint16_t last; uint16_t prev; uint16_t fault; uint16_t div; uint16_t sim;
         int16_t  dir;
         uint32_t cnt;         /* control cycles since the last transition */
         float    omegaF;
         uint32_t ringCnt[6];  /* control cycles of the last six sectors crossed */
         float    ringSpan[6]; /* their widths [rad el] */
-        uint16_t ringI, ringN;
+        uint16_t ringI; uint16_t ringN;
     } x;
 } MCF_HALL_DATA;
 #endif
@@ -205,10 +205,10 @@ typedef struct
     float    errSim;          /* TEST: theta minus simTheta [rad el]                                      */
     struct
     {
-        uint32_t cprApplied, posPrev, posLast, simPos, stuckCnt, timer;
+        uint32_t cprApplied; uint32_t posPrev; uint32_t posLast; uint32_t simPos; uint32_t stuckCnt; uint32_t timer;
         int32_t  acc;         /* multi-turn count */
-        uint16_t swapApplied, cnt, sim, fault;
-        float    omegaF, simFrac;
+        uint16_t swapApplied; uint16_t cnt; uint16_t sim; uint16_t fault;
+        float    omegaF; float simFrac;
     } x;
 } MCF_QEI_DATA;
 
@@ -237,7 +237,7 @@ typedef struct
     uint16_t inPos;           /* 1 = within one encoder count of refDeg                                   */
     float    actDeg;          /* actual position [deg mech, multi-turn], also while stopped (= qei.posDeg) */
     float    errDeg;          /* refDeg - actDeg [deg mech], 0 within one count                           */
-    float    pTerm, iTerm, dTerm;   /* the three parts of the PID output [rpm mech]                       */
+    float    pTerm; float iTerm; float dTerm;   /* the three parts of the PID output [rpm mech]                       */
     float    speedRef;        /* PID output: speed command to the speed loop [rpm mech]                   */
     struct
     {
@@ -303,9 +303,9 @@ typedef struct
     float    idRef;           /* d current reference now [A]                                                          */
     struct
     {
-        float    phase, dphase, omega, env, envStep, ticksPerMs;
+        float    phase; float dphase; float omega; float env; float envStep; float ticksPerMs;
         float    ff;          /* feed-forward voltage of the note [V]          */
-        uint32_t t, tOn, tEnd, rampTicks;
+        uint32_t t; uint32_t tOn; uint32_t tEnd; uint32_t rampTicks;
         uint16_t own;         /* 1 = the standstill player drives the inverter */
         uint16_t byRun;       /* 1 = started by the motor start: ends with the stop */
     } x;
@@ -339,14 +339,14 @@ typedef struct MCF_MOTOR_S
     struct
     {
         float vdc;                /* DC bus voltage [V]                  */
-        float ia, ib, ic;         /* phase currents [A]                  */
+        float ia; float ib; float ic;         /* phase currents [A]                  */
         MCF_AB iab;               /* alpha/beta currents [A]             */
         MCF_DQ idq;               /* d/q currents [A]                    */
         float iMag;               /* |idq| [A]                           */
         float pElec;              /* electrical power [W] = 1.5 (v_alpha i_alpha + v_beta i_beta), amplitude-invariant Clarke;
                                      v = voltage applied in the previous cycle, i = current measured now; instantaneous
                                      (PWM ripple), 0 while the inverter is off - pwr.pElec is the filtered value */
-        uint16_t rawIa, rawIb, rawVdc;   /* raw ADC counts (diagnostics) */
+        uint16_t rawIa; uint16_t rawIb; uint16_t rawVdc;   /* raw ADC counts (diagnostics) */
         uint16_t rawIc;                  /* phase C, three-phase measurement only */
     } meas;
 
@@ -368,7 +368,7 @@ typedef struct MCF_MOTOR_S
         struct
         {
             float coef;           /* ts / tau                                                                         */
-            float pCu, torque, pMech;   /* instantaneous values of this control cycle                                 */
+            float pCu; float torque; float pMech;   /* instantaneous values of this control cycle                                 */
             float accJ;           /* energy not yet in mWh [J]                                                        */
             int32_t mWh;          /* whole mWh                                                                        */
             float tauApplied;
@@ -378,10 +378,10 @@ typedef struct MCF_MOTOR_S
     /* ---------------- ADC calibration ------------------------------- */
     struct
     {
-        float offsetA, offsetB;   /* zero-current offsets [raw counts]   */
-        float gainA, gainB;       /* per-core gain compensation (~1.0)   */
-        float sumA, sumB, sumGA, sumGB;
-        float offsetC, sumC;      /* phase C, three-phase measurement */
+        float offsetA; float offsetB;   /* zero-current offsets [raw counts]   */
+        float gainA; float gainB;       /* per-core gain compensation (~1.0)   */
+        float sumA; float sumB; float sumGA; float sumGB;
+        float offsetC; float sumC;      /* phase C, three-phase measurement */
         uint32_t countC;
         uint32_t count;
         bool  done;
@@ -408,7 +408,7 @@ typedef struct MCF_MOTOR_S
         float vLimit;             /* dq voltage limit [V]                */
         uint16_t modulation;      /* MCF_MOD_* (writable over X2Cscope, also while running) */
         float vZero;              /* zero-sequence voltage subtracted from the phase voltages [V] (monitor) */
-        MCF_PI piD, piQ, piW;     /* gains (kp, ki) may be changed over X2Cscope */
+        MCF_PI piD; MCF_PI piQ; MCF_PI piW;     /* gains (kp, ki) may be changed over X2Cscope */
         uint16_t velDiv;
         int8_t   direction;
     } ctl;
@@ -503,7 +503,7 @@ typedef struct MCF_MOTOR_S
     /* ---------------- internal ------------------------------------------ */
     struct
     {
-        float cogGc[MCF_COG_NH], cogGs[MCF_COG_NH];   /* inverse current-loop gain * cos/sin(lead) per harmonic */
+        float cogGc[MCF_COG_NH]; float cogGs[MCF_COG_NH];   /* inverse current-loop gain * cos/sin(lead) per harmonic */
         float cogFade;
         float cogWslow;
         uint16_t bootPhase;

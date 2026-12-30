@@ -59,6 +59,8 @@ LICENSE = f"""/*****************************************************************
 *******************************************************************************/
 """
 
+# third-party sources under their own license: never touched (Monocypher: BSD-2-Clause OR CC0-1.0, secure/LICENCE.md)
+THIRD_PARTY = ("monocypher.", "monocypher-ed25519.")
 SOURCE_EXT = (".c", ".h", ".s", ".S", ".inc", ".c.in", ".h.in")
 # MCU source trees of the repository
 SOURCE_DIRS = ("mb_float.X", "bootloader.X", "generated", "hardware/devices", "MC_tuner/fw_template")
@@ -67,7 +69,8 @@ _HEAD = 6000                                     # the license is in the first c
 
 
 def is_source(path: str) -> bool:
-    return path.endswith(SOURCE_EXT)
+    """a source that carries the Microchip disclaimer (third-party files are not ours to label)"""
+    return path.endswith(SOURCE_EXT) and not os.path.basename(path).startswith(THIRD_PARTY)
 
 
 def has_license(text: str) -> bool:

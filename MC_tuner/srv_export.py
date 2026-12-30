@@ -44,6 +44,7 @@ import mplab_project
 import music
 import single_shunt
 import ai_speed
+import sbom
 from mc_tuner_core import (MCF_RPM_TO_RADS, VLIM_PER_VDC, HardwareBackend, MotorMeasurement, SimBackend, ke_text,
                            ke_v_per_krpm)
 from srv_common import HERE, RpcError, fnum
@@ -689,6 +690,7 @@ class ExportMixin:
         mx = p["mx"]
         path = os.path.join(res.project_dir, self.EXPORT_MOTOR_XML)
         motor_xml.save_motor_xml(path, mx)
+        sbom.write(res.project_dir, from_export=True)         # again: with the motor file
         missing = [n for n, v in (("J", mx.j), ("B", mx.b), ("Tf", mx.tf)) if not math.isfinite(v)]
         self.log(f"motorBench motor file written: {path}"
                  + (f" (not measured, left out: {', '.join(missing)})" if missing else ""))

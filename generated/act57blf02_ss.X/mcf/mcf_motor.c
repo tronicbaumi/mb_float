@@ -63,10 +63,15 @@ static inline float clampf(float x, float lo, float hi)
 
 static inline float minf(float a, float b) { return (a < b) ? a : b; }
 
-static inline float wrapPi(float x)
+static inline float wrapPi(float angle)
 {
-    if (x > MCF_K_PI)       x -= MCF_K_TWO_PI;
-    else if (x < -MCF_K_PI) x += MCF_K_TWO_PI;
+    float x = angle;
+    if (x > MCF_K_PI)       { x -= MCF_K_TWO_PI; }
+    else if (x < -MCF_K_PI) { x += MCF_K_TWO_PI; }
+    else
+    {
+        /* no action */
+    }
     return x;
 }
 
@@ -77,35 +82,40 @@ static inline float sqrtPos(float x)
 
 /* sin/cos for x in [-pi, pi] (all angles in this module are wrapped): fold into [-pi/2, pi/2],
  * Taylor/Horner, absolute error < 2e-7 (float resolution of the angle itself). */
-static inline void sincosOf(float x, MCF_SINCOS *sc)
+static inline void sincosOf(float angle, MCF_SINCOS *sc)
 {
+    float x = angle;
     float cs = 1.0f;
     if (x > MCF_K_HALF_PI)       { x =  MCF_K_PI - x; cs = -1.0f; }
     else if (x < -MCF_K_HALF_PI) { x = -MCF_K_PI - x; cs = -1.0f; }
+    else
+    {
+        /* no action */
+    }
 
     const float x2 = x * x;
-    sc->sin = x * (1.0f + x2 * (-1.66666667e-1f + x2 * (8.33333333e-3f + x2 * (-1.98412698e-4f
-                  + x2 * (2.75573192e-6f + x2 * (-2.50521084e-8f))))));
-    sc->cos = cs * (1.0f + x2 * (-0.5f + x2 * (4.16666667e-2f + x2 * (-1.38888889e-3f
-                  + x2 * (2.48015873e-5f + x2 * (-2.75573192e-7f + x2 * 2.08767570e-9f))))));
+    sc->sin = x * (1.0f + (x2 * (-1.66666667e-1f + (x2 * (8.33333333e-3f + (x2 * (-1.98412698e-4f
+                  + (x2 * (2.75573192e-6f + (x2 * (-2.50521084e-8f)))))))))));
+    sc->cos = cs * (1.0f + (x2 * (-0.5f + (x2 * (4.16666667e-2f + (x2 * (-1.38888889e-3f
+                  + (x2 * (2.48015873e-5f + (x2 * (-2.75573192e-7f + (x2 * 2.08767570e-9f))))))))))));
 }
 
 static float PiStep(MCF_PI *p, float ref, float meas, float ts)
 {
     const float e   = ref - meas;
-    const float i   = p->integ + p->ki * ts * e;
-    float out       = p->kp * e + i;
+    const float i   = p->integ + (p->ki * ts * e);
+    float out       = (p->kp * e) + i;
 
     /* conditional integration (anti-windup) */
     if (out > p->outMax)
     {
         out = p->outMax;
-        if (e < 0.0f) p->integ = i;
+        if (e < 0.0f) { p->integ = i; }
     }
     else if (out < p->outMin)
     {
         out = p->outMin;
-        if (e > 0.0f) p->integ = i;
+        if (e > 0.0f) { p->integ = i; }
     }
     else
     {
@@ -133,16 +143,32 @@ static void SupplyTrack(MCF_MOTOR *m)
     const bool braking = driving && ((m->ctl.direction > 0) ? (m->meas.idq.q < 0.0f) : (m->meas.idq.q > 0.0f));
 
     if (m->sys.vdcSupply <= 0.0f)
+    {
         m->sys.vdcSupply = m->meas.vdc;
+    }
     else if (!braking)
+    {
         m->sys.vdcSupply += (m->meas.vdc - m->sys.vdcSupply) * c->supplyCoef;
+    }
+    else
+    {
+        /* no action */
+    }
 
     const float limit = minf(m->sys.vdcSupply + c->regenMargin, c->regenMax);
     m->sys.vdcRegenLimit = limit;
     if (m->meas.vdc > limit)
+    {
         m->sys.regenBlock = true;
-    else if (m->meas.vdc < limit - c->regenHyst)
+    }
+    else if (m->meas.vdc < (limit - c->regenHyst))
+    {
         m->sys.regenBlock = false;
+    }
+    else
+    {
+        /* no action */
+    }
 }
 
 /* Three phase shunts: the phase with the largest duty has the shortest time with its lower switch on, so its sample is
@@ -159,21 +185,27 @@ static void ThreePhaseStep(MCF_MOTOR *m, uint16_t rawC)
             m->cal.countC++;
             m->cal.offsetC = m->cal.sumC / (float)m->cal.countC;
         }
-        return;
     }
-    /* phase C has no reference divider of its own on every device: mean gain of the two cores */
-    const float ic = c->iSign * ((float)rawC - m->cal.offsetC) * (c->iPerCount * 0.5f * (m->cal.gainA + m->cal.gainB));
-    const float da = m->ctl.duty.a, db = m->ctl.duty.b, dc = m->ctl.duty.c;
-    if ((da > db) && (da > dc))
+    else
     {
-        m->meas.ia = -(m->meas.ib + ic);
-        m->meas.ic = ic;
+        /* phase C has no reference divider of its own on every device: mean gain of the two cores */
+        const float ic = c->iSign * ((float)rawC - m->cal.offsetC) * (c->iPerCount * 0.5f * (m->cal.gainA + m->cal.gainB));
+        const float da = m->ctl.duty.a; const float db = m->ctl.duty.b; const float dc = m->ctl.duty.c;
+        if ((da > db) && (da > dc))
+        {
+            m->meas.ia = -(m->meas.ib + ic);
+            m->meas.ic = ic;
+        }
+        else if (db > dc)
+        {
+            m->meas.ib = -(m->meas.ia + ic);
+            m->meas.ic = ic;
+        }                                             /* else phase C is the largest: A, B and ic = -(ia + ib) stay */
+        else
+        {
+            /* no action */
+        }
     }
-    else if (db > dc)
-    {
-        m->meas.ib = -(m->meas.ia + ic);
-        m->meas.ic = ic;
-    }                                             /* else phase C is the largest: A, B and ic = -(ia + ib) stay */
 }
 
 static void MeasureStep(MCF_MOTOR *m)
@@ -194,7 +226,7 @@ static void MeasureStep(MCF_MOTOR *m)
     if (m->sys.state == MCF_ST_INIT)
     {
         /* accumulate zero-current offsets and per-core reference readings (after the bootstrap charging) */
-        if ((m->cal.count < c->offsetCalSamples) && (m->sys.timer >= 3u * c->initPhaseTicks + 2u))
+        if ((m->cal.count < c->offsetCalSamples) && (m->sys.timer >= ((3u * c->initPhaseTicks) + 2u)))
         {
             m->cal.sumA  += (float)rawA;
             m->cal.sumB  += (float)rawB;
@@ -202,7 +234,7 @@ static void MeasureStep(MCF_MOTOR *m)
             m->cal.sumGB += (float)hw->adcRefB();
             m->cal.count++;
         }
-        m->meas.ia = m->meas.ib = m->meas.ic = 0.0f;
+        m->meas.ic = 0.0f; m->meas.ib = 0.0f; m->meas.ia = 0.0f;
     }
     else
     {
@@ -210,7 +242,7 @@ static void MeasureStep(MCF_MOTOR *m)
         m->meas.ib = c->iSign * ((float)rawB - m->cal.offsetB) * (c->iPerCount * m->cal.gainB);
         m->meas.ic = -(m->meas.ia + m->meas.ib);
     }
-    if ((c->iSense == MCF_ISENSE_THREE) && (hw->adcIc != 0)) ThreePhaseStep(m, hw->adcIc());
+    if ((c->iSense == MCF_ISENSE_THREE) && (hw->adcIc != NULL)) { ThreePhaseStep(m, hw->adcIc()); }
 #if MCF_SS_BUILD
     MCF_ShuntMeasure(m);                          /* single shunt: the currents from the DC-link samples instead */
 #endif
@@ -225,20 +257,20 @@ static void CalibrationFinish(MCF_MOTOR *m)
 
     float ga = c->adcRefNominal / (m->cal.sumGA / n);
     float gb = c->adcRefNominal / (m->cal.sumGB / n);
-    if ((ga < 0.9f) || (ga > 1.1f)) ga = 1.0f;
-    if ((gb < 0.9f) || (gb > 1.1f)) gb = 1.0f;
+    if ((ga < 0.9f) || (ga > 1.1f)) { ga = 1.0f; }
+    if ((gb < 0.9f) || (gb > 1.1f)) { gb = 1.0f; }
     m->cal.gainA = ga;
     m->cal.gainB = gb;
 
     const float mid = 32768.0f;
     /* the channels in use: the DC link (single shunt) or the phase shunts */
     bool bad = (absf(m->cal.offsetA - mid) > c->offsetCalRange) || (absf(m->cal.offsetB - mid) > c->offsetCalRange);
-    if ((c->iSense == MCF_ISENSE_THREE) && (m->hw->adcIc != 0))
+    if ((c->iSense == MCF_ISENSE_THREE) && (m->hw->adcIc != NULL))
     {
         bad = bad || (absf(m->cal.offsetC - mid) > c->offsetCalRange);
     }
 #if MCF_SS_BUILD
-    if (c->iSense == MCF_ISENSE_SINGLE) bad = absf(m->ss.offset - mid) > c->offsetCalRange;
+    if (c->iSense == MCF_ISENSE_SINGLE) { bad = absf(m->ss.offset - mid) > c->offsetCalRange; }
 #endif
     if (bad)
     {
@@ -253,19 +285,19 @@ static void CalibrationFinish(MCF_MOTOR *m)
 static inline void ClarkeAB(float a, float b, MCF_AB *o)
 {
     o->alpha = a;
-    o->beta  = (a + 2.0f * b) * MCF_K_INV_SQRT3;
+    o->beta  = (a + (2.0f * b)) * MCF_K_INV_SQRT3;
 }
 
 static inline void Park(const MCF_AB *i, const MCF_SINCOS *sc, MCF_DQ *o)
 {
-    o->d =  i->alpha * sc->cos + i->beta * sc->sin;
-    o->q = -i->alpha * sc->sin + i->beta * sc->cos;
+    o->d =  (i->alpha * sc->cos) + (i->beta * sc->sin);
+    o->q = (-i->alpha * sc->sin) + (i->beta * sc->cos);
 }
 
 static inline void ParkInv(const MCF_DQ *v, const MCF_SINCOS *sc, MCF_AB *o)
 {
-    o->alpha = v->d * sc->cos - v->q * sc->sin;
-    o->beta  = v->d * sc->sin + v->q * sc->cos;
+    o->alpha = (v->d * sc->cos) - (v->q * sc->sin);
+    o->beta  = (v->d * sc->sin) + (v->q * sc->cos);
 }
 
 /* ------------------------------------------------------------------ */
@@ -273,7 +305,7 @@ static inline void ParkInv(const MCF_DQ *v, const MCF_SINCOS *sc, MCF_AB *o)
 /* ------------------------------------------------------------------ */
 static void EstimatorReset(MCF_MOTOR *m)
 {
-    memset(&m->est, 0, sizeof(m->est));
+    (void)memset(&m->est, 0, sizeof(m->est));
 }
 
 static void EstimatorStep(MCF_MOTOR *m)
@@ -293,14 +325,14 @@ static void EstimatorStep(MCF_MOTOR *m)
     m->est.iabHist[m->est.histIdx] = *ia;
 
     /* back-EMF in alpha/beta:  e = v - R*i - L*di/dt  (voltage delayed to match current) */
-    m->est.es.alpha = m->est.vPrev.alpha - c->rs * ia->alpha - lDt * dIa;
-    m->est.es.beta  = m->est.vPrev.beta  - c->rs * ia->beta  - lDt * dIb;
+    m->est.es.alpha = m->est.vPrev.alpha - (c->rs * ia->alpha) - (lDt * dIa);
+    m->est.es.beta  = m->est.vPrev.beta  - (c->rs * ia->beta)  - (lDt * dIb);
     m->est.vPrev = m->ctl.vabApplied;
 
     MCF_SINCOS sc;
     sincosOf(m->est.theta, &sc);
-    m->est.esdq.d =  m->est.es.alpha * sc.cos + m->est.es.beta * sc.sin;
-    m->est.esdq.q =  m->est.es.beta  * sc.cos - m->est.es.alpha * sc.sin;
+    m->est.esdq.d =  (m->est.es.alpha * sc.cos) + (m->est.es.beta * sc.sin);
+    m->est.esdq.q =  (m->est.es.beta  * sc.cos) - (m->est.es.alpha * sc.sin);
 
     m->est.esdqF.d += c->keCoef * (m->est.esdq.d - m->est.esdqF.d);
     m->est.esdqF.q += c->keCoef * (m->est.esdq.q - m->est.esdqF.q);
@@ -310,7 +342,7 @@ static void EstimatorStep(MCF_MOTOR *m)
     const float deltaEs = negateEsd ? (m->est.esdqF.q - m->est.esdqF.d) : (m->est.esdqF.q + m->est.esdqF.d);
 
     m->est.omegaMr = deltaEs * c->invFlux;                  /* rad/s electrical */
-    m->est.rho     = wrapPi(m->est.rho + m->est.omegaMr * c->ts);
+    m->est.rho     = wrapPi(m->est.rho + (m->est.omegaMr * c->ts));
     m->est.theta   = m->est.rho;
     m->est.omega  += c->kvCoef * (m->est.omegaMr - m->est.omega);
 }
@@ -320,7 +352,7 @@ static void EstimatorStep(MCF_MOTOR *m)
 /* ------------------------------------------------------------------ */
 static void StartupReset(MCF_MOTOR *m, int8_t direction)
 {
-    memset(&m->start, 0, sizeof(m->start));
+    (void)memset(&m->start, 0, sizeof(m->start));
     m->start.state    = MCF_SU_BOOTSTRAP;
     m->start.theta    = m->cfg->stRampupAngle;
     m->start.iNominal = m->cfg->stCurrent * (float)direction;
@@ -328,13 +360,20 @@ static void StartupReset(MCF_MOTOR *m, int8_t direction)
 
 static float StartupDamping(MCF_MOTOR *m, float nominal, bool force)
 {
+    float result;
+
     const MCF_MOTOR_CFG *c = m->cfg;
     if (force || (absf(m->start.omega) > c->stDampThresh))
     {
         const float d = clampf((m->start.omega - m->est.omega) * c->stDampGain, -c->stDampIqMax, c->stDampIqMax);
-        return nominal + d;
+        result = nominal + d;
     }
-    return nominal;
+    else
+    {
+        result = nominal;
+    }
+
+    return result;
 }
 
 /* returns true while angle is generated by the open-loop generator */
@@ -347,8 +386,8 @@ static bool StartupStep(MCF_MOTOR *m, float *iqCmd, int8_t direction)
     switch (m->start.state)
     {
     case MCF_SU_BOOTSTRAP:
-        if (m->start.counter < 1u) m->start.counter++;
-        else                        m->start.state = MCF_SU_RAMPUP;
+        if (m->start.counter < 1u) { m->start.counter++; }
+        else                        { m->start.state = MCF_SU_RAMPUP; }
         break;
 
     case MCF_SU_RAMPUP:
@@ -372,8 +411,8 @@ static bool StartupStep(MCF_MOTOR *m, float *iqCmd, int8_t direction)
         break;
 
     case MCF_SU_ACCEL0:
-        if (absf(m->start.omega) >= c->stVel0) m->start.state = MCF_SU_ACCEL1;
-        else m->start.omega += c->stAccel0Step * dir;
+        if (absf(m->start.omega) >= c->stVel0) { m->start.state = MCF_SU_ACCEL1; }
+        else { m->start.omega += c->stAccel0Step * dir; }
         iqNext = StartupDamping(m, m->start.iNominal, false);
         break;
 
@@ -383,7 +422,7 @@ static bool StartupStep(MCF_MOTOR *m, float *iqCmd, int8_t direction)
             m->start.counter = 0;
             m->start.state = MCF_SU_HOLD;
         }
-        else m->start.omega += c->stAccel1Step * dir;
+        else { m->start.omega += c->stAccel1Step * dir; }
         iqNext = StartupDamping(m, m->start.iNominal, false);
         break;
 
@@ -436,8 +475,8 @@ static void CogInit(MCF_MOTOR *m)
     m->cog.gain   = c->cogGain;
     m->cog.minRpm = c->cogRpmMin;
     volatile float *p = &m->cog.a1;
-    for (uint16_t i = 0u; i < 2u * MCF_COG_NH; i++) p[i] = c->cogTable[i];
-    for (uint16_t h = 0u; h < MCF_COG_NH; h++) { m->x.cogGc[h] = 1.0f; m->x.cogGs[h] = 0.0f; }
+    for (uint16_t i = 0u; i < (2u * (uint16_t)MCF_COG_NH); i++) { p[i] = c->cogTable[i]; }
+    for (uint16_t h = 0u; h < (uint16_t)MCF_COG_NH; h++) { m->x.cogGc[h] = 1.0f; m->x.cogGs[h] = 0.0f; }
 }
 
 /* speed-loop rate: speed dependent gain / lead of the harmonics and the speed fade */
@@ -447,49 +486,59 @@ static void CogSlowUpdate(MCF_MOTOR *m)
     const float w   = absf(m->est.omega);
     const float rpm = w * c->rpmPerRadEl;
     m->x.cogFade = 1.0f - clampf((rpm - c->cogRpmFull) * c->cogFadeSlope, 0.0f, 1.0f);
-    for (uint16_t i = 0u; i < MCF_COG_NH; i++)
+    for (uint16_t i = 0u; i < (uint16_t)MCF_COG_NH; i++)
     {
-        const float om = (float)(i + 1u) * w;
+        const uint32_t harmonic = (uint32_t)i + 1u;
+        const float om = (float)harmonic * w;
         const float x  = om * c->cogInvBw;
         MCF_SINCOS d;
         sincosOf(wrapPi(om * c->cogDelay), &d);                    /* voltage delay */
-        m->x.cogGc[i] = d.cos - x * d.sin;                         /* (1 + j x) * e^{j d} = sqrt(1+x^2) e^{j (atan x + d)} */
-        m->x.cogGs[i] = d.sin + x * d.cos;
+        m->x.cogGc[i] = d.cos - (x * d.sin);                         /* (1 + j x) * e^{j d} = sqrt(1+x^2) e^{j (atan x + d)} */
+        m->x.cogGs[i] = d.sin + (x * d.cos);
     }
 }
 
 /* every ISR: feedforward torque current; also accumulates the demodulated speed ripple while cog.acc = 1 */
 static float CogStep(MCF_MOTOR *m)
 {
+    float result;
+
     const MCF_MOTOR_CFG *c = m->cfg;
     const float omega = m->est.omega;
     const float rd    = omega - m->x.cogWslow;
     m->x.cogWslow += (c->ts * 5.0f) * rd;                          /* 0.2 s time constant: removes the mean speed */
 
-    const bool use = (absf(omega) * c->rpmPerRadEl >= m->cog.minRpm);
+    const bool use = ((absf(omega) * c->rpmPerRadEl) >= m->cog.minRpm);
     const bool acc = use && (m->cog.acc != 0u);
     const float gain = m->cog.gain * m->x.cogFade;
-    if (!use || (!acc && (gain == 0.0f))) return 0.0f;
-
-    const float c1 = m->ctl.sc.cos, s1 = m->ctl.sc.sin;
-    volatile float *tab = &m->cog.a1;
-    volatile float *rc  = &m->cog.rc1;
-    float Cm = 1.0f, Sm = 0.0f, Ch = c1, Sh = s1;
-    float ff = 0.0f;
-    for (uint16_t i = 0u; i < MCF_COG_NH; i++)
+    if (!use || (!acc && (gain == 0.0f)))
     {
-        if (acc)
-        {
-            rc[2u * i]      += rd * Ch;
-            rc[2u * i + 1u] += rd * Sh;
-        }
-        ff += tab[2u * i] * (Ch * m->x.cogGc[i] - Sh * m->x.cogGs[i]) + tab[2u * i + 1u] * (Sh * m->x.cogGc[i] + Ch * m->x.cogGs[i]);
-        const float Cn = 2.0f * c1 * Ch - Cm;                      /* cos((h+1)x) = 2 cos x cos(hx) - cos((h-1)x) */
-        const float Sn = 2.0f * c1 * Sh - Sm;
-        Cm = Ch;  Sm = Sh;  Ch = Cn;  Sh = Sn;
+        result = 0.0f;
     }
-    if (acc) m->cog.accN += 1.0f;
-    return ff * gain;
+    else
+    {
+        const float c1 = m->ctl.sc.cos; const float s1 = m->ctl.sc.sin;
+        volatile float *tab = &m->cog.a1;
+        volatile float *rc  = &m->cog.rc1;
+        float Cm = 1.0f; float Sm = 0.0f; float Ch = c1; float Sh = s1;
+        float ff = 0.0f;
+        for (uint16_t i = 0u; i < (uint16_t)MCF_COG_NH; i++)
+        {
+            if (acc)
+            {
+                rc[2u * i]      += rd * Ch;
+                rc[(2u * i) + 1u] += rd * Sh;
+            }
+            ff += (tab[2u * i] * ((Ch * m->x.cogGc[i]) - (Sh * m->x.cogGs[i]))) + (tab[(2u * i) + 1u] * ((Sh * m->x.cogGc[i]) + (Ch * m->x.cogGs[i])));
+            const float Cn = (2.0f * c1 * Ch) - Cm;                      /* cos((h+1)x) = 2 cos x cos(hx) - cos((h-1)x) */
+            const float Sn = (2.0f * c1 * Sh) - Sm;
+            Cm = Ch;  Sm = Sh;  Ch = Cn;  Sh = Sn;
+        }
+        if (acc) { m->cog.accN += 1.0f; }
+        result = ff * gain;
+    }
+
+    return result;
 }
 
 /* ------------------------------------------------------------------ */
@@ -537,7 +586,7 @@ static void FwReset(MCF_MOTOR *m)
 /* every control cycle, from the current-loop output (without the HFI injection) */
 static inline void FwMeasure(MCF_MOTOR *m, float vlim)
 {
-    const float v = sqrtPos(m->ctl.vdq.d * m->ctl.vdq.d + m->ctl.vdq.q * m->ctl.vdq.q);
+    const float v = sqrtPos((m->ctl.vdq.d * m->ctl.vdq.d) + (m->ctl.vdq.q * m->ctl.vdq.q));
     const float u = (vlim > 0.1f) ? (v / vlim) : 0.0f;
     m->fw.u += minf(FW_U_RATE * m->cfg->ts, 0.5f) * (u - m->fw.u);
 }
@@ -558,10 +607,10 @@ static void FwStep(MCF_MOTOR *m, float omega)
         const float idMax = clampf(f->idMax, 0.0f, FW_ID_MAX_REL * c->iqMax);
         const float ratio = clampf(f->voltRatio, 0.5f, 0.99f);
         /* low speed: the voltage is mostly R i - weakening would not help: back to 0 at the full rate */
-        const float err = (w < FW_LOW_SPEED * wBase) ? 1.0f : (ratio - f->u);
-        const float wSched = (w > FW_W_MIN * wBase) ? w : (FW_W_MIN * wBase);
+        const float err = (w < (FW_LOW_SPEED * wBase)) ? 1.0f : (ratio - f->u);
+        const float wSched = (w > (FW_W_MIN * wBase)) ? w : (FW_W_MIN * wBase);
         const float gain = f->bw * vlim / (wSched * f->ld) * c->velTs;    /* A per unit of u error and period */
-        id = clampf(id + gain * err, -idMax, 0.0f);
+        id = clampf(id + (gain * err), -idMax, 0.0f);
     }
     else
     {
@@ -569,21 +618,21 @@ static void FwStep(MCF_MOTOR *m, float omega)
     }
     f->idRef  = id;
     f->active = (id < -0.01f) ? 1u : 0u;
-    f->iqLim  = sqrtPos(c->iqMax * c->iqMax - id * id);
+    f->iqLim  = sqrtPos((c->iqMax * c->iqMax) - (id * id));
 }
 #endif /* MCF_FW_BUILD */
 
 static void ControlReset(MCF_MOTOR *m)
 {
-    m->ctl.piD.integ = m->ctl.piQ.integ = m->ctl.piW.integ = 0.0f;
-    m->ctl.piD.out   = m->ctl.piQ.out   = m->ctl.piW.out   = 0.0f;
-    m->ctl.idqRef.d = m->ctl.idqRef.q = 0.0f;
-    m->ctl.vdq.d    = m->ctl.vdq.q    = 0.0f;
+    m->ctl.piW.integ = 0.0f; m->ctl.piQ.integ = 0.0f; m->ctl.piD.integ = 0.0f;
+    m->ctl.piW.out = 0.0f; m->ctl.piQ.out = 0.0f; m->ctl.piD.out = 0.0f;
+    m->ctl.idqRef.q = 0.0f; m->ctl.idqRef.d = 0.0f;
+    m->ctl.vdq.q = 0.0f; m->ctl.vdq.d = 0.0f;
     m->ctl.omegaCmd = 0.0f;
     m->ctl.velDiv   = 0u;
-    m->ctl.vabApplied.alpha = m->ctl.vabApplied.beta = 0.0f;
+    m->ctl.vabApplied.beta = 0.0f; m->ctl.vabApplied.alpha = 0.0f;
 #if MCF_SS_BUILD
-    m->ctl.vabNext.alpha = m->ctl.vabNext.beta = 0.0f;
+    m->ctl.vabNext.beta = 0.0f; m->ctl.vabNext.alpha = 0.0f;
 #endif
     m->meas.pElec = 0.0f;
 #if MCF_FW_BUILD
@@ -601,7 +650,7 @@ static void VelocityLoopAt(MCF_MOTOR *m, float speedCmdRpm, float omegaFb, float
     const float delta  = target - m->ctl.omegaCmd;
     const bool slowing = (m->ctl.omegaCmd > 0.0f) ? (delta < 0.0f) : (delta > 0.0f);
     float lim = slowing ? c->decelLimEl : c->accelLimEl;
-    if ((accelElMax > 0.0f) && (lim > accelElMax)) lim = accelElMax;
+    if ((accelElMax > 0.0f) && (lim > accelElMax)) { lim = accelElMax; }
     m->ctl.omegaCmd   += clampf(delta, -lim, lim);
 
     /* braking current only while the bus can absorb it, otherwise the motor coasts; with field weakening the torque
@@ -643,53 +692,60 @@ static void CurrentLoop(MCF_MOTOR *m)
     {
         m->ctl.vdq.d = m->hfi.pulseVnow;
         m->ctl.vdq.q = 0.0f;
-        return;
     }
+    else
 #endif
-
-    float idRef = m->ctl.idqRef.d;
-    float iqRef = m->ctl.idqRef.q + m->cog.ff;
-
-    if (m->sys.coastTracking)
     {
-        idRef = iqRef = 0.0f;                                /* zero torque: no drive, no braking */
+        float idRef = m->ctl.idqRef.d;
+        float iqRef = m->ctl.idqRef.q + m->cog.ff;
+
+        if (m->sys.coastTracking)
+        {
+            iqRef = 0.0f; idRef = 0.0f;                                /* zero torque: no drive, no braking */
 #if MCF_FW_BUILD
-        idRef = m->fw.idRef;                                 /* a fast rotor: the back-EMF stays below the voltage limit */
+            idRef = m->fw.idRef;                                 /* a fast rotor: the back-EMF stays below the voltage limit */
 #endif
-    }
-    else if (m->sys.regenBlock && (m->sys.state == MCF_ST_RUNNING))
-    {
-        if ((m->ctl.direction > 0) ? (iqRef < 0.0f) : (iqRef > 0.0f))
-            iqRef = 0.0f;
-    }
+        }
+        else if (m->sys.regenBlock && (m->sys.state == MCF_ST_RUNNING))
+        {
+            if ((m->ctl.direction > 0) ? (iqRef < 0.0f) : (iqRef > 0.0f))
+            {
+                iqRef = 0.0f;
+            }
+        }
+        else
+        {
+            /* no action */
+        }
 #if MCF_MUSIC_BUILD
-    /* music on top of the running motor (music.mode 2; 0 while muted): the note current in the d axis + its feed-forward */
-    float vdMusic = 0.0f;
-    if ((m->music.active != 0u) && (m->music.x.own == 0u) && (m->sys.state == MCF_ST_RUNNING) && !m->sys.coastTracking)
-    {
-        idRef  += m->music.idRef;
-        vdMusic = m->music.x.ff;
-    }
+        /* music on top of the running motor (music.mode 2; 0 while muted): the note current in the d axis + its feed-forward */
+        float vdMusic = 0.0f;
+        if ((m->music.active != 0u) && (m->music.x.own == 0u) && (m->sys.state == MCF_ST_RUNNING) && !m->sys.coastTracking)
+        {
+            idRef  += m->music.idRef;
+            vdMusic = m->music.x.ff;
+        }
 #endif
 
-    m->ctl.piD.outMax =  vlim;
-    m->ctl.piD.outMin = -vlim;
-    m->ctl.vdq.d = PiStep(&m->ctl.piD, idRef, m->meas.idq.d, c->ts);
+        m->ctl.piD.outMax =  vlim;
+        m->ctl.piD.outMin = -vlim;
+        m->ctl.vdq.d = PiStep(&m->ctl.piD, idRef, m->meas.idq.d, c->ts);
 
-    /* d-axis voltage has priority, q gets what is left of the voltage circle */
-    const float vqMax = sqrtPos(vlim * vlim - m->ctl.vdq.d * m->ctl.vdq.d);
-    m->ctl.piQ.outMax =  vqMax;
-    m->ctl.piQ.outMin = -vqMax;
-    m->ctl.vdq.q = PiStep(&m->ctl.piQ, iqRef, m->meas.idq.q, c->ts);
+        /* d-axis voltage has priority, q gets what is left of the voltage circle */
+        const float vqMax = sqrtPos((vlim * vlim) - (m->ctl.vdq.d * m->ctl.vdq.d));
+        m->ctl.piQ.outMax =  vqMax;
+        m->ctl.piQ.outMin = -vqMax;
+        m->ctl.vdq.q = PiStep(&m->ctl.piQ, iqRef, m->meas.idq.q, c->ts);
 #if MCF_FW_BUILD
-    FwMeasure(m, vlim);                         /* voltage usage of the current loop (before the HF injection) */
+        FwMeasure(m, vlim);                         /* voltage usage of the current loop (before the HF injection) */
 #endif
 #if MCF_MUSIC_BUILD
-    m->ctl.vdq.d += vdMusic;                    /* feed-forward of the note (not in the voltage usage of the field weakening) */
+        m->ctl.vdq.d += vdMusic;                    /* feed-forward of the note (not in the voltage usage of the field weakening) */
 #endif
 #if MCF_HFI_BUILD
-    m->ctl.vdq.d += m->hfi.vInj;                /* HF voltage in the estimated d axis */
+        m->ctl.vdq.d += m->hfi.vInj;                /* HF voltage in the estimated d axis */
 #endif
+    }
 }
 
 /* zero-sequence voltage of the modulation scheme (ctl.modulation): duty = 0.5 + (v_phase - vcm) / Vdc.  The line-to-line
@@ -699,39 +755,49 @@ static float ZeroSequence(const MCF_MOTOR *m, float va, float vb, float vc, floa
     const MCF_MOTOR_CFG *c = m->cfg;
     const float vTop = (c->dutyMax - 0.5f) * vdc;          /* phase voltage at the upper duty limit */
     const float vBot = (c->dutyMin - 0.5f) * vdc;          /* ... at the lower duty limit           */
+    float result;
+
     switch (m->ctl.modulation)
     {
     case MCF_MOD_FLAT_TOP:
-        return vmax - vTop;
+        result = vmax - vTop;
+        break;
     case MCF_MOD_FLAT_BOTTOM:
-        return vmin - vBot;
+        result = vmin - vBot;
+        break;
     case MCF_MOD_THI:
     {
         /* sine + 1/6 third harmonic: va - vcm = V (cos x - cos 3x / 6); va vb vc = V^3 cos 3x / 4 */
-        const float v2 = m->ctl.vab.alpha * m->ctl.vab.alpha + m->ctl.vab.beta * m->ctl.vab.beta;
-        return (v2 > 1e-6f) ? ((2.0f / 3.0f) * va * vb * vc / v2) : 0.0f;
+        const float v2 = (m->ctl.vab.alpha * m->ctl.vab.alpha) + (m->ctl.vab.beta * m->ctl.vab.beta);
+        result = (v2 > 1e-6f) ? ((2.0f / 3.0f) * va * vb * vc / v2) : 0.0f;
+        break;
     }
     case MCF_MOD_FLAT60:
         /* the phase with the largest magnitude is clamped to the rail of its sign (60 deg around each peak) */
-        return (vmax >= -vmin) ? (vmax - vTop) : (vmin - vBot);
+        result = (vmax >= -vmin) ? (vmax - vTop) : (vmin - vBot);
+        break;
     case MCF_MOD_SCHOERNER:
     {
         /* as 60 deg flat, but the clamped phase is chosen on the voltages rotated by -30 deg: each phase is clamped from
          * its peak to 60 deg after it (inside that interval it is still the largest phase, so the others stay in range) */
-        const float a2 = MCF_K_SQRT3_2 * m->ctl.vab.alpha + 0.5f * m->ctl.vab.beta;     /* (alpha, beta) rotated by -30 deg */
-        const float b2 = MCF_K_SQRT3_2 * m->ctl.vab.beta - 0.5f * m->ctl.vab.alpha;
+        const float a2 = (MCF_K_SQRT3_2 * m->ctl.vab.alpha) + (0.5f * m->ctl.vab.beta);     /* (alpha, beta) rotated by -30 deg */
+        const float b2 = (MCF_K_SQRT3_2 * m->ctl.vab.beta) - (0.5f * m->ctl.vab.alpha);
         const float xa = a2;
-        const float xb = -0.5f * a2 + MCF_K_SQRT3_2 * b2;
-        const float xc = -0.5f * a2 - MCF_K_SQRT3_2 * b2;
-        float x = xa, v = va;
+        const float xb = (-0.5f * a2) + (MCF_K_SQRT3_2 * b2);
+        const float xc = (-0.5f * a2) - (MCF_K_SQRT3_2 * b2);
+        float x = xa; float v = va;
         if (absf(xb) > absf(x)) { x = xb; v = vb; }
         if (absf(xc) > absf(x)) { x = xc; v = vc; }
-        return (x >= 0.0f) ? (v - vTop) : (v - vBot);
+        result = (x >= 0.0f) ? (v - vTop) : (v - vBot);
+        break;
     }
     case MCF_MOD_SVM:
     default:
-        return 0.5f * (vmax + vmin);                       /* min/max centring = SVM with symmetrical zero vectors */
+        result = 0.5f * (vmax + vmin);                       /* min/max centring = SVM with symmetrical zero vectors */
+        break;
     }
+
+    return result;
 }
 
 /* inverse Park, modulation (zero sequence) and PWM duty output */
@@ -741,8 +807,8 @@ static void OutputStage(MCF_MOTOR *m)
     ParkInv(&m->ctl.vdq, &m->ctl.sc, &m->ctl.vab);
 
     const float va = m->ctl.vab.alpha;
-    const float vb = -0.5f * m->ctl.vab.alpha + MCF_K_SQRT3_2 * m->ctl.vab.beta;
-    const float vc = -0.5f * m->ctl.vab.alpha - MCF_K_SQRT3_2 * m->ctl.vab.beta;
+    const float vb = (-0.5f * m->ctl.vab.alpha) + (MCF_K_SQRT3_2 * m->ctl.vab.beta);
+    const float vc = (-0.5f * m->ctl.vab.alpha) - (MCF_K_SQRT3_2 * m->ctl.vab.beta);
     m->ctl.vabc.a = va;  m->ctl.vabc.b = vb;  m->ctl.vabc.c = vc;
 #if MCF_SS_BUILD
     /* single shunt: a phase held at a duty limit (flat top / bottom, 60 deg) can not shift its edges */
@@ -752,11 +818,11 @@ static void OutputStage(MCF_MOTOR *m)
     }
 #endif
 
-    float vmax = va, vmin = va;
-    if (vb > vmax) vmax = vb;
-    if (vc > vmax) vmax = vc;
-    if (vb < vmin) vmin = vb;
-    if (vc < vmin) vmin = vc;
+    float vmax = va; float vmin = va;
+    if (vb > vmax) { vmax = vb; }
+    if (vc > vmax) { vmax = vc; }
+    if (vb < vmin) { vmin = vb; }
+    if (vc < vmin) { vmin = vc; }
 
     /* zero-sequence voltage of the modulation scheme; DC link compensation with the measured bus voltage */
     const float vdc    = (m->meas.vdc > 5.0f) ? m->meas.vdc : 5.0f;
@@ -764,17 +830,20 @@ static void OutputStage(MCF_MOTOR *m)
     const float vcm    = ZeroSequence(m, va, vb, vc, vmax, vmin, vdc);
     m->ctl.vZero = vcm;
 
-    const float da = clampf(0.5f + (va - vcm) * invVdc, c->dutyMin, c->dutyMax);
-    const float db = clampf(0.5f + (vb - vcm) * invVdc, c->dutyMin, c->dutyMax);
-    const float dc = clampf(0.5f + (vc - vcm) * invVdc, c->dutyMin, c->dutyMax);
+    const float da = clampf(0.5f + ((va - vcm) * invVdc), c->dutyMin, c->dutyMax);
+    const float db = clampf(0.5f + ((vb - vcm) * invVdc), c->dutyMin, c->dutyMax);
+    const float dc = clampf(0.5f + ((vc - vcm) * invVdc), c->dutyMin, c->dutyMax);
     m->ctl.duty.a = da;  m->ctl.duty.b = db;  m->ctl.duty.c = dc;
 
     uint16_t counts[3];
-    counts[0] = (uint16_t)(da * c->pwmPeriodCounts);
-    counts[1] = (uint16_t)(db * c->pwmPeriodCounts);
-    counts[2] = (uint16_t)(dc * c->pwmPeriodCounts);
+    const float ca = da * c->pwmPeriodCounts;
+    const float cb = db * c->pwmPeriodCounts;
+    const float cc = dc * c->pwmPeriodCounts;
+    counts[0] = (uint16_t)ca;
+    counts[1] = (uint16_t)cb;
+    counts[2] = (uint16_t)cc;
 #if MCF_SS_BUILD
-    if (c->iSense == MCF_ISENSE_SINGLE) MCF_ShuntOutput(m, counts);      /* shifted edges + DC-link sample triggers */
+    if (c->iSense == MCF_ISENSE_SINGLE) { MCF_ShuntOutput(m, counts); }      /* shifted edges + DC-link sample triggers */
     else
 #endif
     m->hw->pwmDuty(counts);
@@ -783,7 +852,7 @@ static void OutputStage(MCF_MOTOR *m)
     const float ua = (da - 0.5f) * m->meas.vdc;
     const float ub = (db - 0.5f) * m->meas.vdc;
     const float uc = (dc - 0.5f) * m->meas.vdc;
-    m->ctl.vabApplied.alpha = (2.0f * ua - ub - uc) * (1.0f / 3.0f);
+    m->ctl.vabApplied.alpha = ((2.0f * ua) - ub - uc) * (1.0f / 3.0f);
     m->ctl.vabApplied.beta  = (ub - uc) * MCF_K_INV_SQRT3;
 #if MCF_SS_BUILD
     if (c->iSense == MCF_ISENSE_SINGLE)
@@ -859,7 +928,7 @@ static void MusicStop(MCF_MOTOR *m)
     if (u->x.own != 0u)
     {
         m->hw->pwmMinimalImpact();
-        m->ctl.idqRef.d = m->ctl.idqRef.q = 0.0f;
+        m->ctl.idqRef.q = 0.0f; m->ctl.idqRef.d = 0.0f;
     }
     u->x.own  = 0u;
     u->x.byRun = 0u;
@@ -884,8 +953,8 @@ static void MusicNote(MCF_MOTOR *m)
     u->x.t    = 0u;
     u->x.tOn  = (uint32_t)((float)n->onMs * k);
     u->x.tEnd = (uint32_t)((float)n->ms * k);
-    if (u->x.tEnd < 1u) u->x.tEnd = 1u;
-    u->freq     = ((n->hz > 0.0f) && (n->hz * c->ts <= MUSIC_HZ_MAX_TS)) ? n->hz : 0.0f;
+    if (u->x.tEnd < 1u) { u->x.tEnd = 1u; }
+    u->freq     = ((n->hz > 0.0f) && ((n->hz * c->ts) <= MUSIC_HZ_MAX_TS)) ? n->hz : 0.0f;
     u->x.omega  = MCF_K_TWO_PI * u->freq;
     u->x.dphase = u->x.omega * c->ts;
     u->x.phase  = 0.0f;
@@ -900,7 +969,7 @@ static void MusicPause(MCF_MOTOR *m)
     u->x.t      = 0u;
     u->x.tOn    = 0u;
     u->x.tEnd   = (uint32_t)(gap * 1000.0f * u->x.ticksPerMs);
-    if (u->x.tEnd < 1u) u->x.tEnd = 1u;
+    if (u->x.tEnd < 1u) { u->x.tEnd = 1u; }
     u->freq     = 0.0f;
     u->x.omega  = 0.0f;
     u->x.dphase = 0.0f;
@@ -915,72 +984,94 @@ static void MusicSequence(MCF_MOTOR *m)
     MCF_MUSIC_DATA *u = &m->music;
     const MCF_STATE s = m->sys.state;
 
+    bool play = true;
+
     if (u->active == 0u)
     {
-        if (!MusicWanted(m) || !MusicAllowed(m)) return;
-        u->song   = u->play;
-        u->note   = 0u;
-        u->active = 1u;
-        MusicNote(m);
+        if (MusicWanted(m) && MusicAllowed(m))
+        {
+            u->song   = u->play;
+            u->note   = 0u;
+            u->active = 1u;
+            MusicNote(m);
+        }
+        else
+        {
+            play = false;
+        }
     }
     else if (!MusicAllowed(m)                     /* whileRunning switched off while the motor runs */
              || ((u->x.byRun != 0u) && ((s == MCF_ST_STOPPING) || ((s == MCF_ST_STOPPED) && !m->sys.runRequest))))
     {
         MusicStop(m);                             /* ... or the song of a motor start: the motor is stopped */
-        return;
+        play = false;
     }
-    if (u->play != u->song)                       /* another song written, or 0: stop */
+    else
     {
-        if (!MusicWanted(m)) { MusicStop(m); return; }
-        u->song = u->play;
-        u->note = 0u;
-        MusicNote(m);
+        /* no action */
     }
-    if (u->x.t >= u->x.tEnd)
+    if (play && (u->play != u->song))                       /* another song written, or 0: stop */
     {
-        const uint16_t count = mcfMusicSongs[u->song - 1u].count;
-        if (u->note >= count)                     /* the pause is over: the song again */
+        if (!MusicWanted(m))
         {
-            u->note = 0u;
-            MusicNote(m);
-        }
-        else if (++u->note >= count)              /* the song is over: the pause */
-        {
-            u->played++;
-            MusicPause(m);
+            MusicStop(m);
+            play = false;
         }
         else
         {
+            u->song = u->play;
+            u->note = 0u;
             MusicNote(m);
         }
     }
-
-    /* audible at standstill, or on top of the closed loop (not while starting / stopping / coasting / on HFI) */
-    bool running = (s == MCF_ST_RUNNING) && !m->sys.coastTracking;
-#if MCF_HFI_BUILD
-    running = running && (m->hfi.active == 0u);
-#endif
-    const bool audible = (s == MCF_ST_STOPPED) ? !m->sys.runRequest : running;
-
-    /* envelope: attack, hold, release so that it is 0 at the end of the sounding time */
-    const bool sounding = audible && (u->freq > 0.0f) && (u->x.t + u->x.rampTicks < u->x.tOn);
-    u->x.env = clampf(u->x.env + (sounding ? u->x.envStep : -u->x.envStep), 0.0f, 1.0f);
-    u->x.t++;
-    u->x.phase = wrapPi(u->x.phase + u->x.dphase);
-
-    float amp = (u->amp > 0.0f) ? minf(u->amp, c->iqMax) : 0.0f;                /* also catches NaN */
-    if (s != MCF_ST_STOPPED)                     /* room left by the torque / field weakening current */
+    if (play)
     {
-        const float room = MUSIC_IMAG_REL * c->faultIMag - absf(m->ctl.idqRef.q) - absf(m->ctl.idqRef.d);
-        amp = (room > 0.0f) ? minf(amp, room) : 0.0f;
+        if (u->x.t >= u->x.tEnd)
+        {
+            const uint16_t count = mcfMusicSongs[u->song - 1u].count;
+            if (u->note >= count)                     /* the pause is over: the song again */
+            {
+                u->note = 0u;
+                MusicNote(m);
+            }
+            else if (++u->note >= count)              /* the song is over: the pause */
+            {
+                u->played++;
+                MusicPause(m);
+            }
+            else
+            {
+                MusicNote(m);
+            }
+        }
+
+        /* audible at standstill, or on top of the closed loop (not while starting / stopping / coasting / on HFI) */
+        bool running = (s == MCF_ST_RUNNING) && !m->sys.coastTracking;
+#if MCF_HFI_BUILD
+        running = running && (m->hfi.active == 0u);
+#endif
+        const bool audible = (s == MCF_ST_STOPPED) ? !m->sys.runRequest : running;
+
+        /* envelope: attack, hold, release so that it is 0 at the end of the sounding time */
+        const bool sounding = audible && (u->freq > 0.0f) && ((u->x.t + u->x.rampTicks) < u->x.tOn);
+        u->x.env = clampf(u->x.env + (sounding ? u->x.envStep : -u->x.envStep), 0.0f, 1.0f);
+        u->x.t++;
+        u->x.phase = wrapPi(u->x.phase + u->x.dphase);
+
+        float amp = (u->amp > 0.0f) ? minf(u->amp, c->iqMax) : 0.0f;                /* also catches NaN */
+        if (s != MCF_ST_STOPPED)                     /* room left by the torque / field weakening current */
+        {
+            const float room = (MUSIC_IMAG_REL * c->faultIMag) - absf(m->ctl.idqRef.q) - absf(m->ctl.idqRef.d);
+            amp = (room > 0.0f) ? minf(amp, room) : 0.0f;
+        }
+        const float a = amp * u->x.env;
+        MCF_SINCOS sn; MCF_SINCOS sf;
+        sincosOf(u->x.phase, &sn);
+        sincosOf(wrapPi(u->x.phase + (MUSIC_FF_LEAD * u->x.dphase)), &sf);
+        u->idRef = a * sn.sin;
+        u->x.ff  = a * ((c->rs * sf.sin) + (c->ld * u->x.omega * sf.cos));
+        u->mode  = (u->x.own != 0u) ? MUSIC_MODE_STANDSTILL : (audible ? MUSIC_MODE_RUNNING : MUSIC_MODE_MUTED);
     }
-    const float a = amp * u->x.env;
-    MCF_SINCOS sn, sf;
-    sincosOf(u->x.phase, &sn);
-    sincosOf(wrapPi(u->x.phase + MUSIC_FF_LEAD * u->x.dphase), &sf);
-    u->idRef = a * sn.sin;
-    u->x.ff  = a * (c->rs * sf.sin + c->ld * u->x.omega * sf.cos);
-    u->mode  = (u->x.own != 0u) ? MUSIC_MODE_STANDSTILL : (audible ? MUSIC_MODE_RUNNING : MUSIC_MODE_MUTED);
 }
 
 /* STOPPED: the player takes the inverter (also when a song goes on after the motor has stopped) */
@@ -1007,15 +1098,15 @@ static void MusicStandstillStep(MCF_MOTOR *m)
     ClarkeAB(m->meas.ia, m->meas.ib, &m->meas.iab);
     m->meas.idq.d = m->meas.iab.alpha;
     m->meas.idq.q = m->meas.iab.beta;
-    m->meas.iMag  = sqrtPos(m->meas.idq.d * m->meas.idq.d + m->meas.idq.q * m->meas.idq.q);
-    m->meas.pElec = 1.5f * (m->ctl.vabApplied.alpha * m->meas.iab.alpha + m->ctl.vabApplied.beta * m->meas.iab.beta);
+    m->meas.iMag  = sqrtPos((m->meas.idq.d * m->meas.idq.d) + (m->meas.idq.q * m->meas.idq.q));
+    m->meas.pElec = 1.5f * ((m->ctl.vabApplied.alpha * m->meas.iab.alpha) + (m->ctl.vabApplied.beta * m->meas.iab.beta));
 
     const float vlim = c->vlimPerVdc * m->meas.vdc;
     m->ctl.vLimit = vlim;
     m->ctl.piD.outMax =  vlim;
     m->ctl.piD.outMin = -vlim;
     m->ctl.vdq.d = clampf(PiStep(&m->ctl.piD, idRef, m->meas.idq.d, c->ts) + m->music.x.ff, -vlim, vlim);
-    const float vqMax = sqrtPos(vlim * vlim - m->ctl.vdq.d * m->ctl.vdq.d);
+    const float vqMax = sqrtPos((vlim * vlim) - (m->ctl.vdq.d * m->ctl.vdq.d));
     m->ctl.piQ.outMax =  vqMax;
     m->ctl.piQ.outMin = -vqMax;
     m->ctl.vdq.q = PiStep(&m->ctl.piQ, 0.0f, m->meas.idq.q, c->ts);
@@ -1044,9 +1135,9 @@ static void HfiParUpdate(MCF_MOTOR *m)
 {
     MCF_HFI_DATA *h = &m->hfi;
     const MCF_MOTOR_CFG *c = m->cfg;
-    const float ld = c->hfiLd, lq = c->hfiLq;
+    const float ld = c->hfiLd; const float lq = c->hfiLq;
     const bool ok = (ld > 1.0e-7f) && (lq > 1.0e-7f);
-    h->x.delta = ok ? (0.5f * (1.0f / ld - 1.0f / lq)) : 0.0f;
+    h->x.delta = ok ? (0.5f * ((1.0f / ld) - (1.0f / lq))) : 0.0f;
     h->anisoExp = ok ? (absf(lq - ld) / (lq + ld)) : 0.0f;
 
     const float fh = clampf(h->fh, 100.0f, 0.4f / c->ts);
@@ -1087,7 +1178,7 @@ static void HfiPulseBegin(MCF_MOTOR *m, uint16_t state)
 {
     m->hfi.state = state;
     m->hfi.x.k = 0u;  m->hfi.x.c = 0u;  m->hfi.x.peak = 0.0f;
-    m->hfi.x.zr = m->hfi.x.zi = m->hfi.x.sumA = 0.0f;
+    m->hfi.x.sumA = 0.0f; m->hfi.x.zi = 0.0f; m->hfi.x.zr = 0.0f;
 }
 
 /* back to the I-f startup (start from standstill, nothing was applied that moved the rotor) */
@@ -1112,12 +1203,14 @@ static void HfiBegin(MCF_MOTOR *m)
     h->error  = MCF_HFI_ERR_NONE;
     h->state  = MCF_HFI_IDLE;
     HfiOutputsIdle(m);
-    if ((h->enable == 0u) || (absf(h->x.delta) < 1.0e-3f)) return;
-    h->theta = 0.0f;  h->omega = 0.0f;  h->rpm = 0.0f;  h->err = h->errF = h->iqHf = 0.0f;
-    h->x.hoCount = 0u;
-    h->x.retCount = 0u;
-    h->active = 1u;
-    HfiPulseBegin(m, MCF_HFI_SCAN);
+    if (!((h->enable == 0u) || (absf(h->x.delta) < 1.0e-3f)))
+    {
+        h->theta = 0.0f;  h->omega = 0.0f;  h->rpm = 0.0f;  h->iqHf = 0.0f; h->errF = 0.0f; h->err = 0.0f;
+        h->x.hoCount = 0u;
+        h->x.retCount = 0u;
+        h->active = 1u;
+        HfiPulseBegin(m, MCF_HFI_SCAN);
+    }
 }
 
 /* one control cycle of the pulse sequence: every pulse is bipolar (+v for n cycles, -v for n cycles), followed by settle
@@ -1137,88 +1230,99 @@ static void HfiPulseStep(MCF_MOTOR *m, bool polarity)
     const float v = clampf(polarity ? c->hfiPolV : c->hfiPulseV, 0.0f, vmaxP);
 
     const float phi = polarity ? wrapPi(h->thetaDet + (((h->x.k & 1u) != 0u) ? MCF_K_PI : 0.0f))
-                               : wrapPi(-MCF_K_PI + (float)h->x.k * (MCF_K_TWO_PI / (float)MCF_HFI_NDIR));
+                               : wrapPi(-MCF_K_PI + ((float)h->x.k * (MCF_K_TWO_PI / (float)MCF_HFI_NDIR)));
     MCF_SINCOS u;
     sincosOf(phi, &u);
 
     if ((absf(i->alpha) > c->hfiPulseIMax) || (absf(i->beta) > c->hfiPulseIMax))
     {
         HfiFallback(m, MCF_HFI_ERR_PULSE_CURRENT);
-        return;
-    }
-
-    if (h->x.c == 0u)
-    {
-        h->x.i0 = *i;
-        h->x.peak = 0.0f;
-    }
-    if ((h->x.c >= n) && (h->x.c <= n + 2u))
-    {
-        const float a = (i->alpha - h->x.i0.alpha) * u.cos + (i->beta - h->x.i0.beta) * u.sin;
-        if (a > h->x.peak) h->x.peak = a;
-    }
-
-    h->pulseOn   = 1u;
-    h->pulseVnow = (h->x.c < n) ? v : ((h->x.c < 2u * n) ? -v : 0.0f);
-    m->ctl.theta = phi;
-
-    if (++h->x.c < (uint16_t)(2u * n + settle)) return;
-
-    /* pulse pair finished */
-    h->x.c = 0u;
-    if (!polarity)
-    {
-        h->scanA[h->x.k] = h->x.peak;
-        MCF_SINCOS d2;
-        sincosOf(wrapPi(2.0f * phi), &d2);
-        h->x.zr  += h->x.peak * d2.cos;
-        h->x.zi  += h->x.peak * d2.sin;
-        h->x.sumA += h->x.peak;
-        if (++h->x.k < MCF_HFI_NDIR) return;
-
-        /* all directions measured: axis of the largest current = 0.5 * arg(sum A e^{j 2 phi}) */
-        const float axis = 0.5f * atan2f(h->x.zi, h->x.zr);
-        const float zAbs = sqrtPos(h->x.zr * h->x.zr + h->x.zi * h->x.zi);
-        h->aniso = (h->x.sumA > 1.0e-6f) ? (2.0f * zAbs / h->x.sumA) : 0.0f;
-        const float need = (h->anisoExp > 0.0f) ? (0.3f * h->anisoExp) : 0.02f;
-        if (!(h->aniso >= need))
-        {
-            HfiFallback(m, MCF_HFI_ERR_NO_SALIENCY);
-            return;
-        }
-        /* Ld < Lq: the current is largest along d;  Ld > Lq: along q */
-        h->thetaDet = wrapPi((h->x.delta >= 0.0f) ? axis : (axis - 0.5f * MCF_K_PI));
-        h->polA[0] = h->polA[1] = 0.0f;
-        HfiPulseBegin(m, MCF_HFI_POLARITY);
     }
     else
     {
-        h->polA[h->x.k & 1u] += h->x.peak;                       /* repeated and summed: the contrast is only 1 ... 3 % */
-        if (++h->x.k < (2u * HFI_POL_REPEAT)) return;
-
-        const float s = h->polA[0] + h->polA[1];
-        h->polMetric = (s > 1.0e-6f) ? ((h->polA[0] - h->polA[1]) / s) : 0.0f;
-        if (!(absf(h->polMetric) >= c->hfiPolMin))
+        if (h->x.c == 0u)
         {
-            HfiFallback(m, MCF_HFI_ERR_POLARITY);
-            return;
+            h->x.i0 = *i;
+            h->x.peak = 0.0f;
         }
-        /* the positive d pulse adds to the magnet flux: more saturation, less inductance, more current */
-        bool flip = (h->polMetric < 0.0f);
-        if (c->hfiPolInvert) flip = !flip;
-        if (flip) h->thetaDet = wrapPi(h->thetaDet + MCF_K_PI);
-        h->theta = h->thetaDet;
-        /* hand over to the observer */
-        h->pulseOn = 0u;
-        h->pulseVnow = 0.0f;
-        m->ctl.piD.integ = m->ctl.piQ.integ = m->ctl.piW.integ = 0.0f;
-        h->x.i1 = *i;
-        h->x.ph = 0.0f;  h->x.iqLp = h->x.iqLp2 = h->x.idLp = h->x.idLp2 = 0.0f;  h->x.num = h->x.den = 0.0f;  h->x.sq = 1;
-        h->omega = 0.0f;
-        m->ctl.omegaCmd = 0.0f;
-        m->ctl.idqRef.d = m->ctl.idqRef.q = 0.0f;
-        h->x.hold = c->hfiHoldTicks;            /* standstill with the observer running before any torque is applied */
-        h->state = MCF_HFI_RUN;
+        if ((h->x.c >= n) && (h->x.c <= (n + 2u)))
+        {
+            const float a = ((i->alpha - h->x.i0.alpha) * u.cos) + ((i->beta - h->x.i0.beta) * u.sin);
+            if (a > h->x.peak) { h->x.peak = a; }
+        }
+
+        h->pulseOn   = 1u;
+        h->pulseVnow = (h->x.c < n) ? v : ((h->x.c < (2u * n)) ? -v : 0.0f);
+        m->ctl.theta = phi;
+
+        h->x.c++;
+        if (h->x.c >= (uint16_t)((2u * n) + settle))
+        {
+            /* pulse pair finished */
+            h->x.c = 0u;
+            if (!polarity)
+            {
+                h->scanA[h->x.k] = h->x.peak;
+                MCF_SINCOS d2;
+                sincosOf(wrapPi(2.0f * phi), &d2);
+                h->x.zr  += h->x.peak * d2.cos;
+                h->x.zi  += h->x.peak * d2.sin;
+                h->x.sumA += h->x.peak;
+                h->x.k++;
+                if (h->x.k >= MCF_HFI_NDIR)
+                {
+                    /* all directions measured: axis of the largest current = 0.5 * arg(sum A e^{j 2 phi}) */
+                    const float axis = 0.5f * atan2f(h->x.zi, h->x.zr);
+                    const float zAbs = sqrtPos((h->x.zr * h->x.zr) + (h->x.zi * h->x.zi));
+                    h->aniso = (h->x.sumA > 1.0e-6f) ? (2.0f * zAbs / h->x.sumA) : 0.0f;
+                    const float need = (h->anisoExp > 0.0f) ? (0.3f * h->anisoExp) : 0.02f;
+                    if (!(h->aniso >= need))
+                    {
+                        HfiFallback(m, MCF_HFI_ERR_NO_SALIENCY);
+                    }
+                    else
+                    {
+                        /* Ld < Lq: the current is largest along d;  Ld > Lq: along q */
+                        h->thetaDet = wrapPi((h->x.delta >= 0.0f) ? axis : (axis - (0.5f * MCF_K_PI)));
+                        h->polA[1] = 0.0f; h->polA[0] = 0.0f;
+                        HfiPulseBegin(m, MCF_HFI_POLARITY);
+                    }
+                }
+            }
+            else
+            {
+                h->polA[h->x.k & 1u] += h->x.peak;                       /* repeated and summed: the contrast is only 1 ... 3 % */
+                h->x.k++;
+                if (h->x.k >= (2u * HFI_POL_REPEAT))
+                {
+                    const float s = h->polA[0] + h->polA[1];
+                    h->polMetric = (s > 1.0e-6f) ? ((h->polA[0] - h->polA[1]) / s) : 0.0f;
+                    if (!(absf(h->polMetric) >= c->hfiPolMin))
+                    {
+                        HfiFallback(m, MCF_HFI_ERR_POLARITY);
+                    }
+                    else
+                    {
+                        /* the positive d pulse adds to the magnet flux: more saturation, less inductance, more current */
+                        bool flip = (h->polMetric < 0.0f);
+                        if (c->hfiPolInvert) { flip = !flip; }
+                        if (flip) { h->thetaDet = wrapPi(h->thetaDet + MCF_K_PI); }
+                        h->theta = h->thetaDet;
+                        /* hand over to the observer */
+                        h->pulseOn = 0u;
+                        h->pulseVnow = 0.0f;
+                        m->ctl.piW.integ = 0.0f; m->ctl.piQ.integ = 0.0f; m->ctl.piD.integ = 0.0f;
+                        h->x.i1 = *i;
+                        h->x.ph = 0.0f;  h->x.idLp2 = 0.0f; h->x.idLp = 0.0f; h->x.iqLp2 = 0.0f; h->x.iqLp = 0.0f;  h->x.den = 0.0f; h->x.num = 0.0f;  h->x.sq = 1;
+                        h->omega = 0.0f;
+                        m->ctl.omegaCmd = 0.0f;
+                        m->ctl.idqRef.q = 0.0f; m->ctl.idqRef.d = 0.0f;
+                        h->x.hold = c->hfiHoldTicks;            /* standstill with the observer running before any torque is applied */
+                        h->state = MCF_HFI_RUN;
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1242,8 +1346,8 @@ static void HfiTrack(MCF_MOTOR *m)
         const float s  = (float)h->x.sq;
         const float da = i0.alpha - h->x.i1.alpha;
         const float db = i0.beta  - h->x.i1.beta;
-        const float yd = ( da * h->x.scOld.cos + db * h->x.scOld.sin) * s;
-        const float yq = (-da * h->x.scOld.sin + db * h->x.scOld.cos) * s;
+        const float yd = ( (da * h->x.scOld.cos) + (db * h->x.scOld.sin)) * s;
+        const float yq = ((-da * h->x.scOld.sin) + (db * h->x.scOld.cos)) * s;
         h->x.num += h->x.kSqLp  * (yq - h->x.num);
         h->x.den += h->x.kSqDen * (yd - h->x.den);
         h->iqHf = h->x.num;
@@ -1256,15 +1360,15 @@ static void HfiTrack(MCF_MOTOR *m)
          * two, normalised by the d power, is  r = Delta sin 2e / (Sigma + Delta cos 2e), independent of carrier phase,
          * amplitude and filter delays */
         h->x.ph += h->x.wh * ts;
-        if (h->x.ph > MCF_K_PI) h->x.ph -= MCF_K_TWO_PI;
-        const float iq = -i0.alpha * h->x.scOld.sin + i0.beta * h->x.scOld.cos;
-        const float id =  i0.alpha * h->x.scOld.cos + i0.beta * h->x.scOld.sin;
+        if (h->x.ph > MCF_K_PI) { h->x.ph -= MCF_K_TWO_PI; }
+        const float iq = (-i0.alpha * h->x.scOld.sin) + (i0.beta * h->x.scOld.cos);
+        const float id =  (i0.alpha * h->x.scOld.cos) + (i0.beta * h->x.scOld.sin);
         float h1 = iq - h->x.iqLp;   h->x.iqLp += h->x.kHp * h1;
         const float hpq = h1 - h->x.iqLp2;   h->x.iqLp2 += h->x.kHp * hpq;
         h1 = id - h->x.idLp;         h->x.idLp += h->x.kHp * h1;
         const float hpd = h1 - h->x.idLp2;   h->x.idLp2 += h->x.kHp * hpd;
-        h->x.num += h->x.kLp * (hpq * hpd - h->x.num);
-        h->x.den += h->x.kLp * (hpd * hpd - h->x.den);
+        h->x.num += h->x.kLp * ((hpq * hpd) - h->x.num);
+        h->x.den += h->x.kLp * ((hpd * hpd) - h->x.den);
         h->iqHf = hpq;
         epsN    = (h->x.den > 1.0e-5f) ? (2.0f * h->x.num / h->x.den * h->x.kInv) : 0.0f;
         MCF_SINCOS ph;
@@ -1274,37 +1378,45 @@ static void HfiTrack(MCF_MOTOR *m)
     epsN = clampf(epsN, -1.0f, 1.0f);
 
     /* PLL: angle error (small signal) = 0.5 * epsN, minus the cross-saturation shift of the saliency axis */
-    const float err = 0.5f * epsN - c->hfiCsComp * m->ctl.idqRef.q;
+    const float err = (0.5f * epsN) - (c->hfiCsComp * m->ctl.idqRef.q);
     h->err   = err;
     h->errF += (ts * 200.0f) * (absf(err) - h->errF);
     h->omega += h->x.ki * err * ts;
-    h->theta  = wrapPi(h->theta + (h->omega + h->x.kp * err) * ts);
+    h->theta  = wrapPi(h->theta + ((h->omega + (h->x.kp * err)) * ts));
     h->rpm    = h->omega * c->rpmPerRadEl;
     m->ctl.theta = h->theta;
     m->ctl.direction = (m->ctl.speedCmdRpm < 0.0f) ? -1 : 1;
 
     /* lost control: the speed is far above the handover speed, or the observer is stalled while a speed is commanded */
-    if (absf(h->rpm) > 1.5f * c->hfiHandoverRpm + 60.0f)
+    if (absf(h->rpm) > ((1.5f * c->hfiHandoverRpm) + 60.0f))    /* FaultChecks (same ISR) switches the inverter off */
     {
         h->error = MCF_HFI_ERR_SPEED;
-        h->x.fault |= MCF_FLT_HFI;               /* FaultChecks (same ISR) switches the inverter off */
-        return;
-    }
-    if (absf(h->omega) < c->stallRatio * absf(m->ctl.omegaCmd))
-    {
-        if (++m->sys.stallTimer >= c->stallTicks)
-        {
-            h->error = MCF_HFI_ERR_STALL;
-            h->x.fault |= MCF_FLT_STALL;
-            return;
-        }
+        h->x.fault |= MCF_FLT_HFI;
     }
     else
     {
-        m->sys.stallTimer = 0u;
+        bool stalled = false;
+
+        if (absf(h->omega) < (c->stallRatio * absf(m->ctl.omegaCmd)))
+        {
+            m->sys.stallTimer++;
+            if (m->sys.stallTimer >= c->stallTicks)
+            {
+                h->error = MCF_HFI_ERR_STALL;
+                h->x.fault |= MCF_FLT_STALL;
+                stalled = true;
+            }
+        }
+        else
+        {
+            m->sys.stallTimer = 0u;
+        }
+        if (!stalled)
+        {
+            if (h->x.hold > 0u) { h->x.hold--; }
+            h->x.i1 = i0;
+        }
     }
-    if (h->x.hold > 0u) h->x.hold--;
-    h->x.i1 = i0;
 }
 
 /* the back-EMF estimator runs in the HFI frame (its angle and filters are slaved) so that it is settled at the handover */
@@ -1314,7 +1426,7 @@ static void HfiHandoverCheck(MCF_MOTOR *m)
     const MCF_MOTOR_CFG *c = m->cfg;
     const float thr = c->hfiHandoverRpm;
     const bool want = (h->x.hold == 0u) && (absf(m->ctl.speedCmdRpm) >= thr) && (absf(h->rpm) >= thr) && ((h->omega > 0.0f) == (m->ctl.direction > 0));
-    const bool agree = (absf(m->est.omega - h->omega) < 0.35f * absf(h->omega)) && ((m->est.omega > 0.0f) == (h->omega > 0.0f));
+    const bool agree = (absf(m->est.omega - h->omega) < (0.35f * absf(h->omega))) && ((m->est.omega > 0.0f) == (h->omega > 0.0f));
     if (want && agree)
     {
         if (++h->x.hoCount >= c->hfiHandoverTicks)
@@ -1344,8 +1456,8 @@ static void HfiResume(MCF_MOTOR *m)
     h->theta = m->ctl.theta;
     h->omega = m->est.omega;
     h->rpm   = h->omega * c->rpmPerRadEl;
-    h->err = h->errF = h->iqHf = 0.0f;
-    h->x.ph = 0.0f;  h->x.iqLp = h->x.iqLp2 = h->x.idLp = h->x.idLp2 = 0.0f;  h->x.num = h->x.den = 0.0f;  h->x.sq = 1;
+    h->iqHf = 0.0f; h->errF = 0.0f; h->err = 0.0f;
+    h->x.ph = 0.0f;  h->x.idLp2 = 0.0f; h->x.idLp = 0.0f; h->x.iqLp2 = 0.0f; h->x.iqLp = 0.0f;  h->x.den = 0.0f; h->x.num = 0.0f;  h->x.sq = 1;
     h->x.i1 = m->meas.iab;
     h->x.scOld = m->ctl.sc;
     h->x.hoCount = 0u;
@@ -1363,9 +1475,9 @@ static void HfiReturnCheck(MCF_MOTOR *m)
     const MCF_MOTOR_CFG *c = m->cfg;
     const bool ok = (h->enable != 0u) && (absf(h->x.delta) >= 1.0e-3f) && (c->hfiReturnRpm > 0.0f) &&
                     (c->hfiReturnRpm < c->hfiHandoverRpm) && (m->sys.state == MCF_ST_RUNNING) && !m->sys.coastTracking;
-    if (ok && (absf(m->est.omega) * c->rpmPerRadEl < c->hfiReturnRpm))
+    if (ok && ((absf(m->est.omega) * c->rpmPerRadEl) < c->hfiReturnRpm))
     {
-        if (++h->x.retCount >= c->hfiReturnTicks) HfiResume(m);
+        if (++h->x.retCount >= c->hfiReturnTicks) { HfiResume(m); }
     }
     else
     {
@@ -1382,16 +1494,16 @@ static void HfiStep(MCF_MOTOR *m)
     switch (h->state)
     {
     case MCF_HFI_SCAN:
-        m->ctl.idqRef.d = m->ctl.idqRef.q = 0.0f;
+        m->ctl.idqRef.q = 0.0f; m->ctl.idqRef.d = 0.0f;
         HfiPulseStep(m, false);
         break;
     case MCF_HFI_POLARITY:
-        m->ctl.idqRef.d = m->ctl.idqRef.q = 0.0f;
+        m->ctl.idqRef.q = 0.0f; m->ctl.idqRef.d = 0.0f;
         HfiPulseStep(m, true);
         break;
     case MCF_HFI_RUN:
         HfiTrack(m);
-        if (h->state == MCF_HFI_RUN) HfiHandoverCheck(m);
+        if (h->state == (uint16_t)MCF_HFI_RUN) { HfiHandoverCheck(m); }
         break;
     default:
         break;
@@ -1446,24 +1558,32 @@ static bool HallBuildTables(MCF_MOTOR *m)
     const float    edg[6] = { h->edge0, h->edge1, h->edge2, h->edge3, h->edge4, h->edge5 };
     uint16_t idx[8];
     float span[6];
-    for (uint16_t k = 0u; k < 8u; k++) idx[k] = 6u;
+    for (uint16_t k = 0u; k < 8u; k++) { idx[k] = 6u; }
     bool ok = true;
     for (uint16_t k = 0u; (k < 6u) && ok; k++)
     {
-        if ((seq[k] == 0u) || (seq[k] > 6u) || (idx[seq[k]] != 6u)) ok = false;
-        else idx[seq[k]] = k;
+        if ((seq[k] == 0u) || (seq[k] > 6u) || (idx[seq[k]] != 6u)) { ok = false; }
+        else { idx[seq[k]] = k; }
     }
     for (uint16_t k = 0u; (k < 6u) && ok; k++)
     {
         float s = edg[(k + 1u) % 6u] - edg[k];
-        while (s <= 0.0f) s += MCF_K_TWO_PI;
-        while (s > MCF_K_TWO_PI) s -= MCF_K_TWO_PI;
-        if ((s < 0.4f) || (s > 1.9f)) ok = false;
+        for (;;)
+        {
+            if (!(s <= 0.0f)) { break; }
+            s += MCF_K_TWO_PI;
+        }
+        for (;;)
+        {
+            if (!(s > MCF_K_TWO_PI)) { break; }
+            s -= MCF_K_TWO_PI;
+        }
+        if ((s < 0.4f) || (s > 1.9f)) { ok = false; }
         span[k] = s;
     }
     if (ok)
     {
-        for (uint16_t k = 0u; k < 8u; k++) h->x.idx[k] = idx[k];
+        for (uint16_t k = 0u; k < 8u; k++) { h->x.idx[k] = idx[k]; }
         for (uint16_t k = 0u; k < 6u; k++) { h->x.edge[k] = wrapPi(edg[k]); h->x.span[k] = span[k]; }
     }
     h->tableOk = ok ? 1u : 0u;
@@ -1472,22 +1592,33 @@ static bool HallBuildTables(MCF_MOTOR *m)
 
 static inline float HallCentre(const MCF_HALL_DATA *h, uint16_t k)
 {
-    return wrapPi(h->x.edge[k] + 0.5f * h->x.span[k]);
+    return wrapPi(h->x.edge[k] + (0.5f * h->x.span[k]));
 }
 
 /* code of the virtual rotor (TEST: simRpm) */
 static uint16_t HallSimCode(const MCF_HALL_DATA *h)
 {
     const uint16_t seq[6] = { h->seq0, h->seq1, h->seq2, h->seq3, h->seq4, h->seq5 };
-    for (uint16_t k = 0u; k < 6u; k++)
+    uint16_t result = 0u;
+    bool found = false;
+
+    for (uint16_t k = 0u; (k < 6u) && !found; k++)
     {
         const float rel = h->simTheta - h->x.edge[k];
         float r = rel;
-        while (r < 0.0f) r += MCF_K_TWO_PI;
-        while (r >= MCF_K_TWO_PI) r -= MCF_K_TWO_PI;
-        if (r < h->x.span[k]) return seq[k];
+        for (;;)
+        {
+            if (!(r < 0.0f)) { break; }
+            r += MCF_K_TWO_PI;
+        }
+        for (;;)
+        {
+            if (!(r >= MCF_K_TWO_PI)) { break; }
+            r -= MCF_K_TWO_PI;
+        }
+        if (r < h->x.span[k]) { result = seq[k]; found = true; }
     }
-    return 0u;
+    return result;
 }
 
 /* restart the tracking at the sector of this code: angle = sector centre, speed 0 */
@@ -1495,21 +1626,21 @@ static void HallResync(MCF_MOTOR *m, uint16_t code)
 {
     MCF_HALL_DATA *h = &m->hall;
     const uint16_t k = h->x.idx[code & 7u];
-    h->x.last = h->x.prev = code;
+    h->x.prev = code; h->x.last = h->x.prev;
     h->x.cnt = 0u;
     h->x.omegaF = 0.0f;
     h->x.dir = 0;
     h->x.ringN = 0u;
     h->sector = k;
-    h->thetaStep = h->theta = wrapPi(HallCentre(h, k) + h->offset);
-    h->omega = h->rpm = 0.0f;
+    h->theta = wrapPi(HallCentre(h, k) + h->offset); h->thetaStep = h->theta;
+    h->rpm = 0.0f; h->omega = 0.0f;
 }
 
 static void HallFault(MCF_MOTOR *m, uint16_t err)
 {
     MCF_HALL_DATA *h = &m->hall;
     h->error = err;
-    if (h->active != 0u) h->x.fault = MCF_FLT_HALL;     /* the supervision stops the motor (FaultChecks) */
+    if (h->active != 0u) { h->x.fault = MCF_FLT_HALL; }     /* the supervision stops the motor (FaultChecks) */
 }
 
 /* every control cycle, in every state: read the lines, follow the sectors, speed and angle */
@@ -1519,13 +1650,20 @@ static void HallTrack(MCF_MOTOR *m)
     const MCF_MOTOR_CFG *c = m->cfg;
     const float ts = c->ts;
 
-    if ((h->active == 0u) && (++h->x.div >= c->velDiv))  /* tables (writable over X2Cscope) at ~1 kHz while not in use */
+    bool refresh = false;
+    if (h->active == 0u)
+    {
+        h->x.div++;
+        refresh = (h->x.div >= c->velDiv);
+    }
+    if (refresh)  /* tables (writable over X2Cscope) at ~1 kHz while not in use */
     {
         h->x.div = 0u;
         (void)HallBuildTables(m);
     }
 
-    uint16_t code;
+    uint16_t code = 0u;
+    bool track = true;
     const bool sim = (h->simRpm != 0.0f) && (h->active == 0u) && (h->tableOk != 0u);
     if ((sim ? 1u : 0u) != h->x.sim)
     {
@@ -1534,123 +1672,148 @@ static void HallTrack(MCF_MOTOR *m)
     }
     if (sim)
     {
-        h->simTheta = wrapPi(h->simTheta + h->simRpm * c->radPerRpmEl * ts);
+        h->simTheta = wrapPi(h->simTheta + (h->simRpm * c->radPerRpmEl * ts));
         code = HallSimCode(h);
     }
     else
     {
-        if (m->hw->hallPort == 0)
+        if (m->hw->hallPort == NULL)
         {
             h->valid = 0u;
             h->error = MCF_HALL_ERR_NO_INPUT;
-            return;
-        }
-        const uint32_t p = m->hw->hallPort();
-        h->port = p;
-        code = (uint16_t)(((p >> (h->bitA & 31u)) & 1u) | (((p >> (h->bitB & 31u)) & 1u) << 1)
-                          | (((p >> (h->bitC & 31u)) & 1u) << 2));
-        code ^= (uint16_t)(h->invert & 7u);
-    }
-    h->code = code;
-    h->a = code & 1u;  h->b = (code >> 1) & 1u;  h->c = (code >> 2) & 1u;
-
-    if (h->tableOk == 0u)
-    {
-        h->valid = 0u;
-        HallFault(m, MCF_HALL_ERR_TABLE);
-        return;
-    }
-    if ((code == 0u) || (code > 6u))
-    {
-        h->valid = 0u;
-        HallFault(m, MCF_HALL_ERR_INVALID);
-        h->x.prev = code;
-        return;
-    }
-    if (h->valid == 0u)                                  /* first valid code (power-up, after an error) */
-    {
-        HallResync(m, code);
-        h->valid = 1u;
-        return;
-    }
-
-    if ((code == h->x.prev) && (code != h->x.last))     /* two equal samples in a row: a real transition */
-    {
-        const uint16_t i = h->x.idx[code], il = h->x.idx[h->x.last];
-        const uint16_t d = (uint16_t)((i + 6u - il) % 6u);
-        if ((d != 1u) && (d != 5u))
-        {
-            h->seqErrors++;
-            HallFault(m, MCF_HALL_ERR_SEQUENCE);
-            HallResync(m, code);
-            return;
-        }
-        const int16_t dir = (d == 1u) ? 1 : -1;
-        const float edgeAng = (d == 1u) ? h->x.edge[i] : h->x.edge[il];
-        const uint32_t cyc = h->x.cnt + 1u;              /* control cycles since the previous transition, this one included */
-        if ((dir != h->x.dir) || ((float)cyc * ts >= HALL_PERIOD_MAX))
-        {
-            h->x.omegaF = 0.0f;                          /* first transition / reversal / long stop: no speed sample yet */
-            h->x.ringN = 0u;
+            track = false;
         }
         else
         {
-            /* the sector just left was crossed completely: its width and time go into the ring of the last six; the speed
-             * is total angle / total time of the newest sectors within HALL_WINDOW (no bias from the 1 / time of short,
-             * quantised sector times; widths from the calibration, so uneven sectors do not show up as speed ripple) */
-            h->x.ringI = (uint16_t)((h->x.ringI + 1u) % 6u);
-            h->x.ringCnt[h->x.ringI]  = cyc;
-            h->x.ringSpan[h->x.ringI] = h->x.span[il];
-            if (h->x.ringN < 6u) h->x.ringN++;
-            uint32_t sumCnt = 0u;
-            float sumSpan = 0.0f;
-            const uint32_t win = (uint32_t)(HALL_WINDOW / ts);
-            for (uint16_t n = 0u, j = h->x.ringI; n < h->x.ringN; n++, j = (uint16_t)((j + 5u) % 6u))
-            {
-                sumCnt  += h->x.ringCnt[j];
-                sumSpan += h->x.ringSpan[j];
-                if (sumCnt >= win) break;
-            }
-            h->x.omegaF = (float)dir * sumSpan / ((float)sumCnt * ts);
+            const uint32_t p = m->hw->hallPort();
+            h->port = p;
+            code = (uint16_t)(((p >> (h->bitA & 31u)) & 1u) | (((p >> (h->bitB & 31u)) & 1u) << 1)
+                              | (((p >> (h->bitC & 31u)) & 1u) << 2));
+            code ^= (uint16_t)(h->invert & 7u);
         }
-        h->x.dir = dir;
-        h->period = (float)cyc * ts;
-        h->thetaStep = h->theta = wrapPi(edgeAng + h->offset);     /* the interpolation below adds this cycle's omega * ts */
-        h->sector = i;
-        h->x.last = code;
-        h->x.cnt = 0u;
-        h->edges++;
     }
-    else if (h->x.cnt < 0xFFFFFFF0u)
+    if (track)
     {
-        h->x.cnt++;
-    }
-    h->x.prev = code;
+        h->code = code;
+        h->a = code & 1u;  h->b = (code >> 1) & 1u;  h->c = (code >> 2) & 1u;
 
-    /* the speed must fit the time since the last transition: the rotor has not reached the next boundary yet */
-    const uint16_t k = h->x.idx[h->x.last];
-    const float elapsed = (float)h->x.cnt * ts;
-    if ((elapsed > 0.0f) && (absf(h->x.omegaF) * elapsed > h->x.span[k]))
-        h->x.omegaF = ((h->x.omegaF > 0.0f) ? 1.0f : -1.0f) * h->x.span[k] / elapsed;
-    if (absf(h->x.omegaF) < HALL_OMEGA_MIN) h->x.omegaF = 0.0f;
-    h->omega = h->x.omegaF;
-    h->rpm   = h->omega * c->rpmPerRadEl;
+        if (h->tableOk == 0u)
+        {
+            h->valid = 0u;
+            HallFault(m, MCF_HALL_ERR_TABLE);
+        }
+        else
+        {
+            if ((code == 0u) || (code > 6u))
+            {
+                h->valid = 0u;
+                HallFault(m, MCF_HALL_ERR_INVALID);
+                h->x.prev = code;
+            }
+            else
+            {
+                if (h->valid == 0u)    /* first valid code (power-up, after an error) */
+                {
+                    HallResync(m, code);
+                    h->valid = 1u;
+                }
+                else
+                {
+                    if ((code == h->x.prev) && (code != h->x.last))     /* two equal samples in a row: a real transition */
+                    {
+                        const uint16_t i = h->x.idx[code]; const uint16_t il = h->x.idx[h->x.last];
+                        const uint16_t d = (uint16_t)((i + 6u - il) % 6u);
+                        if ((d != 1u) && (d != 5u))
+                        {
+                            h->seqErrors++;
+                            HallFault(m, MCF_HALL_ERR_SEQUENCE);
+                            HallResync(m, code);
+                            track = false;
+                        }
+                        else
+                        {
+                            const int16_t dir = (d == 1u) ? 1 : -1;
+                            const float edgeAng = (d == 1u) ? h->x.edge[i] : h->x.edge[il];
+                            const uint32_t cyc = h->x.cnt + 1u;              /* control cycles since the previous transition, this one included */
+                            if ((dir != h->x.dir) || (((float)cyc * ts) >= HALL_PERIOD_MAX))
+                            {
+                                h->x.omegaF = 0.0f;                          /* first transition / reversal / long stop: no speed sample yet */
+                                h->x.ringN = 0u;
+                            }
+                            else
+                            {
+                                /* the sector just left was crossed completely: its width and time go into the ring of the last six; the speed
+                                 * is total angle / total time of the newest sectors within HALL_WINDOW (no bias from the 1 / time of short,
+                                 * quantised sector times; widths from the calibration, so uneven sectors do not show up as speed ripple) */
+                                h->x.ringI = (uint16_t)((h->x.ringI + 1u) % 6u);
+                                h->x.ringCnt[h->x.ringI]  = cyc;
+                                h->x.ringSpan[h->x.ringI] = h->x.span[il];
+                                if (h->x.ringN < 6u) { h->x.ringN++; }
+                                uint32_t sumCnt = 0u;
+                                float sumSpan = 0.0f;
+                                const uint32_t win = (uint32_t)(HALL_WINDOW / ts);
+                                uint16_t j = h->x.ringI;
+                                for (uint16_t n = 0u; n < h->x.ringN; n++)
+                                {
+                                    sumCnt  += h->x.ringCnt[j];
+                                    sumSpan += h->x.ringSpan[j];
+                                    if (sumCnt >= win) { break; }
+                                    j = (uint16_t)((j + 5u) % 6u);
+                                }
+                                h->x.omegaF = (float)dir * sumSpan / ((float)sumCnt * ts);
+                            }
+                            h->x.dir = dir;
+                            h->period = (float)cyc * ts;
+                            h->theta = wrapPi(edgeAng + h->offset); h->thetaStep = h->theta;     /* the interpolation below adds this cycle's omega * ts */
+                            h->sector = i;
+                            h->x.last = code;
+                            h->x.cnt = 0u;
+                            h->edges++;
+                        }
+                    }
+                    else if (h->x.cnt < 0xFFFFFFF0u)
+                    {
+                        h->x.cnt++;
+                    }
+                    else
+                    {
+                        /* no action */
+                    }
+                    if (track)
+                    {
+                        h->x.prev = code;
 
-    if (h->x.omegaF == 0.0f)
-    {
-        h->thetaStep = h->theta = wrapPi(HallCentre(h, k) + h->offset);
+                        /* the speed must fit the time since the last transition: the rotor has not reached the next boundary yet */
+                        const uint16_t k = h->x.idx[h->x.last];
+                        const float elapsed = (float)h->x.cnt * ts;
+                        if ((elapsed > 0.0f) && ((absf(h->x.omegaF) * elapsed) > h->x.span[k]))
+                        {
+                            h->x.omegaF = ((h->x.omegaF > 0.0f) ? 1.0f : -1.0f) * h->x.span[k] / elapsed;
+                        }
+                        if (absf(h->x.omegaF) < HALL_OMEGA_MIN) { h->x.omegaF = 0.0f; }
+                        h->omega = h->x.omegaF;
+                        h->rpm   = h->omega * c->rpmPerRadEl;
+
+                        if (h->x.omegaF == 0.0f)
+                        {
+                            h->theta = wrapPi(HallCentre(h, k) + h->offset); h->thetaStep = h->theta;
+                        }
+                        else if (h->interp != 0u)
+                        {
+                            float rel = wrapPi(h->theta - h->offset - h->x.edge[k]) + (h->x.omegaF * ts);
+                            rel = clampf(rel, 0.0f, h->x.span[k]);
+                            h->theta = wrapPi(h->x.edge[k] + rel + h->offset);
+                        }
+                        else
+                        {
+                            h->theta = h->thetaStep;
+                        }
+                        if (sim) { h->errSim = wrapPi(h->theta - h->simTheta); }
+                    }
+                }
+            }
+        }
     }
-    else if (h->interp != 0u)
-    {
-        float rel = wrapPi(h->theta - h->offset - h->x.edge[k]) + h->x.omegaF * ts;
-        rel = clampf(rel, 0.0f, h->x.span[k]);
-        h->theta = wrapPi(h->x.edge[k] + rel + h->offset);
-    }
-    else
-    {
-        h->theta = h->thetaStep;
-    }
-    if (sim) h->errSim = wrapPi(h->theta - h->simTheta);
 }
 
 /* start request with enable = 1: the real lines (no simulation), a usable table and a valid code */
@@ -1662,7 +1825,7 @@ static bool HallCanStart(MCF_MOTOR *m)
     h->valid = 0u;
     (void)HallBuildTables(m);
     HallTrack(m);
-    return (h->valid != 0u) && (h->tableOk != 0u) && (m->hw->hallPort != 0);
+    return (h->valid != 0u) && (h->tableOk != 0u) && (m->hw->hallPort != NULL);
 }
 #endif /* MCF_HALL_BUILD */
 
@@ -1699,8 +1862,12 @@ static int32_t QeiDelta(const MCF_QEI_DATA *q, uint32_t a, uint32_t b)
 {
     const int32_t cpr = (int32_t)q->x.cprApplied;
     int32_t d = (int32_t)a - (int32_t)b;
-    if (d > cpr / 2) d -= cpr;
-    else if (d < -(cpr / 2)) d += cpr;
+    if (d > (cpr / 2)) { d -= cpr; }
+    else if (d < -(cpr / 2)) { d += cpr; }
+    else
+    {
+        /* no action */
+    }
     return d;
 }
 
@@ -1708,20 +1875,29 @@ static int32_t QeiDelta(const MCF_QEI_DATA *q, uint32_t a, uint32_t b)
 static float QeiAngle(const MCF_QEI_DATA *q, float pos, uint16_t pp)
 {
     const float cpr = (float)q->x.cprApplied;
-    float rel = pos - (float)(q->zero % q->x.cprApplied);
-    while (rel < 0.0f) rel += cpr;
-    while (rel >= cpr) rel -= cpr;
+    const uint32_t zeroInRev = q->zero % q->x.cprApplied;
+    float rel = pos - (float)zeroInRev;
+    for (;;)
+    {
+        if (!(rel < 0.0f)) { break; }
+        rel += cpr;
+    }
+    for (;;)
+    {
+        if (!(rel >= cpr)) { break; }
+        rel -= cpr;
+    }
     float frac = rel / cpr;
-    if (q->dir < 0) frac = 1.0f - frac;
+    if (q->dir < 0) { frac = 1.0f - frac; }
     float phase = frac * (float)pp;
     phase -= (float)(uint32_t)phase;
-    return wrapPi(phase * MCF_K_TWO_PI + q->offset);
+    return wrapPi((phase * MCF_K_TWO_PI) + q->offset);
 }
 
 static void QeiFault(MCF_MOTOR *m, uint16_t err)
 {
     m->qei.error = err;
-    if (m->qei.active != 0u) m->qei.x.fault = MCF_FLT_QEI;     /* the supervision stops the motor (FaultChecks) */
+    if (m->qei.active != 0u) { m->qei.x.fault = MCF_FLT_QEI; }     /* the supervision stops the motor (FaultChecks) */
 }
 
 /* every control cycle, in every state: decoder set-up, count, multi-turn position, speed, angle */
@@ -1732,92 +1908,96 @@ static void QeiTrack(MCF_MOTOR *m)
     const float ts = c->ts;
     const uint16_t pp = QeiPolePairs(m);
 
-    if ((m->hw->qeiCount == 0) || (m->hw->qeiSetup == 0))
+    if ((m->hw->qeiCount == NULL) || (m->hw->qeiSetup == NULL))
     {
         q->error = MCF_QEI_ERR_NO_INPUT;
-        return;
-    }
-    if (q->active == 0u)
-    {
-        if ((q->cpr >= 4u) && (q->cpr <= 65535u) && ((q->cpr != q->x.cprApplied) || (q->swapAB != q->x.swapApplied)))
-        {
-            m->hw->qeiSetup(q->cpr, q->swapAB != 0u);   /* new range / swap: count from 0, the electrical zero is lost */
-            q->x.cprApplied  = q->cpr;
-            q->x.swapApplied = q->swapAB;
-            q->zeroOk = 0u;
-            q->x.posPrev = q->x.posLast = q->x.simPos = 0u;
-            q->x.acc = 0;  q->x.cnt = 0u;  q->x.omegaF = 0.0f;
-        }
-        if (q->realign != 0u)
-        {
-            q->realign = 0u;
-            q->zeroOk = 0u;
-        }
-    }
-    if ((q->x.cprApplied < 4u) || (pp == 0u))
-    {
-        q->error = MCF_QEI_ERR_PARAM;
-        return;
-    }
-
-    const bool sim = (q->simRpm != 0.0f) && (q->active == 0u);
-    uint32_t pos;
-    if (sim)
-    {
-        /* virtual encoder: counts of a rotor turning at simRpm in the direction of rising electrical angle */
-        q->x.simFrac += q->simRpm * (1.0f / 60.0f) * (float)q->x.cprApplied * ts * (float)q->dir;
-        const int32_t dc = (int32_t)q->x.simFrac;
-        q->x.simFrac -= (float)dc;
-        const int32_t cpr = (int32_t)q->x.cprApplied;
-        q->x.simPos = (uint32_t)((((int32_t)q->x.simPos + (dc % cpr)) + cpr) % cpr);
-        pos = q->x.simPos;
     }
     else
     {
-        pos = m->hw->qeiCount();
-    }
-    if ((sim ? 1u : 0u) != q->x.sim)                   /* switched between the decoder and the virtual encoder */
-    {
-        q->x.sim = sim ? 1u : 0u;
-        q->x.posPrev = q->x.posLast = pos;
-        q->x.cnt = 0u;
-        q->x.omegaF = 0.0f;
-    }
-    q->pos = pos;
+        if (q->active == 0u)
+        {
+            if ((q->cpr >= 4u) && (q->cpr <= 65535u) && ((q->cpr != q->x.cprApplied) || (q->swapAB != q->x.swapApplied)))
+            {
+                m->hw->qeiSetup(q->cpr, q->swapAB != 0u);   /* new range / swap: count from 0, the electrical zero is lost */
+                q->x.cprApplied  = q->cpr;
+                q->x.swapApplied = q->swapAB;
+                q->zeroOk = 0u;
+                q->x.simPos = 0u; q->x.posLast = 0u; q->x.posPrev = 0u;
+                q->x.acc = 0;  q->x.cnt = 0u;  q->x.omegaF = 0.0f;
+            }
+            if (q->realign != 0u)
+            {
+                q->realign = 0u;
+                q->zeroOk = 0u;
+            }
+        }
+        if ((q->x.cprApplied < 4u) || (pp == 0u))
+        {
+            q->error = MCF_QEI_ERR_PARAM;
+        }
+        else
+        {
+            const bool sim = (q->simRpm != 0.0f) && (q->active == 0u);
+            uint32_t pos;
+            if (sim)
+            {
+                /* virtual encoder: counts of a rotor turning at simRpm in the direction of rising electrical angle */
+                q->x.simFrac += q->simRpm * (1.0f / 60.0f) * (float)q->x.cprApplied * ts * (float)q->dir;
+                const int32_t dc = (int32_t)q->x.simFrac;
+                q->x.simFrac -= (float)dc;
+                const int32_t cpr = (int32_t)q->x.cprApplied;
+                const int32_t wrapped = (((int32_t)q->x.simPos + (dc % cpr)) + cpr) % cpr;
+                q->x.simPos = (uint32_t)wrapped;
+                pos = q->x.simPos;
+            }
+            else
+            {
+                pos = m->hw->qeiCount();
+            }
+            if ((sim ? 1u : 0u) != q->x.sim)                   /* switched between the decoder and the virtual encoder */
+            {
+                q->x.sim = sim ? 1u : 0u;
+                q->x.posLast = pos; q->x.posPrev = q->x.posLast;
+                q->x.cnt = 0u;
+                q->x.omegaF = 0.0f;
+            }
+            q->pos = pos;
 
-    const int32_t d1 = QeiDelta(q, pos, q->x.posLast);
-    q->x.acc += d1;
-    q->x.posLast = pos;
-    q->x.stuckCnt = (d1 != 0) ? 0u : ((q->x.stuckCnt < 0xFFFFFFF0u) ? (q->x.stuckCnt + 1u) : q->x.stuckCnt);
-    q->posDeg = (float)q->x.acc * ((q->dir < 0) ? -360.0f : 360.0f) / (float)q->x.cprApplied;
-    if (m->pos.setZero != 0u)                          /* the present position becomes 0; the command moves with it */
-    {
-        m->pos.setZero = 0u;
-        m->pos.refDeg -= q->posDeg;
-        m->pos.x.refOk = m->pos.refDeg;
-        q->x.acc  = 0;
-        q->posDeg = 0.0f;
-    }
-    m->pos.actDeg = q->posDeg;
-    if (m->pos.active == 0u) m->pos.refDeg = q->posDeg;        /* a start holds the present position */
+            const int32_t d1 = QeiDelta(q, pos, q->x.posLast);
+            q->x.acc += d1;
+            q->x.posLast = pos;
+            q->x.stuckCnt = (d1 != 0) ? 0u : ((q->x.stuckCnt < 0xFFFFFFF0u) ? (q->x.stuckCnt + 1u) : q->x.stuckCnt);
+            q->posDeg = (float)q->x.acc * ((q->dir < 0) ? -360.0f : 360.0f) / (float)q->x.cprApplied;
+            if (m->pos.setZero != 0u)                          /* the present position becomes 0; the command moves with it */
+            {
+                m->pos.setZero = 0u;
+                m->pos.refDeg -= q->posDeg;
+                m->pos.x.refOk = m->pos.refDeg;
+                q->x.acc  = 0;
+                q->posDeg = 0.0f;
+            }
+            m->pos.actDeg = q->posDeg;
+            if (m->pos.active == 0u) { m->pos.refDeg = q->posDeg; }        /* a start holds the present position */
 
-    const uint16_t n = (q->speedCycles < 4u) ? 4u : q->speedCycles;
-    if (++q->x.cnt >= n)
-    {
-        const float d = (float)QeiDelta(q, pos, q->x.posPrev);
-        const float wm = ((q->dir < 0) ? -d : d) * (MCF_K_TWO_PI / (float)q->x.cprApplied) / ((float)n * ts);
-        q->x.omegaF += clampf(q->speedFilt, 0.02f, 1.0f) * (wm * (float)pp - q->x.omegaF);
-        q->x.posPrev = pos;
-        q->x.cnt = 0u;
-    }
-    q->omega = q->x.omegaF;
-    q->rpm   = q->omega * c->rpmPerRadEl;
+            const uint16_t n = (q->speedCycles < 4u) ? 4u : q->speedCycles;
+            if (++q->x.cnt >= n)
+            {
+                const float d = (float)QeiDelta(q, pos, q->x.posPrev);
+                const float wm = ((q->dir < 0) ? -d : d) * (MCF_K_TWO_PI / (float)q->x.cprApplied) / ((float)n * ts);
+                q->x.omegaF += clampf(q->speedFilt, 0.02f, 1.0f) * ((wm * (float)pp) - q->x.omegaF);
+                q->x.posPrev = pos;
+                q->x.cnt = 0u;
+            }
+            q->omega = q->x.omegaF;
+            q->rpm   = q->omega * c->rpmPerRadEl;
 
-    if (q->zeroOk != 0u) q->theta = QeiAngle(q, (float)pos, pp);
-    if (sim)
-    {
-        q->simTheta = QeiAngle(q, (float)q->x.simPos + q->x.simFrac, pp);
-        q->errSim = wrapPi(q->theta - q->simTheta);
+            if (q->zeroOk != 0u) { q->theta = QeiAngle(q, (float)pos, pp); }
+            if (sim)
+            {
+                q->simTheta = QeiAngle(q, (float)q->x.simPos + q->x.simFrac, pp);
+                q->errSim = wrapPi(q->theta - q->simTheta);
+            }
+        }
     }
 }
 
@@ -1828,7 +2008,7 @@ static bool QeiCanStart(MCF_MOTOR *m)
     q->simRpm = 0.0f;
     q->error = MCF_QEI_ERR_NONE;
     QeiTrack(m);                                       /* the real count (also after a simulation) */
-    return (q->error == MCF_QEI_ERR_NONE) && (m->hw->qeiCount != 0) && (q->x.cprApplied >= 4u) && (QeiPolePairs(m) > 0u);
+    return (q->error == MCF_QEI_ERR_NONE) && (m->hw->qeiCount != NULL) && (q->x.cprApplied >= 4u) && (QeiPolePairs(m) > 0u);
 }
 
 /* first start after power-up: d current at 90 deg el, then at 0 deg el; the count there is the electrical zero.  The
@@ -1842,32 +2022,36 @@ static void QeiAlignStep(MCF_MOTOR *m)
     const float step = target * 4.0f / (float)ticks;                 /* current ramp over a quarter of a step */
     m->ctl.idqRef.d += clampf(target - m->ctl.idqRef.d, -step, step);
     m->ctl.idqRef.q = 0.0f;
-    m->ctl.theta = (q->state == MCF_QEI_ALIGN90) ? MCF_K_HALF_PI : 0.0f;
+    m->ctl.theta = (q->state == (uint16_t)MCF_QEI_ALIGN90) ? MCF_K_HALF_PI : 0.0f;
     q->theta = m->ctl.theta;
-    if (++q->x.timer < ticks) return;
-    q->x.timer = 0u;
-    if (q->state == MCF_QEI_ALIGN90)
+    if (!(++q->x.timer < ticks))
     {
-        q->x.stuckCnt = 0u;
-        q->zero = q->pos;                               /* reference of the second step */
-        q->state = MCF_QEI_ALIGN0;
-        return;
-    }
-    const int32_t mv = QeiDelta(q, q->pos, q->zero);
-    const float expect = -(float)q->dir * (float)q->x.cprApplied / (4.0f * (float)QeiPolePairs(m));
-    q->alignMove = mv;
-    q->ratio = (float)mv / expect;
-    if (absf((float)mv) < QEI_MOVE_MIN * absf(expect)) QeiFault(m, MCF_QEI_ERR_NO_MOVE);
-    else if (q->ratio < 0.0f)                           QeiFault(m, MCF_QEI_ERR_DIRECTION);
-    else if ((q->ratio < QEI_RATIO_MIN) || (q->ratio > QEI_RATIO_MAX)) QeiFault(m, MCF_QEI_ERR_RATIO);
-    else
-    {
-        q->zero = q->pos;                               /* electrical angle 0 */
-        q->zeroOk = 1u;
-        q->x.acc = 0;
-        q->theta = QeiAngle(q, (float)q->pos, QeiPolePairs(m));
-        q->state = MCF_QEI_RUN;
-        m->start.complete = true;                       /* STARTING -> RUNNING: speed loop on the encoder speed */
+        q->x.timer = 0u;
+        if (q->state == (uint16_t)MCF_QEI_ALIGN90)
+        {
+            q->x.stuckCnt = 0u;
+            q->zero = q->pos;                               /* reference of the second step */
+            q->state = MCF_QEI_ALIGN0;
+        }
+        else
+        {
+            const int32_t mv = QeiDelta(q, q->pos, q->zero);
+            const float expect = -(float)q->dir * (float)q->x.cprApplied / (4.0f * (float)QeiPolePairs(m));
+            q->alignMove = mv;
+            q->ratio = (float)mv / expect;
+            if (absf((float)mv) < (QEI_MOVE_MIN * absf(expect))) { QeiFault(m, MCF_QEI_ERR_NO_MOVE); }
+            else if (q->ratio < 0.0f)                           { QeiFault(m, MCF_QEI_ERR_DIRECTION); }
+            else if ((q->ratio < QEI_RATIO_MIN) || (q->ratio > QEI_RATIO_MAX)) { QeiFault(m, MCF_QEI_ERR_RATIO); }
+            else
+            {
+                q->zero = q->pos;                               /* electrical angle 0 */
+                q->zeroOk = 1u;
+                q->x.acc = 0;
+                q->theta = QeiAngle(q, (float)q->pos, QeiPolePairs(m));
+                q->state = MCF_QEI_RUN;
+                m->start.complete = true;                       /* STARTING -> RUNNING: speed loop on the encoder speed */
+            }
+        }
     }
 }
 
@@ -1896,7 +2080,7 @@ static void PosStop(MCF_MOTOR *m)
 {
     m->pos.active = 0u;
     m->pos.inPos  = 0u;
-    m->pos.errDeg = m->pos.pTerm = m->pos.iTerm = m->pos.dTerm = m->pos.speedRef = 0.0f;
+    m->pos.speedRef = 0.0f; m->pos.dTerm = 0.0f; m->pos.iTerm = 0.0f; m->pos.pTerm = 0.0f; m->pos.errDeg = 0.0f;
 }
 
 /* every speed-loop period while RUNNING on the encoder: refDeg, actDeg -> speed command [rpm mech] */
@@ -1907,19 +2091,19 @@ static float PosStep(MCF_MOTOR *m)
     if (p->active == 0u)
     {
         PosStop(m);
-        p->refDeg = p->x.refOk = p->actDeg;            /* hold the present position */
+        p->x.refOk = p->actDeg; p->refDeg = p->x.refOk;            /* hold the present position */
         p->active = 1u;
     }
-    if (!(absf(p->refDeg) <= POS_REF_MAX)) p->refDeg = p->x.refOk;         /* out of range or NaN: ignored */
+    if (!(absf(p->refDeg) <= POS_REF_MAX)) { p->refDeg = p->x.refOk; }         /* out of range or NaN: ignored */
     const bool fixedRef = (p->refDeg == p->x.refOk);   /* target at rest (not a command that moves on every period) */
     p->x.refOk = p->refDeg;
 
     float e = p->refDeg - p->actDeg;
-    p->inPos = (absf(e) * (float)m->qei.x.cprApplied < 360.0f) ? 1u : 0u;
-    if (p->inPos != 0u) e = 0.0f;                      /* finer than the encoder resolves: no hunting between two counts */
+    p->inPos = ((absf(e) * (float)m->qei.x.cprApplied) < 360.0f) ? 1u : 0u;
+    if (p->inPos != 0u) { e = 0.0f; }                      /* finer than the encoder resolves: no hunting between two counts */
     /* the shaft reached (or crossed) a fixed target: the integral would only drive it past; while following a moving
      * command it is kept (it removes the lag) */
-    if (fixedRef && ((p->inPos != 0u) || (e * p->errDeg < 0.0f))) p->iTerm = 0.0f;
+    if (fixedRef && ((p->inPos != 0u) || ((e * p->errDeg) < 0.0f))) { p->iTerm = 0.0f; }
     p->errDeg = e;
 
     /* speed limit; far from the target also the speed that the deceleration can still take away (v^2 = 2 a s, joined
@@ -1929,15 +2113,15 @@ static float PosStep(MCF_MOTOR *m)
     {
         const float eLin = p->x.decel / (p->kp * p->kp);
         const float ea = absf(e);
-        if (ea > eLin) lim = minf(lim, sqrtPos(2.0f * p->x.decel * (ea - 0.5f * eLin)) * DEGS_TO_RPM);
+        if (ea > eLin) { lim = minf(lim, sqrtPos(2.0f * p->x.decel * (ea - (0.5f * eLin))) * DEGS_TO_RPM); }
     }
 
     p->pTerm = p->kp * e * DEGS_TO_RPM;
     p->dTerm = -p->kd * m->qei.rpm;
-    const float i = clampf(p->iTerm + p->ki * e * c->velTs * DEGS_TO_RPM, -lim, lim);
+    const float i = clampf(p->iTerm + (p->ki * e * c->velTs * DEGS_TO_RPM), -lim, lim);
     float out = p->pTerm + i + p->dTerm;
-    if (out > lim)       { out =  lim; if (e < 0.0f) p->iTerm = i; }       /* conditional integration (anti-windup) */
-    else if (out < -lim) { out = -lim; if (e > 0.0f) p->iTerm = i; }
+    if (out > lim)       { out =  lim; if (e < 0.0f) { p->iTerm = i; } }       /* conditional integration (anti-windup) */
+    else if (out < -lim) { out = -lim; if (e > 0.0f) { p->iTerm = i; } }
     else                 { p->iTerm = i; }
     p->speedRef = out;
 
@@ -1951,9 +2135,9 @@ static float PosStep(MCF_MOTOR *m)
  * limit, or the last bit of the way against friction while there is current left */
 static bool PosHolds(const MCF_MOTOR *m)
 {
-    const float iq = absf(m->ctl.idqRef.q), iqMax = m->cfg->iqMax;
+    const float iq = absf(m->ctl.idqRef.q); const float iqMax = m->cfg->iqMax;
     return (m->pos.active != 0u)
-        && ((m->pos.inPos != 0u) || (iq < 0.5f * iqMax) || ((absf(m->pos.errDeg) < POS_NEAR_DEG) && (iq < 0.95f * iqMax)));
+        && ((m->pos.inPos != 0u) || (iq < (0.5f * iqMax)) || ((absf(m->pos.errDeg) < POS_NEAR_DEG) && (iq < (0.95f * iqMax))));
 }
 
 static inline bool PosControl(const MCF_MOTOR *m)
@@ -1965,13 +2149,15 @@ static inline bool PosControl(const MCF_MOTOR *m)
 /* speed feedback of the supervision and the stop: the Hall / encoder speed while they commutate, else the estimator's */
 static inline float FeedbackOmega(const MCF_MOTOR *m)
 {
-#if MCF_QEI_BUILD
-    if ((m->qei.active != 0u) && (m->qei.state == MCF_QEI_RUN)) return m->qei.omega;
-#endif
+    float result = m->est.omega;
+
 #if MCF_HALL_BUILD
-    if (m->hall.active != 0u) return m->hall.omega;
+    if (m->hall.active != 0u) { result = m->hall.omega; }
 #endif
-    return m->est.omega;
+#if MCF_QEI_BUILD
+    if ((m->qei.active != 0u) && (m->qei.state == (uint16_t)MCF_QEI_RUN)) { result = m->qei.omega; }
+#endif
+    return result;
 }
 
 /* one active control cycle (STARTING, RUNNING or coast tracking) */
@@ -1983,18 +2169,18 @@ static void ActiveStep(MCF_MOTOR *m)
     /* feedback path: Clarke + Park with the angle used in the previous cycle */
     ClarkeAB(m->meas.ia, m->meas.ib, &m->meas.iab);
     Park(&m->meas.iab, &m->ctl.sc, &m->meas.idq);
-    m->meas.iMag = sqrtPos(m->meas.idq.d * m->meas.idq.d + m->meas.idq.q * m->meas.idq.q);
+    m->meas.iMag = sqrtPos((m->meas.idq.d * m->meas.idq.d) + (m->meas.idq.q * m->meas.idq.q));
     /* electrical power from the alpha/beta quantities: amplitude-invariant transform -> factor 3/2 */
-    m->meas.pElec = 1.5f * (m->ctl.vabApplied.alpha * m->meas.iab.alpha + m->ctl.vabApplied.beta * m->meas.iab.beta);
+    m->meas.pElec = 1.5f * ((m->ctl.vabApplied.alpha * m->meas.iab.alpha) + (m->ctl.vabApplied.beta * m->meas.iab.beta));
 
     EstimatorStep(m);
     m->ctl.omegaEst = FeedbackOmega(m);
 
     /* power: instantaneous values of this cycle from the measured dq currents (filtered in PowerStep) */
     {
-        const float id = m->meas.idq.d, iq = m->meas.idq.q;
-        m->pwr.x.pCu    = c->pCuCoef * (id * id + iq * iq);
-        m->pwr.x.torque = (c->torqueFlux + c->torqueRel * id) * iq;
+        const float id = m->meas.idq.d; const float iq = m->meas.idq.q;
+        m->pwr.x.pCu    = c->pCuCoef * ((id * id) + (iq * iq));
+        m->pwr.x.torque = (c->torqueFlux + (c->torqueRel * id)) * iq;
         m->pwr.x.pMech  = m->pwr.x.torque * m->ctl.omegaEst * c->invPolePairs;
     }
 
@@ -2012,7 +2198,7 @@ static void ActiveStep(MCF_MOTOR *m)
 #if MCF_QEI_BUILD
     if (qeiCtl)
     {
-        if (m->qei.state != MCF_QEI_RUN)
+        if (m->qei.state != (uint16_t)MCF_QEI_RUN)
         {
             QeiAlignStep(m);                         /* first start after power-up only: find the electrical zero */
         }
@@ -2047,13 +2233,13 @@ static void ActiveStep(MCF_MOTOR *m)
 #endif
     {
 #if MCF_HFI_BUILD
-        if (running) HfiReturnCheck(m);          /* slowing down: back to HFI below the return speed (takes effect next cycle) */
+        if (running) { HfiReturnCheck(m); }          /* slowing down: back to HFI below the return speed (takes effect next cycle) */
 #endif
         float iqStart = m->ctl.idqRef.q;
         openLoop = StartupStep(m, &iqStart, m->ctl.direction);
         if (openLoop)
         {
-            m->start.theta = wrapPi(m->start.theta + m->start.omega * c->ts);
+            m->start.theta = wrapPi(m->start.theta + (m->start.omega * c->ts));
             m->start.thetaError = wrapPi(m->start.theta - m->est.theta);
             m->ctl.theta = m->start.theta;
             m->ctl.omegaCmd = m->start.omega;
@@ -2076,12 +2262,14 @@ static void ActiveStep(MCF_MOTOR *m)
         CogSlowUpdate(m);
 #if MCF_FW_BUILD
         if (!openLoop && (running || m->sys.coastTracking))
+        {
             FwStep(m, m->ctl.omegaEst);              /* field weakening: d current for the speed loop / the coast */
+        }
 #endif
 #if MCF_QEI_BUILD
         if (qeiCtl)
         {
-            if (running && (m->qei.state == MCF_QEI_RUN))
+            if (running && (m->qei.state == (uint16_t)MCF_QEI_RUN))
             {
                 if (m->pos.enable != 0u)
                 {
@@ -2103,23 +2291,35 @@ static void ActiveStep(MCF_MOTOR *m)
 #if MCF_HALL_BUILD
         if (hallCtl)
         {
-            if (running) VelocityLoop(m, m->hall.omega, 0.0f, 0.0f);   /* speed loop on the Hall speed from 0 rpm */
+            if (running) { VelocityLoop(m, m->hall.omega, 0.0f, 0.0f); }   /* speed loop on the Hall speed from 0 rpm */
         }
         else
 #endif
 #if MCF_HFI_BUILD
-        if (hfiCtl && (m->hfi.active != 0u) && (m->hfi.state == MCF_HFI_RUN))
+        if (hfiCtl && (m->hfi.active != 0u) && (m->hfi.state == (uint16_t)MCF_HFI_RUN))
         {
             if (m->hfi.x.hold == 0u)
+            {
                 VelocityLoop(m, m->hfi.omega, m->hfi.x.accelEl * c->velTs, 1.15f * c->hfiHandoverRpm);   /* speed loop on the HFI speed, command up to just above the handover */
+            }
             else if (running)
+            {
                 VelocityLoop(m, m->est.omega, 0.0f, 0.0f);   /* just returned from the estimator: its speed until the observer has settled */
+            }
+            else
+            {
+                /* no action */
+            }
         }
         else
 #endif
         if (running && !openLoop)
         {
             VelocityLoop(m, m->est.omega, 0.0f, 0.0f);
+        }
+        else
+        {
+            /* no action */
         }
     }
 
@@ -2170,7 +2370,7 @@ static void PowerTick(MCF_MOTOR *m)
         m->pwr.x.mWh  += n;
         m->pwr.x.accJ -= (float)n * PWR_J_PER_MWH;
     }
-    m->pwr.energyWh = (float)m->pwr.x.mWh * 0.001f + m->pwr.x.accJ * (1.0f / 3600.0f);
+    m->pwr.energyWh = ((float)m->pwr.x.mWh * 0.001f) + (m->pwr.x.accJ * (1.0f / 3600.0f));
 }
 
 /* ------------------------------------------------------------------ */
@@ -2203,7 +2403,7 @@ static void EnterFault(MCF_MOTOR *m, uint16_t flags)
 #if MCF_QEI_BUILD
     m->qei.active = 0u;
     m->qei.state = MCF_QEI_OFF;
-    if ((flags & MCF_FLT_QEI) != 0u) m->qei.zeroOk = 0u;    /* the zero may be wrong: align again at the next start */
+    if ((flags & MCF_FLT_QEI) != 0u) { m->qei.zeroOk = 0u; }    /* the zero may be wrong: align again at the next start */
     PosStop(m);
 #endif
     m->hw->pwmOff();
@@ -2215,95 +2415,114 @@ static void FaultChecks(MCF_MOTOR *m)
     const MCF_STATE s = m->sys.state;
     uint16_t f = 0u;
 
-    if (s == MCF_ST_INIT || s == MCF_ST_FAULT) return;
-
-    bool active = (s == MCF_ST_STARTING) || (s == MCF_ST_RUNNING) || m->sys.coastTracking;
+    if (!((s == MCF_ST_INIT) || (s == MCF_ST_FAULT)))
+    {
+        bool active = (s == MCF_ST_STARTING) || (s == MCF_ST_RUNNING) || m->sys.coastTracking;
 #if MCF_MUSIC_BUILD
-    active = active || (m->music.x.own != 0u);     /* the standstill music drives current as well */
+        active = active || (m->music.x.own != 0u);     /* the standstill music drives current as well */
 #endif
 
-    if (m->hw->pwmFaultActive())
-        f |= MCF_FLT_HW_FAULT;
-
-    if (m->meas.vdc > c->vdcOver)
-        f |= MCF_FLT_OVERVOLTAGE;
-
-    if (active)
-    {
-        if (m->meas.vdc < c->vdcUnder)
-            f |= MCF_FLT_UNDERVOLTAGE;
-
-        if ((absf(m->meas.ia) > c->faultIPeak) || (absf(m->meas.ib) > c->faultIPeak) || (absf(m->meas.ic) > c->faultIPeak))
-            f |= MCF_FLT_OVERCURRENT;
-
-        if (m->meas.iMag > c->faultIMag)
+        if (m->hw->pwmFaultActive())
         {
-            if (++m->sys.ocTimer >= c->faultIMagTicks)
+            f |= MCF_FLT_HW_FAULT;
+        }
+
+        if (m->meas.vdc > c->vdcOver)
+        {
+            f |= MCF_FLT_OVERVOLTAGE;
+        }
+
+        if (active)
+        {
+            if (m->meas.vdc < c->vdcUnder)
+            {
+                f |= MCF_FLT_UNDERVOLTAGE;
+            }
+
+            if ((absf(m->meas.ia) > c->faultIPeak) || (absf(m->meas.ib) > c->faultIPeak) || (absf(m->meas.ic) > c->faultIPeak))
+            {
                 f |= MCF_FLT_OVERCURRENT;
+            }
+
+            if (m->meas.iMag > c->faultIMag)
+            {
+                if (++m->sys.ocTimer >= c->faultIMagTicks)
+                {
+                    f |= MCF_FLT_OVERCURRENT;
+                }
+            }
+            else
+            {
+                m->sys.ocTimer = 0u;
+            }
         }
-        else
+
+        if (s == MCF_ST_RUNNING)
         {
-            m->sys.ocTimer = 0u;
-        }
-    }
+            const float wFb = FeedbackOmega(m);
+            m->ctl.rpmEst = wFb * c->rpmPerRadEl;
 
-    if (s == MCF_ST_RUNNING)
-    {
-        const float wFb = FeedbackOmega(m);
-        m->ctl.rpmEst = wFb * c->rpmPerRadEl;
+            if (absf(m->ctl.rpmEst) > c->overspeedRpm)
+            {
+                f |= MCF_FLT_OVERSPEED;
+            }
 
-        if (absf(m->ctl.rpmEst) > c->overspeedRpm)
-            f |= MCF_FLT_OVERSPEED;
-
-        bool stalled = absf(wFb) < c->stallRatio * absf(m->ctl.omegaCmd);
+            bool stalled = absf(wFb) < (c->stallRatio * absf(m->ctl.omegaCmd));
 #if MCF_QEI_BUILD
-        if (PosHolds(m))
-        {
-            stalled = false;
-            m->qei.x.stuckCnt = 0u;                    /* the time without a count starts when the shaft should move */
-        }
+            if (PosHolds(m))
+            {
+                stalled = false;
+                m->qei.x.stuckCnt = 0u;                    /* the time without a count starts when the shaft should move */
+            }
 #endif
-        if (stalled)
+            if (stalled)
+            {
+                if (++m->sys.stallTimer >= c->stallTicks)
+                {
+                    f |= MCF_FLT_STALL;
+                }
+            }
+            else
+            {
+                m->sys.stallTimer = 0u;
+            }
+        }
+        else if (m->sys.coastTracking)
         {
-            if (++m->sys.stallTimer >= c->stallTicks)
-                f |= MCF_FLT_STALL;
+            m->ctl.rpmEst = FeedbackOmega(m) * c->rpmPerRadEl;
         }
         else
         {
-            m->sys.stallTimer = 0u;
+            /* no action */
         }
-    }
-    else if (m->sys.coastTracking)
-    {
-        m->ctl.rpmEst = FeedbackOmega(m) * c->rpmPerRadEl;
-    }
 
 #if MCF_HFI_BUILD
-    if (m->hfi.x.fault != 0u) { f |= m->hfi.x.fault; m->hfi.x.fault = 0u; }
+        if (m->hfi.x.fault != 0u) { f |= m->hfi.x.fault; m->hfi.x.fault = 0u; }
 #endif
 #if MCF_HALL_BUILD
-    /* Hall sensors commutate, the speed loop asks for at least half the current limit and no transition follows: wrong
-     * table, disconnected / floating sensor lines (they can read a valid code) or a blocked rotor - stop the motor */
-    if ((s == MCF_ST_RUNNING) && (m->hall.active != 0u) && !m->sys.coastTracking
-        && (absf(m->ctl.idqRef.q) >= 0.5f * c->iqMax) && ((float)m->hall.x.cnt * c->ts > HALL_STUCK_TIME))
-    {
-        m->hall.error = MCF_HALL_ERR_STUCK;
-        f |= MCF_FLT_HALL;
-    }
-    if (m->hall.x.fault != 0u) { f |= m->hall.x.fault; m->hall.x.fault = 0u; }
+        /* Hall sensors commutate, the speed loop asks for at least half the current limit and no transition follows: wrong
+         * table, disconnected / floating sensor lines (they can read a valid code) or a blocked rotor - stop the motor */
+        if ((s == MCF_ST_RUNNING) && (m->hall.active != 0u) && !m->sys.coastTracking
+            && (absf(m->ctl.idqRef.q) >= (0.5f * c->iqMax)) && (((float)m->hall.x.cnt * c->ts) > HALL_STUCK_TIME))
+        {
+            m->hall.error = MCF_HALL_ERR_STUCK;
+            f |= MCF_FLT_HALL;
+        }
+        if (m->hall.x.fault != 0u) { f |= m->hall.x.fault; m->hall.x.fault = 0u; }
 #endif
 #if MCF_QEI_BUILD
-    /* the encoder commutates, the speed loop asks for at least half the current limit and not one count follows:
-     * encoder lost (wiring, supply, QEI / HALL switch of the board) or rotor blocked - stop the motor */
-    if ((s == MCF_ST_RUNNING) && (m->qei.active != 0u) && (m->qei.state == MCF_QEI_RUN) && !m->sys.coastTracking
-        && (absf(m->ctl.idqRef.q) >= 0.5f * c->iqMax) && ((float)m->qei.x.stuckCnt * c->ts > QEI_STUCK_TIME))
-    {
-        m->qei.error = MCF_QEI_ERR_STUCK;
-        f |= MCF_FLT_QEI;
-    }
-    if (m->qei.x.fault != 0u) { f |= m->qei.x.fault; m->qei.x.fault = 0u; }
+        /* the encoder commutates, the speed loop asks for at least half the current limit and not one count follows:
+         * encoder lost (wiring, supply, QEI / HALL switch of the board) or rotor blocked - stop the motor */
+        if ((s == MCF_ST_RUNNING) && (m->qei.active != 0u) && (m->qei.state == (uint16_t)MCF_QEI_RUN) && !m->sys.coastTracking
+            && (absf(m->ctl.idqRef.q) >= (0.5f * c->iqMax)) && (((float)m->qei.x.stuckCnt * c->ts) > QEI_STUCK_TIME))
+        {
+            m->qei.error = MCF_QEI_ERR_STUCK;
+            f |= MCF_FLT_QEI;
+        }
+        if (m->qei.x.fault != 0u) { f |= m->qei.x.fault; m->qei.x.fault = 0u; }
 #endif
-    if (f != 0u) EnterFault(m, f);
+        if (f != 0u) { EnterFault(m, f); }
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -2313,18 +2532,19 @@ static void StateMachineInitStep(MCF_MOTOR *m)
 {
     const MCF_MOTOR_CFG *c = m->cfg;
     const MCF_MOTOR_HW  *hw = m->hw;
-    const uint32_t t  = m->sys.timer++;
+    const uint32_t t  = m->sys.timer;
+    m->sys.timer++;
     const uint32_t ph = c->initPhaseTicks;                      /* bootstrap charging: one phase at a time */
 
     if (t == 0u)
     {
         hw->pwmOff();
         hw->pwmFaultClearBegin();
-        m->cal.sumA = m->cal.sumB = m->cal.sumGA = m->cal.sumGB = 0.0f;
+        m->cal.sumGB = 0.0f; m->cal.sumGA = 0.0f; m->cal.sumB = 0.0f; m->cal.sumA = 0.0f;
         m->cal.count = 0u;
         m->cal.done  = false;
-        m->cal.gainA = m->cal.gainB = 1.0f;
-        m->cal.offsetA = m->cal.offsetB = 32768.0f;
+        m->cal.gainB = 1.0f; m->cal.gainA = 1.0f;
+        m->cal.offsetB = 32768.0f; m->cal.offsetA = 32768.0f;
         m->cal.sumC    = 0.0f;
         m->cal.countC  = 0u;
         m->cal.offsetC = 32768.0f;
@@ -2334,18 +2554,18 @@ static void StateMachineInitStep(MCF_MOTOR *m)
         hw->pwmFaultClearEnd();
         hw->pwmBootstrapBegin();
     }
-    else if ((t == 3u) || (t == ph + 2u) || (t == 2u * ph + 2u))
+    else if ((t == 3u) || (t == (ph + 2u)) || (t == ((2u * ph) + 2u)))
     {
-        hw->pwmBootstrapPhase((t == 3u) ? 0u : ((t == ph + 2u) ? 1u : 2u));
+        hw->pwmBootstrapPhase((t == 3u) ? 0u : ((t == (ph + 2u)) ? 1u : 2u));
     }
-    else if (t == 3u * ph + 2u)
+    else if (t == ((3u * ph) + 2u))
     {
         hw->pwmMinimalImpact();
     }
-    else if ((t > 3u * ph + 2u) && m->cal.count >= c->offsetCalSamples && !m->cal.done)
+    else if ((t > ((3u * ph) + 2u)) && (m->cal.count >= c->offsetCalSamples) && !m->cal.done)
     {
         CalibrationFinish(m);
-        if (m->sys.faults & MCF_FLT_CAL)
+        if ((m->sys.faults & MCF_FLT_CAL) != 0u)
         {
             EnterFault(m, 0u);
         }
@@ -2358,6 +2578,10 @@ static void StateMachineInitStep(MCF_MOTOR *m)
             m->sys.state = MCF_ST_STOPPED;
             m->sys.timer = 0u;
         }
+    }
+    else
+    {
+        /* no action */
     }
 }
 
@@ -2391,9 +2615,9 @@ static void StopBegin(MCF_MOTOR *m, bool track)
 #if MCF_QEI_BUILD
     PosStop(m);
 #endif
-    m->ctl.idqRef.d = m->ctl.idqRef.q = 0.0f;
+    m->ctl.idqRef.q = 0.0f; m->ctl.idqRef.d = 0.0f;
     m->ctl.piW.integ = 0.0f;
-    if (!track) m->hw->pwmMinimalImpact();
+    if (!track) { m->hw->pwmMinimalImpact(); }
     m->sys.state = MCF_ST_STOPPING;
 }
 
@@ -2403,7 +2627,13 @@ static void StoppingStep(MCF_MOTOR *m)
     if (m->sys.coastTracking)
     {
         ActiveStep(m);
-        if ((absf(FeedbackOmega(m)) < c->stopTrackMinOmega) || (++m->sys.timer >= c->stopTrackTicks))
+        bool trackEnd = (absf(FeedbackOmega(m)) < c->stopTrackMinOmega);
+        if (!trackEnd)
+        {
+            m->sys.timer++;
+            trackEnd = (m->sys.timer >= c->stopTrackTicks);
+        }
+        if (trackEnd)
         {
             m->hw->pwmMinimalImpact();
             m->sys.coastTracking = false;
@@ -2416,18 +2646,20 @@ static void StoppingStep(MCF_MOTOR *m)
             m->qei.state = MCF_QEI_OFF;
 #endif
         }
-        return;
     }
+    else
+    {
 #if MCF_HALL_BUILD
-    m->hall.active = 0u;
+        m->hall.active = 0u;
 #endif
 #if MCF_QEI_BUILD
-    m->qei.active = 0u;
-    m->qei.state = MCF_QEI_OFF;
+        m->qei.active = 0u;
+        m->qei.state = MCF_QEI_OFF;
 #endif
-    if (++m->sys.timer >= c->stopCoastTicks)
-    {
-        m->sys.state = MCF_ST_STOPPED;
+        if (++m->sys.timer >= c->stopCoastTicks)
+        {
+            m->sys.state = MCF_ST_STOPPED;
+        }
     }
 }
 
@@ -2445,20 +2677,28 @@ static void StateMachineStep(MCF_MOTOR *m)
         {
             if (!m->sys.runRequest)
             {
-                if (m->music.x.own == 0u) MusicStandstillEnter(m);
+                if (m->music.x.own == 0u) { MusicStandstillEnter(m); }
                 MusicStandstillStep(m);
                 break;
             }
             if (m->music.whileRunning == 0u)
+            {
                 MusicStop(m);                          /* a run command ends the song and starts the motor */
+            }
             else
+            {
                 m->music.x.own = 0u;                   /* the song goes on with the motor (muted until RUNNING) */
+            }
         }
         else if (m->sys.runRequest && (m->music.whileRunning != 0u) && (m->music.play == 0u))
         {
             /* the motor starts: its song (from the next cycle on, muted until RUNNING; it ends with the stop) */
             m->music.play    = ((m->music.select >= 1u) && (m->music.select <= MCF_MUSIC_SONG_COUNT)) ? m->music.select : 1u;
             m->music.x.byRun = 1u;
+        }
+        else
+        {
+            /* no action */
         }
 #endif
         if (m->sys.runRequest)
@@ -2468,7 +2708,7 @@ static void StateMachineStep(MCF_MOTOR *m)
             {
                 if (!QeiCanStart(m))                   /* no encoder / parameters: never energise the motor */
                 {
-                    if (m->qei.error == MCF_QEI_ERR_NONE) m->qei.error = MCF_QEI_ERR_PARAM;
+                    if (m->qei.error == MCF_QEI_ERR_NONE) { m->qei.error = MCF_QEI_ERR_PARAM; }
                     EnterFault(m, MCF_FLT_QEI);
                     break;
                 }
@@ -2500,7 +2740,7 @@ static void StateMachineStep(MCF_MOTOR *m)
             {
                 if (!HallCanStart(m))                  /* no lines / table, or code 000 / 111: never energise the motor */
                 {
-                    if (m->hall.error == MCF_HALL_ERR_NONE) m->hall.error = MCF_HALL_ERR_INVALID;
+                    if (m->hall.error == MCF_HALL_ERR_NONE) { m->hall.error = MCF_HALL_ERR_INVALID; }
                     EnterFault(m, MCF_FLT_HALL);
                     break;
                 }
@@ -2536,6 +2776,10 @@ static void StateMachineStep(MCF_MOTOR *m)
             m->ctl.piW.integ = m->ctl.idqRef.q;         /* bumpless handover to velocity loop */
             m->sys.state = MCF_ST_RUNNING;
         }
+        else
+        {
+            /* no action */
+        }
         break;
 
     case MCF_ST_RUNNING:
@@ -2570,13 +2814,13 @@ static void StateMachineStep(MCF_MOTOR *m)
 /* ------------------------------------------------------------------ */
 void MCF_MotorInit(MCF_MOTOR *m, const MCF_MOTOR_CFG *cfg, const MCF_MOTOR_HW *hw)
 {
-    memset((void *)m, 0, sizeof(*m));
+    (void)memset((void *)m, 0, sizeof(*m));
     m->cfg = cfg;
     m->hw  = hw;
     CogInit(m);
     m->sys.state   = MCF_ST_INIT;
-    m->cal.gainA   = m->cal.gainB = 1.0f;
-    m->cal.offsetA = m->cal.offsetB = 32768.0f;
+    m->cal.gainB = 1.0f; m->cal.gainA = 1.0f;
+    m->cal.offsetB = 32768.0f; m->cal.offsetA = 32768.0f;
     m->cal.offsetC = 32768.0f;
     ControlInit(m);
 #if MCF_FW_BUILD
@@ -2622,7 +2866,7 @@ void MCF_MotorIsrStep(MCF_MOTOR *m)
     QeiTrack(m);                                  /* encoder count, angle and speed in every state (monitor) */
 #endif
     m->meas.pElec = 0.0f;                         /* set by ActiveStep while the inverter is on */
-    m->pwr.x.pCu = m->pwr.x.torque = m->pwr.x.pMech = 0.0f;
+    m->pwr.x.pMech = 0.0f; m->pwr.x.torque = 0.0f; m->pwr.x.pCu = 0.0f;
 #if MCF_MUSIC_BUILD
     MusicSequence(m);                             /* the note of this cycle (standstill control / added while running) */
 #endif
@@ -2647,7 +2891,9 @@ void MCF_MotorTick(MCF_MOTOR *m)
     /* a request in a state where no song may play is dropped: INIT, FAULT, and without whileRunning STARTING / RUNNING /
      * STOPPING */
     if ((m->music.play != 0u) && !MusicAllowed(m))
+    {
         m->music.play = 0u;
+    }
 #endif
     if (m->cmd.remote != 0u)
     {
@@ -2662,23 +2908,29 @@ void MCF_MotorTick(MCF_MOTOR *m)
 void MCF_MotorPotCommand(MCF_MOTOR *m, bool runEnable, float speedRpm)
 {
     const MCF_MOTOR_CFG *c = m->cfg;
-    if (m->cmd.remote != 0u) return;
-#if MCF_QEI_BUILD
-    if (PosControl(m))                                 /* position control: run / stop only, the angle command is pos.refDeg */
+    if (m->cmd.remote == 0u)
     {
-        m->sys.runRequest  = runEnable;
-        m->ctl.speedCmdRpm = 0.0f;
-        return;
-    }
+#if MCF_QEI_BUILD
+        if (PosControl(m))                                 /* position control: run / stop only, the angle command is pos.refDeg */
+        {
+            m->sys.runRequest  = runEnable;
+            m->ctl.speedCmdRpm = 0.0f;
+        }
+            else
 #endif
-    /* Inside the dead zone (|speed| < minimum, with hysteresis while running) the motor is stopped; on the other
-     * side of centre it is stopped (coasting, never braking) and restarted in the new direction. */
-    const bool  active = MCF_MotorIsActive(m);
-    const float thr    = active ? (0.7f * c->speedMinRpm) : c->speedMinRpm;
-    bool want = runEnable && (absf(speedRpm) >= thr);
-    if (want && active && ((speedRpm < 0.0f) != (m->ctl.direction < 0)))
-        want = false;                              /* reversal: coast down, then restart */
-    m->sys.runRequest = want;
-    const float a = clampf(absf(speedRpm), c->speedMinRpm, c->speedMaxRpm);
-    m->ctl.speedCmdRpm = (speedRpm < 0.0f) ? -a : a;
+        {
+            /* Inside the dead zone (|speed| < minimum, with hysteresis while running) the motor is stopped; on the other
+             * side of centre it is stopped (coasting, never braking) and restarted in the new direction. */
+            const bool  active = MCF_MotorIsActive(m);
+            const float thr    = active ? (0.7f * c->speedMinRpm) : c->speedMinRpm;
+            bool want = runEnable && (absf(speedRpm) >= thr);
+            if (want && active && ((speedRpm < 0.0f) != (m->ctl.direction < 0)))
+            {
+                want = false;                              /* reversal: coast down, then restart */
+            }
+            m->sys.runRequest = want;
+            const float a = clampf(absf(speedRpm), c->speedMinRpm, c->speedMaxRpm);
+            m->ctl.speedCmdRpm = (speedRpm < 0.0f) ? -a : a;
+        }
+    }
 }

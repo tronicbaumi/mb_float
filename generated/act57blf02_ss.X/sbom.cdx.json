@@ -1,0 +1,2456 @@
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "version": 1,
+ "metadata": {
+  "timestamp": "2026-12-30T21:57:36+00:00",
+  "tools": {
+   "components": [
+    {
+     "type": "application",
+     "name": "MC tuner sbom.py",
+     "version": "1.0"
+    },
+    {
+     "type": "application",
+     "name": "XC-DSC",
+     "version": "4.00.00",
+     "supplier": {
+      "name": "Microchip Technology Inc."
+     }
+    }
+   ]
+  },
+  "component": {
+   "type": "firmware",
+   "bom-ref": "firmware",
+   "name": "act57blf02_ss",
+   "version": "1.0.0",
+   "properties": [
+    {
+     "name": "mc:device",
+     "value": "dsPIC33AK512MC510"
+    },
+    {
+     "name": "mc:boot-loader",
+     "value": "separate program (bootloader.X), not listed"
+    },
+    {
+     "name": "mc:exporter-commit",
+     "value": "15b6467b71b8-dirty"
+    }
+   ]
+  }
+ },
+ "components": [
+  {
+   "type": "application",
+   "name": "motor control application (mcf, main.c)",
+   "version": "1.0.0",
+   "bom-ref": "application",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:main.c",
+     "name": "main.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "4cf461525bd32dcec340b093e6fc7b46adcfff18de1e37c308c00b941b46fd52"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_ai_speed.c",
+     "name": "mcf/mcf_ai_speed.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "da481134ced8f98dcff3adaf5b90d4092a38b081de602238bc14ee087f488526"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_ai_speed.h",
+     "name": "mcf/mcf_ai_speed.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "4380ee40d07985c15cc66081b89936cc8681fdb2b4f809f69d57582fa51635c1"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_app.c",
+     "name": "mcf/mcf_app.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "6828a8fea918644120839e63ad5a4b6e05674d85c89f078fcee8c9345d9b19ca"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_app.h",
+     "name": "mcf/mcf_app.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "5abbd2cfb3a3e7d4e2f2f6dc86488c734d908fbd3f66f5a5574d9acbcb6404f9"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_app_config.h",
+     "name": "mcf/mcf_app_config.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "176e71266c79816644951c629256076a5ff0c786ab442e2d659a9ac2d3364d51"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_cfg_m1.c",
+     "name": "mcf/mcf_cfg_m1.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "cfc63f448f03968db6485de388479ba28f679d42418c3ab088abbd9a61b913c1"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_config_m1.h",
+     "name": "mcf/mcf_config_m1.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "96d2a28fc4a7423d70225b7b8482f110fcf6a37d87400b4f4255f8273a19a30d"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_hw.h",
+     "name": "mcf/mcf_hw.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "2e0301a374d298ce8766b5402bdf5b1b8fa6063ad26acfb4e8b31099d753b9e9"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_hw_m1.c",
+     "name": "mcf/mcf_hw_m1.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "909309a7ecb85910482ad0b1222e46afebc2913ba23d31e4c491dfa878e6e4f5"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_motor.c",
+     "name": "mcf/mcf_motor.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "c6aa3729304a3eb8350a46491f5f76edd7bb8e42674a1003ba899d6da6d42729"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_motor.h",
+     "name": "mcf/mcf_motor.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "60fc04747c5089f00fb4ddc02c43bdfcc4225192d9a17744918589b266e7e732"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_motor_cfg.h",
+     "name": "mcf/mcf_motor_cfg.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "4e0732943ad5708616ce9a4ffe5de89cf63d86c56f3c5d79b4d2b52995739ad4"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_shunt.c",
+     "name": "mcf/mcf_shunt.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "42ae0c398308dfd212a4ddfb993515a29b984b4b2055902fb8584a29d81780e0"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_shunt.h",
+     "name": "mcf/mcf_shunt.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "d7fc2cec8765fc2364aceab391c159631bd3e1de2469b18fb3f72fc3bfe07d42"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_traps.c",
+     "name": "mcf/mcf_traps.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "b39ed5b0463155f0dfa80419ac1bc8492b9093ee883dbdf792297595baa5c27b"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcf/mcf_types.h",
+     "name": "mcf/mcf_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "ecbe9212541bd5194ed06e79e077316c64c3f1828a85583f7a5e956889c80b7c"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "data",
+   "name": "linker script",
+   "version": "unknown",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "bom-ref": "linker-script",
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:p33AK512MC510.gld",
+     "name": "p33AK512MC510.gld",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "0d4cfb193a44642e2be8c9d4a4af86d7deb1e3007d77a8ad300cb151dafd00c7"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "Microchip Motor Control Library (prebuilt)",
+   "version": "0.3.x",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "bom-ref": "mc-library",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip motorBench software license agreement (motorBench/LICENSE.txt)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/library/mc-library/README.md",
+     "name": "mcc_generated_files/motorBench/library/mc-library/README.md",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "2481bf2a3ce6433c895eb301e90b863ec9add9b38e8e4f0f59e1359ec6d5ff60"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/library/mc-library/libmotor_control_dspic-elf.a",
+     "name": "mcc_generated_files/motorBench/library/mc-library/libmotor_control_dspic-elf.a",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "137498e33422507407732382067d60c68ea13eb8d4ef27e8941a737faf8fa422"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "peripheral driver: ADC",
+   "version": "unknown",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "properties": [
+    {
+     "name": "mc:generator",
+     "value": "hardware/tools/make_adc512.py"
+    }
+   ],
+   "bom-ref": "mcc-adc",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/adc/adc.h",
+     "name": "mcc_generated_files/adc/adc.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "85db575fbda5d83fba2d50e0fa038bb7ca935d45ea283e8ee82466f5b96b3847"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/adc/adc1.h",
+     "name": "mcc_generated_files/adc/adc1.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "17e929735c55c1b0153e9710ccf9187c5085b1f2f249575d00cd26da3e055074"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/adc/adc2.h",
+     "name": "mcc_generated_files/adc/adc2.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "f12373df4364e88887786312842af1ad7ea7dd04998174690c38f389f065e342"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/adc/adc_common.h",
+     "name": "mcc_generated_files/adc/adc_common.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "f7ee758e2e255a1f6d3137f95a4e044c1e4efe539479fd7c2c485b8cdd100551"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/adc/src/adc.c",
+     "name": "mcc_generated_files/adc/src/adc.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "f5c45c2f5f4e1e85ba6893f71637315acb54da22e5039867ddb249cc132dae2b"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/adc/src/adc1.c",
+     "name": "mcc_generated_files/adc/src/adc1.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "b078e4c80794f0e24a24890627fafbbce4d6340dd8a1d86091b00fa356af1d6e"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/adc/src/adc2.c",
+     "name": "mcc_generated_files/adc/src/adc2.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "342721dd9cd4ba9b4ed4cf2822276a5e6891a942050e622a0408f94b5dd07cea"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "peripheral driver: comparator",
+   "version": "1.1.6",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "bom-ref": "mcc-cmp",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/cmp/cmp3.h",
+     "name": "mcc_generated_files/cmp/cmp3.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "facdc829f111b5a0a97bf478bed23a1e61166b7ae76b9157b5e9e4230ca1c371"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/cmp/cmp_interface.h",
+     "name": "mcc_generated_files/cmp/cmp_interface.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "aeb9533f7bef4cc26b33c8a2b6d1407b0afdb64a3a65633ec3ed061da35c013d"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/cmp/cmp_types.h",
+     "name": "mcc_generated_files/cmp/cmp_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "06a94b052ffc7ddf2acd1e3273003bdbbc3d00bab2f435d56cd4d3c82370bd3c"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/cmp/src/cmp3.c",
+     "name": "mcc_generated_files/cmp/src/cmp3.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "3219c29f89ffeb9696447e3ce99933f2d5afbc437eb97ae19db896027a005a7e"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "peripheral driver: operational amplifier",
+   "version": "1.2.4",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "bom-ref": "mcc-opa",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/opa/opa1.h",
+     "name": "mcc_generated_files/opa/opa1.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "8b160b5d0a28bcf365b8a07cb24c616289c2dce433997e95ab31723b114d7bdc"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/opa/opa2.h",
+     "name": "mcc_generated_files/opa/opa2.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "d2cacf464c968118b9cf9e82d54193083fa83ade9c7d80327beff75c51ab2b15"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/opa/opa3.h",
+     "name": "mcc_generated_files/opa/opa3.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "93b929d297d2016c14e9fe9cadcab2a5ba47d5a68ef19f8f7b8ad2e5cee27cc7"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/opa/opa_interface.h",
+     "name": "mcc_generated_files/opa/opa_interface.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "16a817ebf75fd9968b896e4866626566fbca91557faa5f3aa6bcc6dd2cdb08bf"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/opa/opa_types.h",
+     "name": "mcc_generated_files/opa/opa_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "7f5e8a9f0528d28505223d6f53d73e57cd93e5709eb73e40a5768c99bc1210a8"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/opa/src/opa1.c",
+     "name": "mcc_generated_files/opa/src/opa1.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "21dfb1ab087a3371211f615508b9cc5faa85019fa569ef866699c5656fe002b5"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/opa/src/opa2.c",
+     "name": "mcc_generated_files/opa/src/opa2.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "d0b1aebb87c403bb8c1304f2e6265ed19724e6cacdacfe45bcab8a536301fc40"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/opa/src/opa3.c",
+     "name": "mcc_generated_files/opa/src/opa3.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "9c44a5f1159668442b666254fb4cff46306ae9f2d18b360c2a0ca3fa2d818a31"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "peripheral driver: high-speed PWM",
+   "version": "1.3.1",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "bom-ref": "mcc-pwm_hs",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/pwm_hs/pwm.h",
+     "name": "mcc_generated_files/pwm_hs/pwm.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "f3ff7a6cea13bd5734789ed97bf5b5eaf163e8e621cc4a6b65a1ab918b7b6bd5"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/pwm_hs/pwm_features.h",
+     "name": "mcc_generated_files/pwm_hs/pwm_features.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "63ab5ccd66e2f785e3d18124309619e61cec6bd0f57b6395fee99e27114f5ec5"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/pwm_hs/pwm_hs_interface.h",
+     "name": "mcc_generated_files/pwm_hs/pwm_hs_interface.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "25a08513aeaf0177a860f9b2723d0cf25f84e95b908ed43caab2674ba75f2710"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/pwm_hs/pwm_hs_types.h",
+     "name": "mcc_generated_files/pwm_hs/pwm_hs_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "8ebe9d26fc9147c15cde7b5c1214fc574d6e9d5448e6c7185eeb52f397646a15"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/pwm_hs/src/pwm.c",
+     "name": "mcc_generated_files/pwm_hs/src/pwm.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "fe7f9e171ba7d56a4dc65a611f299ff0afede463402384a46308a3bcbdc7ff02"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "peripheral driver: quadrature encoder interface",
+   "version": "1.2.3",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "properties": [
+    {
+     "name": "mc:file-versions",
+     "value": "1.0.6, 1.2.3"
+    }
+   ],
+   "bom-ref": "mcc-qei",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/qei/qei1.h",
+     "name": "mcc_generated_files/qei/qei1.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "86b4b7e699c1cae676365e4577ad2dacd63df653313635f29db80bf80edb299c"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/qei/qei_interface.h",
+     "name": "mcc_generated_files/qei/qei_interface.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "a3703e01da741139c8b5eb7f1de915750cbfb279dba68dd4328d10260bc15e80"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/qei/qei_types.h",
+     "name": "mcc_generated_files/qei/qei_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "e7dc829eed333dbcd5c2754b8c235f610c3808ffdd89193420a309a93da79a82"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/qei/src/qei1.c",
+     "name": "mcc_generated_files/qei/src/qei1.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "be0a1fb19db4547d07e731d0faefa86bb40a88e10c9236133e020b5cba125a91"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "peripheral driver: system, clock, pins, interrupts",
+   "version": "1.4.1",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "properties": [
+    {
+     "name": "mc:file-versions",
+     "value": "1.0.1, 1.0.4, 1.0.5, 1.1.0, 1.1.5, 1.4.1"
+    }
+   ],
+   "bom-ref": "mcc-system",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/clock.h",
+     "name": "mcc_generated_files/system/clock.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "efa5794c1d0dd8a2fbcdf16c7d3a0fe449a475b4a943b2e276e2f417ba35b95f"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/clock_types.h",
+     "name": "mcc_generated_files/system/clock_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "71378ecd83dccac0fae8afb20289cec37439431dfa289fb13374fa64035d9c6f"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/dmt.h",
+     "name": "mcc_generated_files/system/dmt.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "6047ab7947ad3bc8a754ae0ea429291958295f28ad2292f469eb719c48e1be8f"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/interrupt.h",
+     "name": "mcc_generated_files/system/interrupt.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "21f36345eaad20f3dfac3dd722072306b4b1d7add1da62717dc14e1ea536fd64"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/interrupt_types.h",
+     "name": "mcc_generated_files/system/interrupt_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "75a68a83e62db2c99d3a2fb8174afaaf175cb0915e6f737dddf22a9029a7fb23"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/pins.h",
+     "name": "mcc_generated_files/system/pins.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "b7abc4a769f6466a3990f0ba7f140fc615c858e60da5671d3df1d854d89b7574"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/reset.h",
+     "name": "mcc_generated_files/system/reset.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "4b3e7744c6cfafae2c44df94a6a984614b24060b06d3a522a899191b6150aa72"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/reset_types.h",
+     "name": "mcc_generated_files/system/reset_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "c1ac5d0a9fef1c22899e376cace57f20710cae40a2b70cae99ba5252f036f66a"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/src/clock.c",
+     "name": "mcc_generated_files/system/src/clock.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "b88ee4ea955cedfc464d57aee4cf45fbe4000e3dc4f73ae8fcf683d88c6d4676"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/src/config_bits.c",
+     "name": "mcc_generated_files/system/src/config_bits.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "eb9b775a81d9c97b870a13e73b5d19e4c2120fe5113212cdc7329e084c91ea75"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/src/dmt.c",
+     "name": "mcc_generated_files/system/src/dmt.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "5748cbe1889028d8b341142863e859764641bce7c1e302a0b607568b2e1c8431"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/src/dmt_asm.s",
+     "name": "mcc_generated_files/system/src/dmt_asm.s",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "036e1d3a9a27b46d8b72b3a6e8eff455a2dfed5b1d11938cd84a1e982a30e70d"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/src/interrupt.c",
+     "name": "mcc_generated_files/system/src/interrupt.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "68031e8622a0d7faf7ce3e45d007f47fe13051f8f6880f8996f9159bcc862214"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/src/pins.c",
+     "name": "mcc_generated_files/system/src/pins.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "606d313aa1dba2e523e662b4526dfa9927cc6c86f215c4a4861a16d327da9e78"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/src/reset.c",
+     "name": "mcc_generated_files/system/src/reset.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "6ddacfdb791b3f0ca1f0c17c61cc7d4a3e7c5285f0eae8c9f0fb5f74c19730df"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/src/system.c",
+     "name": "mcc_generated_files/system/src/system.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "49157839e57984704a80509be632998384195b95cc091158d40e640bcb851bf0"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/src/traps.c",
+     "name": "mcc_generated_files/system/src/traps.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "83dcf665d2629f538cf7ed3dcd7e1c38cce4c7dab4721b50b220b2ecebc00208"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/src/where_was_i.s",
+     "name": "mcc_generated_files/system/src/where_was_i.s",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "3ed9dd9ab6b61ed153813c71e4b3fd6c83cebc97ea6bad53c4731b128f13625e"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/system.h",
+     "name": "mcc_generated_files/system/system.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "1da7d0505e5bc43af73a5d089df31055d6235e8422b2f32094c5ab2e50de8f1a"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/system_types.h",
+     "name": "mcc_generated_files/system/system_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "c06571f365feb54e487906c56b26191423fb1ab9fa22b45334425c91a0625c15"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/traps.h",
+     "name": "mcc_generated_files/system/traps.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "00e7714733eaaaa70287b2dbcf0aaf7f8a2f9e653c47e45fd2416cb847e22b27"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/system/watchdog.h",
+     "name": "mcc_generated_files/system/watchdog.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "59d93353d35b6bf926786255bc1ebd6b2e2197bf0a3f025082feeb1d93dafaaa"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "peripheral driver: timer",
+   "version": "1.2.3",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "properties": [
+    {
+     "name": "mc:file-versions",
+     "value": "1.1.2, 1.2.3"
+    }
+   ],
+   "bom-ref": "mcc-timer",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/timer/sccp1.h",
+     "name": "mcc_generated_files/timer/sccp1.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "2544e246d7b5b3373615a29d90944eecb79969837cc6118e9eff23603c33d1cf"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/timer/src/sccp1.c",
+     "name": "mcc_generated_files/timer/src/sccp1.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "2ae43c108735a9cd4dbb195d9c413ad58cbb424569db1d15e8a2e23bad08a2ee"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/timer/src/tmr1.c",
+     "name": "mcc_generated_files/timer/src/tmr1.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "f78e2847ad30b2b24c4b255054e23270bc701747ef2a97faa28e7522582fa5aa"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/timer/timer_interface.h",
+     "name": "mcc_generated_files/timer/timer_interface.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "8f35ecaf6039a83cd8d3ce983a8eb2b64eeefbca6d43c77f3cd675638bbb9ace"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/timer/tmr1.h",
+     "name": "mcc_generated_files/timer/tmr1.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "5909ef65b4cacbda9b71da78da1402974c1c5a2780bbfd7653b47f383e54d5ad"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "peripheral driver: UART",
+   "version": "1.1.4",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "bom-ref": "mcc-uart",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/uart/src/uart1.c",
+     "name": "mcc_generated_files/uart/src/uart1.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "572af83bc94c3eaf860e8cd92332e00d146859ea1fd45820b4e5673a1b83cdec"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/uart/uart1.h",
+     "name": "mcc_generated_files/uart/uart1.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "446384b6362e1f83fd29176a2138a2866d6e2bf1bf0f6b153a8acb47f500eb9f"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/uart/uart_interface.h",
+     "name": "mcc_generated_files/uart/uart_interface.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "0a1f8da3f2e878b946cfeb21f7c9df80c912fcfb28cb1d4061f73e3b0d01c1d0"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/uart/uart_types.h",
+     "name": "mcc_generated_files/uart/uart_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "e449af140981921a77630341f6373774bec9e0d2df2603ef97f0ccb4bb0484f7"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "MDFU boot loader client (application side)",
+   "version": "unknown",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "bom-ref": "mdfu",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/mdfu_boot_entry.h",
+     "name": "mdfu/mdfu_boot_entry.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "93f560137f75f9369aa18a0fb950620746a619560e1189e354220065ee4b764e"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/mdfu_config.h",
+     "name": "mdfu/mdfu_config.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "8bebe16cce46629ae42acf0fa7c1e9f7d21c10b0d031ea3db854274119c9ab3a"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/mdfu_partition.h",
+     "name": "mdfu/mdfu_partition.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "22662ff19003bf77a561d9ddace5ec6ed106962262511d6edc9b2cd813d3f509"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/mdfu_partition_header.h",
+     "name": "mdfu/mdfu_partition_header.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "4b4e40161e7770071b6768e690e0ab9aec4c9b26db1fd3db91693dc8063b7ba7"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/mdfu_reset.h",
+     "name": "mdfu/mdfu_reset.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "032a561b75ff27a89b4cbae5366d7c7175dfce02979fe284116392bb67ec8a2d"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/postBuild.bat",
+     "name": "mdfu/postBuild.bat",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "c9842e7e62785c2889b2f048e1098e7d594149822017273385b89afab2a20fa4"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/postBuild.sh",
+     "name": "mdfu/postBuild.sh",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "8fecfe12c453497481bf2724fb5f758acf8423881c3d5bdeb183107c0114e050"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/src/application_crc.c",
+     "name": "mdfu/src/application_crc.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "45e80aa5203e2fe8309aaed58ca2323b9f8543845872854d9d50a0927ce4aebd"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/src/application_header.c",
+     "name": "mdfu/src/application_header.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "bdd1b17dec10688e1f41291834fe01655ed47ff4c908c53fd1056594a9a77867"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/src/mdfu_boot_entry.c",
+     "name": "mdfu/src/mdfu_boot_entry.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "2bd2e057a6dfb170898219feee30280c27609b04110a247b1e20379f00f975e6"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mdfu/src/mdfu_reset.c",
+     "name": "mdfu/src/mdfu_reset.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "bcb9cd10f33e5a39c17b5cd6f925284a7897fde139f927976952b6f1a7e44e44"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "Monocypher",
+   "version": "4.0.2",
+   "scope": "optional",
+   "supplier": {
+    "name": "Loup Vaillant"
+   },
+   "purl": "pkg:github/LoupVaillant/Monocypher@4.0.2",
+   "bom-ref": "monocypher",
+   "licenses": [
+    {
+     "expression": "BSD-2-Clause OR CC0-1.0"
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:secure/LICENCE.md",
+     "name": "secure/LICENCE.md",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "a5781770269d2516e52ba4863f790c10a16da4089a1e81823aee19ff1e9026b0"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:secure/monocypher-ed25519.c",
+     "name": "secure/monocypher-ed25519.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "97d581639dfa72be08a6d57deb7d79b736be001cb416819cab196d22559d242b"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:secure/monocypher-ed25519.h",
+     "name": "secure/monocypher-ed25519.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "3a3035181f991a158d0e1c7567258f0bae8ba0f1f23c5512b4a1db1b3c9730ce"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:secure/monocypher.c",
+     "name": "secure/monocypher.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "02174117935699d418443c75a558a287deb06ef8cf7c1adced61d9047d2f323d"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:secure/monocypher.h",
+     "name": "secure/monocypher.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "fcaf6ed771358bb4f40fba016f6518ae86ec02b1b877d2cc35ad92d3a26fd7b3"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "motorBench generated HAL, parameters and diagnostics",
+   "version": "unknown",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "bom-ref": "motorbench",
+   "licenses": [
+    {
+     "license": {
+      "name": "Microchip motorBench software license agreement (motorBench/LICENSE.txt)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/LICENSE.txt",
+     "name": "mcc_generated_files/motorBench/LICENSE.txt",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "ffae2d3482e9e29acc105f3cd8bea4f4d9c42c586d042052f8a00556edf6020a"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/diagnostics.c",
+     "name": "mcc_generated_files/motorBench/diagnostics.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "eaf04531680a96731101a6070feb0dd99e35dd8c862743fb859f18fe5af8b3f0"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/diagnostics.h",
+     "name": "mcc_generated_files/motorBench/diagnostics.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "3752cd854d5bf9ac3540f793f65596f39256fc8f8e33cc3f24bbe14c10c286fa"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/hal.h",
+     "name": "mcc_generated_files/motorBench/hal.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "5e30dcf024329df70de3aedd9ab28d61c8bbfa11ad9975003283713ecfbed396"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/hal/hardware_access_functions.c",
+     "name": "mcc_generated_files/motorBench/hal/hardware_access_functions.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "8a2c4a790ddf4234fc76e515555c81c1c9ee38fa1bf97ce4600e278c373a272b"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/hal/hardware_access_functions.h",
+     "name": "mcc_generated_files/motorBench/hal/hardware_access_functions.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "9da1bd1d0875b14b16fa0ec4107faeffba22331bb4207bfffe28b559e3a422e0"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/hal/hardware_access_functions_params.h",
+     "name": "mcc_generated_files/motorBench/hal/hardware_access_functions_params.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "58d7aa2c04e729571958df57e6c4c0cb9a84a37ee7796cd6560ac39390c47417"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/hal/hardware_access_functions_types.h",
+     "name": "mcc_generated_files/motorBench/hal/hardware_access_functions_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "c8c6c9dc90765379090e08a90693567e582b7be74903f969e0d76008618e3408"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/hal/mcaf_pin_manager.c",
+     "name": "mcc_generated_files/motorBench/hal/mcaf_pin_manager.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "812a5cea582e4560a7c4d17c307fb58c6b11b4a0807f9a910fbca261a9865f48"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/hal/mcaf_pin_manager.h",
+     "name": "mcc_generated_files/motorBench/hal/mcaf_pin_manager.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "195d39c4ea3b0c33479ac86d338d68f6ecd78de90dfb84ba9262e2eabad300ac"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/parameters/hal_params.h",
+     "name": "mcc_generated_files/motorBench/parameters/hal_params.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "b64f58b7a9374208b390f5dc158484e9e57bae79758179bb93a02b47ce10558c"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/parameters/options.h",
+     "name": "mcc_generated_files/motorBench/parameters/options.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "5134f2a34da551a9e62c7f0c6117c373c8d1299a0db769118eaf31374034430b"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/parameters/timing_params.h",
+     "name": "mcc_generated_files/motorBench/parameters/timing_params.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "d5ebee47ec65ac1617d8524914f52934026468206de5380b4b462beb98e7ce78"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/timing.h",
+     "name": "mcc_generated_files/motorBench/timing.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "02442b8b5e04d804d55036924b2553f874932cb6ec110db0c25547bc29cdd353"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/util.h",
+     "name": "mcc_generated_files/motorBench/util.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "262c31996f3e8662f37c22ed7e627bec62137492bc0c6dc44ada08a1e1768d4f"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/util_dspic_32bit.h",
+     "name": "mcc_generated_files/motorBench/util_dspic_32bit.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "249816af9ae379b03d57ec3ea501732cb1c5658b9999ca07ed699a93bbc7a65b"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/util_types.h",
+     "name": "mcc_generated_files/motorBench/util_types.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "f0bc61e1ac2a7a35f8fea765ce691091469427d04599212d2914968ddc71936c"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "data",
+   "name": "project description and documentation (not part of the firmware)",
+   "version": "unknown",
+   "scope": "excluded",
+   "bom-ref": "project-files",
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:.gitignore",
+     "name": ".gitignore",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "bdc96c51391a279d0092e6e12cfac01f0a7bd46a2cdcc4af51bd73aa3f6b836d"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:.vscode/act57blf02_ss.mplab.json",
+     "name": ".vscode/act57blf02_ss.mplab.json",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "42178669273637d63f7fe261239895a16252f466750af7c42421b625175ecffc"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:README.md",
+     "name": "README.md",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "fa93338a7cf68cd3f79d9b5b3b37f96ee77c3d115978b3ab654e117ac5e10c15"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:hardware.json",
+     "name": "hardware.json",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "f434fe8fc4534e5751135e06cae141b5c870d380d21330a8e09e7382db15ef86"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:motor_m1.xml",
+     "name": "motor_m1.xml",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "9be88630c793de50ec4dde1c9942ab33ea2f987aea1cda0ab59334ee6d3907df"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:parameters.json",
+     "name": "parameters.json",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "14f470da53641a0229a1b7462d802e35101b396da939c8da694fdcf674163fef"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "secured-build X2Cscope lock and linker scripts",
+   "version": "1.0.0",
+   "scope": "optional",
+   "bom-ref": "secure-gate",
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    },
+    {
+     "license": {
+      "name": "Microchip Software License Agreement (use with Microchip products only)"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:secure/p33AK128MC106.gld",
+     "name": "secure/p33AK128MC106.gld",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "0fa0ecce829d1403b28f9446b1c7fd59c18184ccca70aef058270f4235a8a2d8"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:secure/p33AK512MC510.gld",
+     "name": "secure/p33AK512MC510.gld",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "74f316c84e09f83c68444d8e922b8629dbdf8d5a6e21f36495ba58e40e7e1028"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:secure/secure_gate.c",
+     "name": "secure/secure_gate.c",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "0c6e46495fd344e109170cd961be742dcfddb6cda8f519317d4a5c4c42ff5520"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:secure/secure_gate.h",
+     "name": "secure/secure_gate.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "7d285a3514047d4c72e01074752edcef2fe30cdb394314a4e06ef949726732c6"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "name": "X2Cscope library (prebuilt)",
+   "version": "unknown",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "bom-ref": "x2cscope",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD-style license in the file header"
+     }
+    }
+   ],
+   "components": [
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/library/x2cscope/X2Cscope.h",
+     "name": "mcc_generated_files/motorBench/library/x2cscope/X2Cscope.h",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "58ab581795ce0345c60583ec7ef6963616836f7e2c428dcf9a0ee8a589c18a1f"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    },
+    {
+     "type": "file",
+     "bom-ref": "file:mcc_generated_files/motorBench/library/x2cscope/libx2cscope-dspic-elf.a",
+     "name": "mcc_generated_files/motorBench/library/x2cscope/libx2cscope-dspic-elf.a",
+     "hashes": [
+      {
+       "alg": "SHA-256",
+       "content": "1e017bb54aecaa77abdea19038d381b02c8b0d61db8684a03d62cab411a35e36"
+      }
+     ],
+     "properties": [
+      {
+       "name": "mc:configurations",
+       "value": "default,secure"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "dfp",
+   "name": "dsPIC33AK-MC_DFP",
+   "version": "1.6.272",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "description": "device family pack: register definitions, start-up files"
+  },
+  {
+   "type": "library",
+   "bom-ref": "xc-dsc-runtime",
+   "name": "XC-DSC runtime libraries (libc, libm, libgcc)",
+   "version": "4.00.00",
+   "supplier": {
+    "name": "Microchip Technology Inc."
+   },
+   "description": "linked into the firmware; license: the XC-DSC compiler license agreement"
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "firmware",
+   "dependsOn": [
+    "application",
+    "linker-script",
+    "mc-library",
+    "mcc-adc",
+    "mcc-cmp",
+    "mcc-opa",
+    "mcc-pwm_hs",
+    "mcc-qei",
+    "mcc-system",
+    "mcc-timer",
+    "mcc-uart",
+    "mdfu",
+    "monocypher",
+    "motorbench",
+    "secure-gate",
+    "x2cscope",
+    "dfp",
+    "xc-dsc-runtime"
+   ]
+  }
+ ],
+ "serialNumber": "urn:uuid:8cb3a55b-2dd2-564a-a81e-761841961f39"
+}

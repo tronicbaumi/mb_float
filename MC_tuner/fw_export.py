@@ -37,6 +37,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import fw_source
 import mchp_license
+import sbom
 import mplab_project
 import music as _music
 import single_shunt
@@ -676,6 +677,15 @@ def _config_header(src_cfg: str, updates: Dict[str, float], summary: Sequence[Tu
     return lic.replace("\r\n", "\n") + "\n".join(banner) + "\n" + body
 
 
+SBOM_README = [
+    "## Software bill of materials",
+    "",
+    f"`{sbom.FILE_NAME}` (CycloneDX 1.6) lists the components of this project, their versions and licenses and every file",
+    "with its SHA-256, as exported. After changing files: `python MC_tuner/sbom.py <this folder>` writes it again,",
+    "`--check` shows what differs from it. The boot loader is not part of it.",
+    ""]
+
+
 def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequence[Tuple[str, str, str, str]],
                 motors: Optional[Sequence[dict]] = None, device: str = "dsPIC33AK128MC106",
                 linker_script: str = "p33AK128MC106.gld", i_fullscale: float = I_FULLSCALE_A,
@@ -877,7 +887,7 @@ def readme_text(name: str, opt_level: str, updates: Dict[str, float], rows: Sequ
              "  `voltRatio`, `bw`, `idMax`, `u`, `idRef`, `iqLim`, `active`, `wBase`). **Caution**: above the no-load speed the",
              "  back-EMF of the motor is higher than the bus can take when the inverter is switched off (fault, trap): the line-to-line",
              "  back-EMF peak at the maximum speed must stay below the overvoltage limit of the board and the supply.",
-              ""] + list(extra) + [
+              ""] + list(extra) + SBOM_README + [
               "## Safety",
               "",
               f"Overcurrent of motor 1: phase-peak fault `MCF_FAULT_I_PEAK` = {updates.get('MCF_FAULT_I_PEAK', 0):.1f} A (software, every control cycle; "
@@ -983,7 +993,7 @@ def harness_readme(name: str, opt_level: str, rows: Sequence[Tuple[str, str, str
              "Do not program the application hex with a programmer (it would replace the boot loader).",
              "", "## Values", "", "| Parameter | Value | Unit | Macro |", "|---|---|---|---|"]
     lines += [f"| {r[0]} | {r[1]} | {r[2]} | `{r[3]}` |" for r in rows]
-    lines += ["", "## Safety", "", "First run with the shaft free, current-limited supply.", ""]
+    lines += [""] + SBOM_README + ["## Safety", "", "First run with the shaft free, current-limited supply.", ""]
     return "\n".join(lines)
 
 
@@ -1260,8 +1270,20 @@ def export_project(out_dir: str, name: str, updates: Dict[str, float], *, src_pr
                if f not in mplab_project.files(proj, data=desc)]
     if missing:
         raise RuntimeError(f"{res.project_file}: the file set misses {', '.join(missing)}")
-    log(f"project written: {proj}  ({n_copy} files, {n_prune} unused sources left out)")
+    _write_sbom(res, proj, log)
+    log(f"project written: {proj}  ({res.files} files, {n_prune} unused sources left out)")
     return res
+
+
+def _write_sbom(res: ExportResult, proj: str, log: Callable[[str], None]):
+    """sbom.cdx.json of the finished project (the last file written: it records the hashes of all others)"""
+    path = sbom.write(proj, from_export=True)
+    with open(path, encoding="utf-8") as fh:
+        unknown = sbom.unclassified(json.load(fh))
+    if unknown:
+        res.notes.append(f"{sbom.FILE_NAME}: {len(unknown)} files of no known component, e.g. {', '.join(unknown[:3])}")
+    res.files += 1
+    log(f"software bill of materials written: {path}")
 
 
 def _finish_harness(res: ExportResult, proj: str, name: str, src_project: str, src_data: dict, cfg_src: str, motor: dict,
@@ -1306,7 +1328,8 @@ def _finish_harness(res: ExportResult, proj: str, name: str, src_project: str, s
     missing = [f for f in ["mcf/mcf.c", "mcf/mcf_test.c", "mcf/mcf_traps.c", "main.c", linker_script] if f not in built]
     if missing:
         raise RuntimeError(f"{res.project_file}: the file set misses {', '.join(missing)}")
-    log(f"project with test harness written: {proj}  ({n_copy} files, {n_prune} unused sources left out)")
+    _write_sbom(res, proj, log)
+    log(f"project with test harness written: {proj}  ({res.files} files, {n_prune} unused sources left out)")
     return res
 
 

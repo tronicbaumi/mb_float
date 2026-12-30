@@ -66,23 +66,23 @@ static inline float Act(float x)
 {
     const float c = Limit(x, -3.0f, 3.0f);
     const float s = c * c;
-    return c * (27.0f + s) / (27.0f + 9.0f * s);
+    return c * (27.0f + s) / (27.0f + (9.0f * s));
 }
 
 /* N(x); h2 receives the outputs of the second layer (the inputs of the last one) */
 static float Forward(const float *w, const float *w3, const float x[4], float h2[AI_H])
 {
     float h1[AI_H];
-    uint16_t i, k;
+    uint16_t i; uint16_t k;
     for (i = 0u; i < AI_H; i++, w += 4)
     {
-        h1[i] = Act(w[0] * x[0] + w[1] * x[1] + w[2] * x[2] + w[3] * x[3]);
+        h1[i] = Act((w[0] * x[0]) + (w[1] * x[1]) + (w[2] * x[2]) + (w[3] * x[3]));
     }
     float y = 0.0f;
     for (i = 0u; i < AI_H; i++, w += AI_H)
     {
         float z = 0.0f;
-        for (k = 0u; k < AI_H; k++) z += w[k] * h1[k];
+        for (k = 0u; k < AI_H; k++) { z += w[k] * h1[k]; }
         h2[i] = Act(z);
         y += w3[i] * h2[i];
     }
@@ -102,7 +102,7 @@ void MCF_AiInit(struct MCF_MOTOR_S *m)
     for (i = 0u; i < AI_H; i++)
     {
         a->w3[i] = c->aiW[MCF_AI_WEIGHTS_N - AI_H + i];
-        if (fabsf(a->w3[i]) > big) big = fabsf(a->w3[i]);
+        if (fabsf(a->w3[i]) > big) { big = fabsf(a->w3[i]); }
     }
     a->x.w3Span = AI_TRIM_LIMIT * big;
 }
@@ -130,13 +130,13 @@ static void Estimate(const MCF_MOTOR_CFG *c, MCF_AI_DATA *a, float ref, float me
     a->x.rEst = ref;
     a->x.iLag += c->aiKlag * (a->x.uEst - a->x.iLag);      /* the iq of the last step acts on this speed */
     a->x.uEst = iq;
-    const float ab = Band(a, 0u, acc), ib = Band(a, 1u, a->x.iLag), zb = Band(a, 2u, dr);
+    const float ab = Band(a, 0u, acc); const float ib = Band(a, 1u, a->x.iLag); const float zb = Band(a, 2u, dr);
     const float accel = c->accelLimEl / c->velTs;
-    if (fabsf(zb) > 0.02f * accel)
+    if (fabsf(zb) > (0.02f * accel))
     {
-        a->x.szi = 0.998f * a->x.szi + zb * ib;
-        a->x.sza = 0.998f * a->x.sza + zb * ab;
-        if (a->x.szi > 0.008f * accel * c->iqMax)
+        a->x.szi = (0.998f * a->x.szi) + (zb * ib);
+        a->x.sza = (0.998f * a->x.sza) + (zb * ab);
+        if (a->x.szi > (0.008f * accel * c->iqMax))
         {
             const float v = Limit(a->x.sza / a->x.szi, c->aiA / AI_J_MAX, c->aiA / AI_J_MIN);
             a->x.aHat += 0.03f * (v - a->x.aHat);
@@ -149,29 +149,29 @@ static void Estimate(const MCF_MOTOR_CFG *c, MCF_AI_DATA *a, float ref, float me
 static float NetPart(const MCF_MOTOR_CFG *c, MCF_AI_DATA *a, const float d[3], float phi[AI_H])
 {
     float x[4] = { d[0], d[1], d[2], logf(a->j) };
-    float hp[AI_H], hn[AI_H];
+    float hp[AI_H]; float hn[AI_H];
     const float yp = Forward(c->aiW, a->w3, x, hp);
     x[0] = -x[0];  x[1] = -x[1];  x[2] = -x[2];
     const float yn = Forward(c->aiW, a->w3, x, hn);
     uint16_t i;
-    for (i = 0u; i < AI_H; i++) phi[i] = 0.5f * (hp[i] - hn[i]);
+    for (i = 0u; i < AI_H; i++) { phi[i] = 0.5f * (hp[i] - hn[i]); }
     return a->j * c->aiOutA * 0.5f * (yp - yn);
 }
 
 static void Supervise(const MCF_MOTOR_CFG *c, MCF_AI_DATA *a, float meas, float iq, int limited)
 {
     float band = AI_ERR_REL * fabsf(a->modelSeen);
-    if (band < AI_ERR_ABS) band = AI_ERR_ABS;
+    if (band < AI_ERR_ABS) { band = AI_ERR_ABS; }
     const float err = a->modelSeen - meas;
-    const int excused = (limited != 0) && (iq * err >= 0.0f);
-    if ((excused == 0) && (fabsf(err) > band)) a->x.errCount++;
-    else a->x.errCount = 0u;
+    const int excused = (limited != 0) && ((iq * err) >= 0.0f);
+    if ((excused == 0) && (fabsf(err) > band)) { a->x.errCount++; }
+    else { a->x.errCount = 0u; }
 
     const float du = iq - a->x.iq;
-    if (fabsf(du) > AI_FLIP_LEVEL * c->iqMax)
+    if (fabsf(du) > (AI_FLIP_LEVEL * c->iqMax))
     {
         const int16_t s = (du > 0.0f) ? 1 : -1;
-        if (s != a->x.duSign) a->x.flips++;
+        if (s != a->x.duSign) { a->x.flips++; }
         a->x.duSign = s;
     }
     if (++a->x.window >= AI_FLIP_WINDOW)
@@ -198,15 +198,15 @@ float MCF_AiSpeedStep(struct MCF_MOTOR_S *m, float ref, float meas, float outMin
     {
         a->x.active = 1u;
         a->integ  = Limit(pi->integ, outMin, outMax);
-        a->x.y    = a->x.yEst = meas;
-        a->x.r    = a->x.rEst = ref;
+        a->x.yEst = meas; a->x.y    = a->x.yEst;
+        a->x.rEst = ref; a->x.r    = a->x.rEst;
         a->x.iq   = a->x.uEst = a->x.iLag = a->integ;
         a->model  = meas;
         a->modelSeen = meas;
-        a->x.flips = a->x.window = a->x.errCount = 0u;
+        a->x.errCount = 0u; a->x.window = 0u; a->x.flips = 0u;
         a->x.wasPi = 0u;
         uint16_t n;
-        for (n = 0u; n < 3u; n++) a->x.lp[n] = a->x.hp[n] = 0.0f;
+        for (n = 0u; n < 3u; n++) { a->x.hp[n] = 0.0f; a->x.lp[n] = 0.0f; }
     }
 
     float d[3];
@@ -220,12 +220,12 @@ float MCF_AiSpeedStep(struct MCF_MOTOR_S *m, float ref, float meas, float outMin
     if ((a->enable != 0u) && (a->fallback == 0u))
     {
         a->net = NetPart(c, a, d, phi);
-        if (a->x.wasPi != 0u) a->integ = Limit(a->x.iq - a->net, outMin, outMax);
+        if (a->x.wasPi != 0u) { a->integ = Limit(a->x.iq - a->net, outMin, outMax); }
         const float e = a->modelSeen - meas;
-        float integ = a->integ + a->j * c->aiKi * c->velTs * e;
+        float integ = a->integ + (a->j * c->aiKi * c->velTs * e);
         const float raw = a->net + integ;
         iq = Limit(raw, outMin, outMax);
-        if (((raw > outMax) && (e > 0.0f)) || ((raw < outMin) && (e < 0.0f))) integ = a->integ;
+        if (((raw > outMax) && (e > 0.0f)) || ((raw < outMin) && (e < 0.0f))) { integ = a->integ; }
         a->integ = Limit(integ, outMin, outMax);
         if ((a->trim != 0u) && (raw > outMin) && (raw < outMax)
             && ((fabsf(ref - a->x.r) + fabsf(a->model - ref)) > 0.5f))
@@ -236,13 +236,13 @@ float MCF_AiSpeedStep(struct MCF_MOTOR_S *m, float ref, float meas, float outMin
             for (i = 0u; i < AI_H; i++)
             {
                 const float w0 = c->aiW[MCF_AI_WEIGHTS_N - AI_H + i];
-                const float w  = a->w3[i] + AI_TRIM_GAIN * em * phi[i] - AI_TRIM_LEAK * (a->w3[i] - w0);
+                const float w  = a->w3[i] + (AI_TRIM_GAIN * em * phi[i]) - (AI_TRIM_LEAK * (a->w3[i] - w0));
                 a->w3[i] = Limit(w, w0 - a->x.w3Span, w0 + a->x.w3Span);
             }
         }
         Supervise(c, a, meas, iq, (raw <= outMin) || (raw >= outMax));
         /* the PI follows, so that a switch to it is without a step */
-        pi->integ = Limit(iq - pi->kp * (ref - meas), outMin, outMax);
+        pi->integ = Limit(iq - (pi->kp * (ref - meas)), outMin, outMax);
         pi->out   = iq;
         a->x.wasPi = 0u;
     }

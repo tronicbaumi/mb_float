@@ -51,7 +51,7 @@ typedef struct
 {
     uint16_t active;          /* a sample plan exists (the control drives the inverter)  */
     uint16_t valid;           /* bit 0: +i window usable, bit 1: -i window usable        */
-    uint16_t phMax, phMin;
+    uint16_t phMax; uint16_t phMin;
 } MCF_SHUNT_PLAN;
 
 /* visible over X2Cscope; minWindowNs, sampleDelayNs, sign are writable while stopped or running */
@@ -60,14 +60,14 @@ typedef struct
     float    minWindowNs;     /* shortest usable window                                                  */
     float    sampleDelayNs;   /* sample instant after the edge that opens the window                     */
     float    sign;            /* polarity of the IBUS sensing (+1 / -1)                                  */
-    float    ia, ib, ic;      /* rebuilt phase currents [A]: the currents the control uses               */
-    float    iMax, iMin;      /* the two samples as phase currents [A]                                   */
-    float    errA, errB;      /* diagnostic only: rebuilt - phase shunt, on a board that has them [A]    */
+    float    ia; float ib; float ic;      /* rebuilt phase currents [A]: the currents the control uses               */
+    float    iMax; float iMin;      /* the two samples as phase currents [A]                                   */
+    float    errA; float errB;      /* diagnostic only: rebuilt - phase shunt, on a board that has them [A]    */
     float    errRms;          /* RMS of errA / errB (time constant 0.1 s) [A]                            */
     float    errPk;           /* largest |err| since the last reset                                      */
     uint16_t reset;           /* write 1: errPk, errRms and the counters restart                         */
     uint16_t valid;           /* windows of the last samples (bits as MCF_SHUNT_PLAN.valid)              */
-    uint16_t raw1, raw2;      /* IBUS counts (left aligned): -i, +i sample                               */
+    uint16_t raw1; uint16_t raw2;      /* IBUS counts (left aligned): -i, +i sample                               */
     float    offset;          /* IBUS count at zero current                                              */
     uint32_t periods;         /* periods with samples                                                    */
     uint32_t both;            /* ... of them with both windows usable                                    */
@@ -78,8 +78,8 @@ typedef struct
         float          errSq;
         float          sum;
         uint32_t       n;
-        float          id, iq;          /* last currents, turning frame (bridges a missing window)  */
-        MCF_SHUNT_PLAN next, running;   /* new values act from the next PWM period: two steps ahead */
+        float          id; float iq;          /* last currents, turning frame (bridges a missing window)  */
+        MCF_SHUNT_PLAN next; MCF_SHUNT_PLAN running;   /* new values act from the next PWM period: two steps ahead */
     } x;
 } MCF_SHUNT_DATA;
 

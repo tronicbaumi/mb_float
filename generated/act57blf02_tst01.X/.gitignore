@@ -1,5 +1,0 @@
-_build/
-out/
-cmake/**/.generated/
-cmake/**/CMake*
-*.log

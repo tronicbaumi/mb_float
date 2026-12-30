@@ -17,6 +17,7 @@ import tempfile
 import fw_export as fx
 import fw_source as fs
 import motor_xml
+import sbom  # noqa: E402
 import mplab_project
 from test_server_sim import MOTOR, Client
 
@@ -125,6 +126,7 @@ def main():
         pi = c.call("export.project_info", ctx=ctx)
         check(pi["is_project"] and pi["motor_xml"] and pi["parameters"] and pi["readme"] and pi["config_m1"],
               "project files: .vscode project, motor_m1.xml, parameters.json, README.md")
+        check(sbom.check(proj) == [], "sbom.cdx.json matches the exported project, motor_m1.xml included")
         m1 = motor_xml.load_motor_xml(os.path.join(proj, "motor_m1.xml"))
         check(m1.handle == "motor 1" and abs(m1.ld - 101.5e-6) < 1e-12 and abs(m1.j - 4.2e-6) < 1e-12,
               "motor_m1.xml: values as written into the firmware")

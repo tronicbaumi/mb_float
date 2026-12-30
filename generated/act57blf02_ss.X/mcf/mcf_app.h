@@ -63,8 +63,8 @@ typedef struct
     struct
     {
         uint16_t motorSel;        /* motor driven by the potentiometer and button 1 (0 ... MCF_NUM_MOTORS-1)       */
-        bool     btn1, btn2;      /* debounced; button 2 selects the next motor                                     */
-        uint16_t db1, db2;
+        bool     btn1; bool btn2;      /* debounced; button 2 selects the next motor                                     */
+        uint16_t db1; uint16_t db2;
         bool     runEnable;       /* button 1: run enabled (pot mode)                                               */
         float    potNorm;         /* potentiometer 0 ... 1                                                          */
         float    speedRpm;        /* from the pot, mech [rpm], signed: centre = 0, + / - = direction                */

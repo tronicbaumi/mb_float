@@ -642,6 +642,20 @@ about +0.8 kB RAM and +0.7 kB flash per further motor.
 The template of the production firmware is in `fw_template/`, the generator is `fw_export.py`, test: `python test_server_export_sim.py`
 (generates and builds a project over the engine protocol), `python test_qei_export.py` (also a two-motor project).
 
+### Software bill of materials
+
+Every export writes `sbom.cdx.json` (CycloneDX 1.6) into the project: the components (application, one per peripheral driver,
+the Microchip libraries, MDFU client, Monocypher, device pack, compiler runtime) with version, license and every file with its
+SHA-256.
+
+    python sbom.py <project.X>            # write it again (after changes, or for a project exported earlier)
+    python sbom.py <project.X> --check    # list files added, removed or changed since (exit code 1)
+
+* A version or license the files do not state is written as `unknown`.
+* Microchip components have no public package identifier: vulnerability scanners will match little more than Monocypher.
+* The boot loader (`bootloader.X`) is a program of its own and not listed; build output and key folders are never read.
+* It is an inventory, not a license or Cyber Resilience Act assessment.
+
 ## 10b. Boot loader tab: firmware update
 
 ![Boot loader tab](docs/img/webgui_boot.png)

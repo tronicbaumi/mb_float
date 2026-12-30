@@ -57,10 +57,10 @@
 #define MCF_K_INV_SQRT3     0.57735026918963f
 #define MCF_K_SQRT3_2       0.86602540378444f
 
-typedef struct { float a, b, c; }        MCF_ABC;
-typedef struct { float alpha, beta; }    MCF_AB;
-typedef struct { float d, q; }           MCF_DQ;
-typedef struct { float sin, cos; }       MCF_SINCOS;
+typedef struct { float a; float b; float c; }        MCF_ABC;
+typedef struct { float alpha; float beta; }    MCF_AB;
+typedef struct { float d; float q; }           MCF_DQ;
+typedef struct { float sin; float cos; }       MCF_SINCOS;
 
 typedef struct
 {
@@ -121,13 +121,13 @@ enum
     MCF_QEI_ERR_STUCK            /* torque >= half the limit but no count for 0.5 s (encoder lost, rotor blocked)  */
 };
 
-typedef enum
+enum
 {
     MCF_QEI_OFF = 0,             /* not driving the motor (monitor only)                       */
     MCF_QEI_ALIGN90,             /* first start after power-up: d current at 90 deg el          */
     MCF_QEI_ALIGN0,              /* ... then at 0 deg el: the count there is the electrical zero */
     MCF_QEI_RUN                  /* commutation and speed loop on the encoder                   */
-} MCF_QEI_STATE;
+};    /* MCF_QEI_STATE */
 
 /* Hall sensors (rotor angle from the three Hall lines) */
 enum
@@ -143,7 +143,7 @@ enum
 /* Initial position detection + high-frequency injection (HFI) */
 #define MCF_HFI_NDIR  12         /* scan pulse directions (30 deg apart)  */
 
-typedef enum
+enum
 {
     MCF_HFI_IDLE = 0,
     MCF_HFI_SCAN,            /* 12 pulses: d axis                          */
@@ -151,7 +151,7 @@ typedef enum
     MCF_HFI_RUN,             /* injection + PLL, speed loop on the HFI speed */
     MCF_HFI_FAIL,            /* pulses failed: the I-f startup is used     */
     MCF_HFI_DONE             /* handed over to the back-EMF estimator      */
-} MCF_HFI_STATE;
+};    /* MCF_HFI_STATE */
 
 enum
 {
@@ -173,8 +173,8 @@ typedef struct
     float minRpm;            /* compensation / accumulation only above this speed [rpm mech]   */
     float accN;              /* samples accumulated                                            */
     float ff;                /* feedforward torque current applied now [A]                     */
-    float a1, b1, a2, b2, a3, b3, a4, b4, a5, b5, a6, b6, a7, b7, a8, b8, a9, b9, a10, b10, a11, b11, a12, b12;   /* table [A] */
-    float rc1, rs1, rc2, rs2, rc3, rs3, rc4, rs4, rc5, rs5, rc6, rs6, rc7, rs7, rc8, rs8, rc9, rs9, rc10, rs10, rc11, rs11, rc12, rs12;
+    float a1; float b1; float a2; float b2; float a3; float b3; float a4; float b4; float a5; float b5; float a6; float b6; float a7; float b7; float a8; float b8; float a9; float b9; float a10; float b10; float a11; float b11; float a12; float b12;   /* table [A] */
+    float rc1; float rs1; float rc2; float rs2; float rc3; float rs3; float rc4; float rs4; float rc5; float rs5; float rc6; float rs6; float rc7; float rs7; float rc8; float rs8; float rc9; float rs9; float rc10; float rs10; float rc11; float rs11; float rc12; float rs12;
 } MCF_COG;
 
 #endif /* MCF_TYPES_H */

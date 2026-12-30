@@ -58,19 +58,19 @@ typedef struct
     uint32_t initPhaseTicks;     /* bootstrap charging per phase [ISRs] (5 ms)        */
     /* PWM / modulator */
     float    pwmPeriodCounts;
-    float    dutyMin, dutyMax;
+    float    dutyMin; float dutyMax;
     float    vlimPerVdc;         /* phase-voltage limit / Vdc                        */
     uint16_t modulation;         /* start value of ctl.modulation (MCF_MOD_*)         */
     /* current measurement: MCF_ISENSE_TWO / _THREE phase shunts, _SINGLE DC-link shunt (mcf_shunt.h) */
     uint16_t iSense;
-    float    ssMinWindowNs, ssSampleDelayNs;
+    float    ssMinWindowNs; float ssSampleDelayNs;
     float    ssSign;             /* +1 / -1: polarity of the DC-link current channel (not that of iSign) */
     /* neural speed controller (MCF_AI_BUILD, mcf_ai_speed.h; values from MC_tuner/ai_speed.py) */
-    uint16_t aiEnable, aiTrim;
+    uint16_t aiEnable; uint16_t aiTrim;
     float    aiA;                /* torque gain at the measured inertia [(rad/s el)/s per A] */
     float    aiKi;               /* integrator gain [A/(rad/s el)/s]                          */
     float    aiOutA;             /* network output 1 [A]                                      */
-    float    aiKmodel, aiKlag;   /* per speed-loop step: reference model, speed feedback lag  */
+    float    aiKmodel; float aiKlag;   /* per speed-loop step: reference model, speed feedback lag  */
     float    aiW[104];           /* 4-8-8-1 network weights                                   */
     /* analog front end */
     float    iPerCount;          /* A per ADC count                                  */
@@ -93,41 +93,41 @@ typedef struct
     float    invPolePairs;       /* rad/s el -> rad/s mech                            */
     float    powerTau;           /* start value of pwr.tau [s]                        */
     float    iqMax;              /* speed-PI current limit [A]                       */
-    float    speedMinRpm, speedMaxRpm;
-    float    accelLimEl, decelLimEl;   /* speed-reference step per speed-loop period [rad/s el] */
+    float    speedMinRpm; float speedMaxRpm;
+    float    accelLimEl; float decelLimEl;   /* speed-reference step per speed-loop period [rad/s el] */
     /* controllers (start values; the gains are copied into RAM and stay writable over X2Cscope) */
-    float    kpId, kiId, kpIq, kiIq, kpW, kiW;
+    float    kpId; float kiId; float kpIq; float kiIq; float kpW; float kiW;
     /* estimator */
-    float    keCoef, kvCoef;     /* filter coefficients per ISR                      */
-    float    l0OverDt1, l0OverDtN;
-    float    dLim1, dLimN;       /* di clamp per 1 / N samples [A]                   */
+    float    keCoef; float kvCoef;     /* filter coefficients per ISR                      */
+    float    l0OverDt1; float l0OverDtN;
+    float    dLim1; float dLimN;       /* di clamp per 1 / N samples [A]                   */
     float    lsThreshold;        /* rad/s el                                         */
     float    baseSpeed;          /* rad/s el                                         */
     /* I-f startup */
-    float    stCurrent, stRampPerIsr, stRampupAngle, stAlignDelta;
-    float    stAccel0Step, stAccel1Step;          /* acceleration * Ts [rad/s el per ISR] */
-    float    stVel0, stVel1, stDampThresh, stDampGain, stDampIqMax;
+    float    stCurrent; float stRampPerIsr; float stRampupAngle; float stAlignDelta;
+    float    stAccel0Step; float stAccel1Step;          /* acceleration * Ts [rad/s el per ISR] */
+    float    stVel0; float stVel1; float stDampThresh; float stDampGain; float stDampIqMax;
     float    stRampdownStep;     /* exponential decay per ISR                         */
-    float    stRampdownEndI, stThetaDelta, stThetaStep;
+    float    stRampdownEndI; float stThetaDelta; float stThetaStep;
     /* cogging compensation */
-    float    cogGain, cogRpmMin, cogRpmFull, cogFadeSlope, cogInvBw, cogDelay;
+    float    cogGain; float cogRpmMin; float cogRpmFull; float cogFadeSlope; float cogInvBw; float cogDelay;
     float    cogTable[2 * MCF_COG_NH];
     /* initial position detection + high-frequency injection start (MCF_HFI_BUILD) */
-    float    hfiEnable, hfiInjMode;          /* start values of hfi.enable / hfi.injMode (0 = square wave, 1 = sine) */
-    float    hfiVh, hfiFh, hfiPllBw;         /* injection amplitude [V], sine frequency [Hz], PLL natural frequency [rad/s] */
-    float    hfiZeta, hfiCsComp;             /* PLL damping, cross-saturation compensation [rad/A] */
+    float    hfiEnable; float hfiInjMode;          /* start values of hfi.enable / hfi.injMode (0 = square wave, 1 = sine) */
+    float    hfiVh; float hfiFh; float hfiPllBw;         /* injection amplitude [V], sine frequency [Hz], PLL natural frequency [rad/s] */
+    float    hfiZeta; float hfiCsComp;             /* PLL damping, cross-saturation compensation [rad/A] */
     float    hfiHandoverRpm;                 /* handover to the back-EMF estimator [rpm mech] */
     float    hfiReturnRpm;                   /* falling speed below which HFI takes over again [rpm mech], 0 = never (hysteresis) */
     uint32_t hfiReturnTicks;                 /* time below hfiReturnRpm before the return [ISRs]                          */
     uint32_t hfiHandoverTicks;               /* agreement time before the handover [ISRs]     */
     uint32_t hfiHoldTicks;                   /* standstill with the observer running before the torque [ISRs] */
-    float    hfiLd, hfiLq;                   /* inductances of the saliency model [H]         */
-    float    hfiPulseV, hfiPolV, hfiPulseIMax, hfiPolMin;
-    uint16_t hfiPulseCycles, hfiPolCycles, hfiSettleCycles, hfiPolInvert;
+    float    hfiLd; float hfiLq;                   /* inductances of the saliency model [H]         */
+    float    hfiPulseV; float hfiPolV; float hfiPulseIMax; float hfiPolMin;
+    uint16_t hfiPulseCycles; uint16_t hfiPolCycles; uint16_t hfiSettleCycles; uint16_t hfiPolInvert;
     /* Hall sensors (MCF_HALL_BUILD): start values of hall.*, writable over X2Cscope while the motor is stopped */
-    float    hallEnable, hallInterp;         /* 1 = angle + speed from the Hall sensors / interpolate between transitions */
+    float    hallEnable; float hallInterp;         /* 1 = angle + speed from the Hall sensors / interpolate between transitions */
     float    hallOffset;                     /* added to the Hall angle [rad el]                                   */
-    uint16_t hallBitA, hallBitB, hallBitC;   /* bit numbers of the Hall lines in the port word (hw->hallPort)      */
+    uint16_t hallBitA; uint16_t hallBitB; uint16_t hallBitC;   /* bit numbers of the Hall lines in the port word (hw->hallPort)      */
     uint16_t hallInvert;                     /* XOR mask on the code A | B << 1 | C << 2                           */
     uint16_t hallSeq[6];                     /* Hall codes of the six sectors, in the order of rising angle        */
     float    hallEdge[6];                    /* electrical angle at which sector k is entered (rising) [rad el]     */
@@ -143,7 +143,7 @@ typedef struct
     uint32_t qeiAlignTicks;                  /* duration of each of the two alignment steps [ISRs]                  */
     /* position control on the encoder (MCF_QEI_BUILD): start values of pos.*, writable over X2Cscope */
     float    posEnable;                      /* 1 = position PID on top of the speed loop, angle command pos.refDeg  */
-    float    posKp, posKi, posKd;            /* PID gains [1/s], [1/s^2], [1]                                        */
+    float    posKp; float posKi; float posKd;            /* PID gains [1/s], [1/s^2], [1]                                        */
     float    posSpeedMax;                    /* speed limit while positioning [rpm mech]                             */
     /* field weakening (MCF_FW_BUILD): start values of fw.*, writable over X2Cscope */
     float    fwEnable;                       /* 1 = negative d current above the voltage limit                       */
@@ -152,15 +152,15 @@ typedef struct
     float    fwIdMax;                        /* largest negative d current (magnitude) [A]                           */
     float    fwLd;                           /* d inductance of the gain schedule [H]                                */
     /* protection / supervision */
-    float    faultIPeak, faultIMag;
+    float    faultIPeak; float faultIMag;
     uint32_t faultIMagTicks;
-    float    overspeedRpm, stallRatio;
+    float    overspeedRpm; float stallRatio;
     uint32_t stallTicks;
-    float    vdcOver, vdcUnder;
-    float    regenMargin, regenMax, regenHyst, supplyCoef;
+    float    vdcOver; float vdcUnder;
+    float    regenMargin; float regenMax; float regenHyst; float supplyCoef;
     /* stop */
     float    stopTrackMinOmega;  /* rad/s el                                         */
-    uint32_t stopTrackTicks, stopCoastTicks;
+    uint32_t stopTrackTicks; uint32_t stopCoastTicks;
 } MCF_MOTOR_CFG;
 
 /* ---------------------------------------------------------------------------------------------------------------
