@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<project>
+  <executable name="C:\_data\github\mb_float_webgui\mb_float.X\out\mb_float\mb_float.elf">
+    <memory name="data">
+      <units>bytes</units>
+      <length>65536</length>
+      <used>7562</used>
+      <free>57974</free>
+    </memory>
+    <memory name="program">
+      <units>bytes</units>
+      <length>102272</length>
+      <used>52948</used>
+      <free>49324</free>
+    </memory>
+  </executable>
+</project>
